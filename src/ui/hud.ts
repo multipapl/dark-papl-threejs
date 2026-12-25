@@ -2,9 +2,12 @@ import { Vector3, type PerspectiveCamera } from 'three';
 import type { Fighter } from '../combat/fighter.ts';
 import { CHARACTER } from '../config.ts';
 import type { Game } from '../game.ts';
+import { CONSUMABLES, WEAPONS } from '../items.ts';
 import './hud.css';
 
 const ENEMY_BAR_TIME = 5; // seconds after a hit
+const MESSAGE_TIME = 3;
+const PROMPTS = { remnant: 'Recover your motes', pickup: 'Pick up', beacon: 'Rest' };
 
 function element(parent: HTMLElement, { id = '', className = '', tag = 'div', text = '' }): HTMLElement {
   const el = document.createElement(tag);
@@ -62,6 +65,10 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
   const setStamina = createBar(vitals, 'stamina');
   const prompt = element(root, { id: 'prompt' });
   const motes = element(root, { id: 'motes' });
+  const message = element(root, { id: 'message' });
+  const quick = element(root, { id: 'quick' });
+  const weapon = element(quick, {});
+  const item = element(quick, {});
   const updateMenu = createMenuView(root, game);
   const fallen = element(root, { id: 'fallen', text: 'You have fallen' });
 
@@ -83,9 +90,14 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
     setHealth(player.health, player.stats.health);
     setStamina(player.stamina, player.stats.stamina);
     while (tonics.childElementCount < player.stats.tonics) element(tonics, { tag: 'i' });
-    [...tonics.children].forEach((el, i) => el.classList.toggle('full', i < player.tonics));
+    [...tonics.children].forEach((el, i) => el.classList.toggle('full', i < player.supplies.tonic));
     prompt.hidden = !game.interaction || !!game.menu;
-    prompt.textContent = `${game.interaction === 'remnant' ? 'Recover your motes' : 'Rest'}  ·  ✕ / E`;
+    if (game.interaction) prompt.textContent = `${PROMPTS[game.interaction]}  ·  ✕ / E`;
+    message.textContent = game.message.text;
+    message.classList.toggle('shown', game.message.age < MESSAGE_TIME);
+    weapon.textContent = WEAPONS[player.weapon].name + (player.twoHanded ? '  ·  both hands' : '');
+    const { activeItem, supplies } = game.progress;
+    item.textContent = `${CONSUMABLES[activeItem].name} ×${supplies[activeItem]}`;
     motes.textContent = String(game.progress.motes);
     updateMenu();
     fallen.classList.toggle('shown', !player.alive);

@@ -1,5 +1,6 @@
 import { CHEATS, FIGHTERS, ROLL } from '../config.ts';
 import type { Game } from '../game.ts';
+import { WEAPON_IDS } from '../items.ts';
 import { createPanel } from './panel.ts';
 
 /**
@@ -21,6 +22,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     cheats.add(CHEATS, 'passiveEnemies');
     cheats.add(CHEATS, 'showSafeFrames');
     cheats.add({ give: () => (game.progress.motes += 500) }, 'give').name('+500 motes');
+    cheats.add({ give: () => WEAPON_IDS.forEach((weapon) => game.progress.take({ weapon })) }, 'give').name('All weapons');
     cheats.add({ erase: eraseSave }, 'erase').name('Erase save');
     cheats.add(CHEATS, 'timeScale', 0.05, 1.5, 0.05);
 

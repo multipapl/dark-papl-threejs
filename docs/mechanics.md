@@ -6,24 +6,30 @@ Invented words such as motes and beacon are explained in `glossary.md`.
 
 ## Done
 
-- Stamina for every action, sprint, roll with safe frames in any direction, backstep
-- Light combo, strong attack with charge, running and rolling attacks
-- Block, guard break, parry, critical hits, backstab, poise and stagger
-- Lock-on and target switching
-- Enemies: notice, circle, attack, guard, give up and go home
-- Beacons: rest, refill tonics, bring enemies back, respawn there
-- Motes from enemies, a remnant after death, lost for good after a second death
-- Levels: Body (health), Breath (stamina), Force (damage)
-- Saving
+Each row says how to see it for yourself. Buttons are in the game: Options or I, then Controls.
 
-## 1. Items
-
-- Weapons as data: own timings, damage, reach, stamina cost
-- Inventory and equipment menu, quick slots on the D-pad
-- Consumables, with the tonic as one of them
-- Throwing knife, and with it projectiles for any ranged attack
-- Pickups on the ground, drops from enemies
-- Two-handing
+| Mechanic | Try it |
+| --- | --- |
+| Stamina | Attack until the green bar is empty: nothing works until it recovers |
+| Roll with safe frames | Roll through a swing. The body is blue while nothing can hit it |
+| Step back | Roll without moving the stick |
+| Light combo, strong attack | Press light twice; hold strong to charge it |
+| Running and rolling attack | Light attack during a sprint, or right after a roll |
+| Block and guard break | Block with little stamina left: the guard breaks |
+| Parry and critical hit | Parry just before the hit lands, then attack |
+| Backstab | Light attack from close behind an enemy that is not attacking |
+| Poise | A light hit does not always interrupt a sentry, the maul does |
+| Both hands on the weapon | More damage, blocking costs more stamina |
+| Lock-on | Lock, then flick the right stick to change the target |
+| Enemies | They notice at 9 m, circle, guard, and go home if you run far away |
+| Enemies with other gear | On the platform: the left one has a maul, the right one throws |
+| Beacon | Rest: heals, refills tonics, brings enemies back, opens levelling |
+| Motes and the remnant | Die, then return to the ring of light. Die again first and they are gone |
+| Levels | At a beacon: Body, Breath, Force |
+| Three weapons | Sword from the start, Thorn by the front left pillar, Maul on the platform |
+| Two weapon slots, items | Switch with the D-pad, choose in the equipment menu |
+| Thrown shards | A light on the ground near the start gives 8, enemies sometimes drop 2 |
+| Saving | Reload the page in a fight: same place, same health, but enemies are back |
 
 ## 2. Depth for items
 

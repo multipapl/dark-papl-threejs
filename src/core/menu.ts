@@ -4,26 +4,28 @@ export type MenuItem = {
   label: string;
   detail?: () => string;
   enabled?: () => boolean;
-  act: () => void;
+  act?: () => void;
 };
 
 /** A list to pick from with a gamepad or keys. It knows nothing about how it is drawn: see ui/hud.ts. */
 export class Menu {
   readonly title: () => string;
   readonly items: MenuItem[];
+  readonly pauses: boolean;
   private close: () => void;
   index = 0;
 
-  constructor(title: () => string, items: MenuItem[], close: () => void) {
+  constructor(title: () => string, items: MenuItem[], close: () => void, pauses = false) {
     this.title = title;
     this.items = items;
     this.close = close;
+    this.pauses = pauses;
   }
 
   step(input: Input): void {
     this.index = (this.index + input.menuStep() + this.items.length) % this.items.length;
     if (input.pressed('back')) return this.close();
     const item = this.items[this.index];
-    if (input.pressed('interact') && (item.enabled?.() ?? true)) item.act();
+    if (input.pressed('interact') && (item.enabled?.() ?? true)) item.act?.();
   }
 }

@@ -29,6 +29,7 @@ const game = new Game(scene, physics, input, view, progress, save);
 const mannequins = game.fighters.map((fighter) => new Mannequin(fighter));
 const updateHud = createHud(game, view.camera);
 const updateDebug = createDebugMenu(game, () => {
+  renderer.setAnimationLoop(null); // or the running game would save itself again
   localStorage.removeItem(SAVE_KEY);
   location.reload();
 });
@@ -54,6 +55,7 @@ function render(alpha: number, frameTime: number) {
   for (const mannequin of mannequins) mannequin.update(frameTime);
   view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
   view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this
+  game.projectiles.render(alpha);
   updateHud();
   updateDebug(frameTime);
   hint.hidden = input.active;

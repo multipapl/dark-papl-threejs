@@ -111,9 +111,9 @@ test('no action without stamina, tonics heal and run out, death is final', () =>
   assert.equal(player.state, 'free');
 
   player.health = 10;
-  run(TONIC.duration, once('tonic'));
+  run(TONIC.duration, once('use'));
   assert.equal(player.health, 10 + TONIC.heal);
-  assert.equal(player.tonics, FIGHTERS.player.tonics - 1);
+  assert.equal(player.supplies.tonic, FIGHTERS.player.tonics - 1);
 
   enemy.health = 1;
   player.stamina = 100;

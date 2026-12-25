@@ -1,8 +1,9 @@
 import { MathUtils, Vector3 } from 'three';
 import { CHEATS, ENEMY } from '../config.ts';
+import { WEAPONS } from '../items.ts';
 import type { Fighter, Intent } from './fighter.ts';
 
-/** Notices the player, comes closer, circles, attacks, goes home when the player is gone. */
+/** Notices the player, comes closer, circles, attacks, throws, goes home when the player is gone. */
 export class EnemyBrain {
   private self: Fighter;
   private home: Vector3;
@@ -32,7 +33,7 @@ export class EnemyBrain {
     const distance = toPlayer.length();
 
     if (!player.alive || toHome.length() > ENEMY.leash) this.alerted = false;
-    else if (distance < ENEMY.sight) this.alerted = true;
+    else if (distance < ENEMY.sight || this.self.sinceHit < 1) this.alerted = true;
     if (!this.alerted) return toHome.length() > 0.5 ? { move: toHome.normalize() } : stand;
 
     const face = toPlayer.normalize();
@@ -44,12 +45,15 @@ export class EnemyBrain {
 
     this.pause -= dt;
     if (this.pause <= 0) {
-      if (distance > ENEMY.attackRange) return { move: face.clone(), face };
+      if (this.self.supplies.shard > 0 && distance > ENEMY.throwFrom) {
+        this.self.activeItem = 'shard';
+        this.wait();
+        return { move: new Vector3(), face, action: 'use' };
+      }
+      if (distance > ENEMY.attackRange * WEAPONS[this.self.weapon].range) return { move: face.clone(), face };
       const strong = Math.random() < ENEMY.strongChance;
       this.combo = !strong && Math.random() < ENEMY.comboChance;
-      this.guarding = Math.random() < ENEMY.guardChance;
-      this.side = Math.random() < 0.5 ? -1 : 1;
-      this.pause = MathUtils.randFloat(ENEMY.minPause, ENEMY.maxPause);
+      this.wait();
       return { move: new Vector3(), face, action: strong ? 'strong' : 'light' };
     }
 
@@ -57,5 +61,11 @@ export class EnemyBrain {
     const move = new Vector3(face.z, 0, -face.x).multiplyScalar(this.side * 0.4);
     move.addScaledVector(face, MathUtils.clamp(distance - ENEMY.waitDistance, -0.6, 1)).clampLength(0, 1);
     return { move, face, block: this.guarding };
+  }
+
+  private wait(): void {
+    this.guarding = Math.random() < ENEMY.guardChance;
+    this.side = Math.random() < 0.5 ? -1 : 1;
+    this.pause = MathUtils.randFloat(ENEMY.minPause, ENEMY.maxPause);
   }
 }

@@ -2,11 +2,12 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, Vector3, type Vector3Tuple } from 'three';
 import { Character } from '../characters/character.ts';
 import {
-  ATTACKS, BACKSTEP, CHARACTER, CHEATS, COMBAT, FIGHTERS, PARRY, ROLL, STAMINA, TONIC,
+  ATTACKS, BACKSTEP, CHARACTER, CHEATS, COMBAT, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
 } from '../config.ts';
+import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
 
-export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'tonic';
+export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
 
 /** What a fighter wants to do this step. The player's hands and the enemy AI both produce this. */
 export type Intent = {
@@ -19,7 +20,7 @@ export type Intent = {
 };
 
 export type StateName =
-  | 'free' | 'roll' | 'backstep' | 'attack' | 'parry' | 'tonic' // chosen
+  | 'free' | 'roll' | 'backstep' | 'attack' | 'parry' | 'tonic' | 'throw' // chosen
   | 'stagger' | 'guardBreak' | 'parried' | 'dead'; // forced
 
 export type HitResult = 'missed' | 'hit' | 'critical' | 'blocked' | 'parried';
@@ -32,7 +33,12 @@ export class Fighter {
   readonly kind: FighterKind;
   health = 0;
   stamina = 0;
-  tonics = 0;
+  weapon: WeaponId = 'sword';
+  twoHanded = false;
+  supplies: Supplies = { tonic: 0, shard: 0 };
+  activeItem: ConsumableId = 'tonic';
+  startingShards?: number; // enemies get these back with every reset
+  threw = false; // true in the step when a throw leaves the hand
   state: StateName = 'free';
   time = 0; // seconds in the current state
   attack: AttackName = 'light1';
@@ -71,10 +77,21 @@ export class Fighter {
     return this.time < windup + active ? 'active' : 'recovery';
   }
 
-  /** The current attack, slowed down by the fighter's own windup. */
+  /** The current attack with the weapon, the grip and the fighter's own windup applied. */
   get timing(): Attack {
     const attack = ATTACKS[this.attack];
-    return { ...attack, windup: attack.windup * this.stats.windup };
+    const weapon = WEAPONS[this.weapon];
+    const grip = this.twoHanded ? TWO_HANDED : { damage: 1, poise: 1 };
+    return {
+      ...attack,
+      windup: attack.windup * weapon.time * this.stats.windup,
+      recovery: attack.recovery * weapon.time,
+      cancel: attack.cancel * weapon.time,
+      damage: attack.damage * weapon.damage * grip.damage,
+      poise: attack.poise * weapon.poise * grip.poise,
+      stamina: attack.stamina * weapon.stamina,
+      range: attack.range * weapon.range,
+    };
   }
 
   reset(spawn: Vector3Tuple, yaw = 0): void {
@@ -89,7 +106,8 @@ export class Fighter {
   restore(): void {
     this.health = this.stats.health;
     this.stamina = this.stats.stamina;
-    this.tonics = this.stats.tonics;
+    this.supplies.tonic = this.stats.tonics;
+    if (this.startingShards !== undefined) this.supplies.shard = this.startingShards;
     this.poiseDamage = 0;
   }
 
@@ -99,6 +117,7 @@ export class Fighter {
   }
 
   step(dt: number, intent: Intent): void {
+    this.threw = false;
     this.sinceHit += dt;
     this.sinceRoll += dt;
     if (this.sinceHit > COMBAT.poiseReset) this.poiseDamage = 0;
@@ -126,35 +145,36 @@ export class Fighter {
     if (this.angleTo(target) > arc / 2) return 'missed';
 
     const power = MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
-    const result = target.receive(this, damage * power * this.stats.damage, poise * power);
+    const result = target.receive(this, damage * power * this.stats.damage, poise * power, WEAPONS[this.weapon].critical);
     if (result !== 'missed') this.alreadyHit.add(target);
     if (result === 'parried') this.enter('parried');
     return result;
   }
 
-  private receive(attacker: Fighter, damage: number, poise: number): HitResult {
+  /** Takes a hit from a weapon or a projectile. */
+  receive(attacker: Fighter, damage: number, poise: number, critical = 1): HitResult {
     if (this.untouchable) return 'missed';
     const inFront = this.angleTo(attacker) < Math.PI / 2;
 
     if (inFront && this.state === 'parry' && this.time >= PARRY.from && this.time <= PARRY.to) return 'parried';
 
     if (inFront && this.blocking) {
-      this.useStamina(damage * COMBAT.blockCost);
+      this.useStamina(damage * COMBAT.blockCost * (this.twoHanded ? TWO_HANDED.blockCost : 1));
       if (this.stamina <= 0) this.enter('guardBreak');
       return 'blocked';
     }
 
-    const critical = this.state === 'parried' || this.state === 'guardBreak' || this.backstabbedBy(attacker);
+    const exposed = this.state === 'parried' || this.state === 'guardBreak' || this.backstabbedBy(attacker);
     this.sinceHit = 0;
-    this.health -= critical ? damage * COMBAT.criticalDamage : damage;
+    this.health -= exposed ? damage * COMBAT.criticalDamage * critical : damage;
     this.poiseDamage += poise;
     if (this.health <= 0) {
       this.die();
-    } else if (critical || this.poiseDamage > this.stats.poise) {
+    } else if (exposed || this.poiseDamage > this.stats.poise) {
       this.poiseDamage = 0;
       this.enter('stagger');
     }
-    return critical ? 'critical' : 'hit';
+    return exposed ? 'critical' : 'hit';
   }
 
   private backstabbedBy(attacker: Fighter): boolean {
@@ -199,6 +219,8 @@ export class Fighter {
         return PARRY.duration;
       case 'tonic':
         return TONIC.duration;
+      case 'throw':
+        return THROW.duration;
       case 'attack': {
         const { windup, active, recovery } = this.timing;
         return windup + active + recovery;
@@ -221,8 +243,12 @@ export class Fighter {
       }
     }
     if (this.state === 'tonic' && before < TONIC.at && this.time >= TONIC.at) {
-      this.tonics--;
+      this.supplies.tonic--;
       this.health = Math.min(this.health + TONIC.heal, this.stats.health);
+    }
+    if (this.state === 'throw' && before < THROW.at && this.time >= THROW.at) {
+      this.supplies.shard--;
+      this.threw = true;
     }
     if (this.time >= this.duration) this.enter('free');
   }
@@ -236,8 +262,8 @@ export class Fighter {
 
   /** Any stamina above zero is enough: the last action may overspend. */
   private start(action: Action, intent: Intent): boolean {
-    if (action === 'tonic') {
-      if (this.tonics === 0) return false;
+    if (action === 'use' && this.supplies[this.activeItem] === 0) return false;
+    if (action === 'use' && this.activeItem === 'tonic') {
       this.enter('tonic');
       return true;
     }
@@ -249,6 +275,9 @@ export class Fighter {
       else this.direction.copy(this.character.forward).negate();
       this.enter(rolling ? 'roll' : 'backstep');
       this.useStamina(rolling ? ROLL.stamina : BACKSTEP.stamina);
+    } else if (action === 'use') {
+      this.enter('throw');
+      this.useStamina(THROW.stamina);
     } else if (action === 'parry') {
       this.enter('parry');
       this.useStamina(PARRY.stamina);
@@ -256,7 +285,7 @@ export class Fighter {
       const light = this.chooseLight();
       this.enter('attack');
       this.attack = action === 'strong' ? 'strong' : light;
-      this.useStamina(ATTACKS[this.attack].stamina);
+      this.useStamina(this.timing.stamina);
     }
     return true;
   }
@@ -304,6 +333,8 @@ export class Fighter {
       const speed = (distance / duration) * (1.5 - this.time / duration);
       const velocity = this.direction.clone().multiplyScalar(speed);
       character.step(dt, velocity, { snap: true, turnRate: 30, face: this.state === 'roll' ? this.direction : NOWHERE });
+    } else if (this.state === 'throw') {
+      character.step(dt, NOWHERE, { face: this.threw || this.time > THROW.at ? NOWHERE : (intent.face ?? intent.move) });
     } else if (this.attackPhase === 'windup') {
       const aiming = this.time < this.timing.windup * COMBAT.aimPart;
       character.step(dt, NOWHERE, { face: aiming ? (intent.face ?? intent.move) : NOWHERE, turnRate: COMBAT.attackTurnRate });

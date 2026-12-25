@@ -1,33 +1,37 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Group, Scene, Vector3, Vector3Tuple } from 'three';
+import { Vector3, type Group, type Mesh, type Scene, type Vector3Tuple } from 'three';
 import { EnemyBrain } from './combat/enemy-brain.ts';
 import { Fighter, type HitResult } from './combat/fighter.ts';
 import { findTarget, switchTarget } from './combat/lock-on.ts';
 import { readPlayer } from './combat/player-control.ts';
-import { ATTRIBUTES, CHARACTER, CHEATS, IMPACT, LOCK_ON, RULES, type Attribute } from './config.ts';
+import { Projectiles } from './combat/projectiles.ts';
+import { CHARACTER, CHEATS, IMPACT, LOCK_ON, RULES } from './config.ts';
 import type { FollowCamera } from './core/follow-camera.ts';
 import type { Input } from './core/input.ts';
-import { Menu } from './core/menu.ts';
+import type { Menu } from './core/menu.ts';
+import { beaconMenu, mainMenu } from './game-menus.ts';
+import { describeLoot, type Loot } from './items.ts';
 import type { Progress } from './progress.ts';
-import { createLevel, createRemnant, type Level } from './world/level.ts';
+import { createLevel, createPickup, createRemnant, type Level } from './world/level.ts';
 
 type Enemy = { fighter: Fighter; brain: EnemyBrain; spawn: Vector3Tuple; paid: boolean };
 
-const ATTRIBUTE_TEXT: Record<Attribute, { label: string; stat: 'health' | 'stamina' | 'damage' }> = {
-  body: { label: 'Body', stat: 'health' },
-  breath: { label: 'Breath', stat: 'stamina' },
-  force: { label: 'Force', stat: 'damage' },
-};
+type Pickup = { id?: string; loot: Loot; mesh: Mesh }; // no id: dropped by an enemy, not saved
 
 /** The rules: who fights whom, lock-on, checkpoints, motes, death. */
 export class Game {
   readonly player: Fighter;
   readonly enemies: Enemy[];
   target?: Fighter;
-  interaction?: 'remnant' | 'beacon';
+  interaction?: 'remnant' | 'pickup' | 'beacon';
+  message = { text: '', age: Infinity };
   menu?: Menu;
   readonly progress: Progress;
-  private save: () => void;
+  readonly save: () => void;
+  readonly projectiles: Projectiles;
+  private pickups: Pickup[];
+  private scene: Scene;
+  private sinceSave = 0;
   private level: Level;
   private remnant: Group;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
@@ -39,6 +43,8 @@ export class Game {
 
   constructor(scene: Scene, physics: RAPIER.World, input: Input, view: FollowCamera, progress: Progress, save: () => void) {
     this.progress = progress;
+    this.scene = scene;
+    this.projectiles = new Projectiles(scene, physics);
     this.save = save;
     this.physics = physics;
     this.input = input;
@@ -48,14 +54,36 @@ export class Game {
     this.lastGround = this.respawnPoint;
     this.player = new Fighter(physics, 'player', this.respawnPoint);
     this.player.readStats = () => progress.stats();
-    this.player.restore();
-    this.enemies = this.level.enemies.map(({ kind, position }) => {
+    this.enemies = this.level.enemies.map(({ kind, position, weapon = 'sword', shards = 0 }) => {
       const fighter = new Fighter(physics, kind, position);
+      fighter.weapon = weapon;
+      fighter.startingShards = shards;
       fighter.reset(position, Math.PI); // towards the player
       return { fighter, brain: new EnemyBrain(fighter), spawn: position, paid: false };
     });
     for (const fighter of this.fighters) scene.add(fighter.character.object);
+    this.pickups = this.level.pickups
+      .filter(({ id }) => !progress.taken.includes(id))
+      .map(({ id, loot, position }) => ({ id, loot, mesh: createPickup(scene, position) }));
     this.placeRemnant();
+    this.returnPlayer();
+  }
+
+  /** Puts the player back where they left the game, or at the beacon. */
+  private returnPlayer(): void {
+    const { place, supplies } = this.progress;
+    const { tonic } = supplies;
+    this.player.supplies = supplies;
+    this.physics.step(); // ray casts see the level only after a step
+    if (place && this.hasFloorUnder(new Vector3(...place.position))) {
+      this.player.reset(place.position, place.yaw);
+      this.player.health = Math.min(place.health, this.player.health);
+      supplies.tonic = tonic;
+    } else {
+      this.player.reset(this.respawnPoint);
+    }
+    this.lastGround = this.player.character.position.toArray();
+    this.view.recenter(this.player.character.forward);
   }
 
   get fighters(): Fighter[] {
@@ -68,16 +96,21 @@ export class Game {
 
   step(realDt: number): void {
     this.input.update(realDt);
-    if (this.menu) return this.menu.step(this.input); // the world waits
+    this.message.age += realDt;
+    if (this.menu?.pauses) return this.menu.step(this.input);
 
     // A hit almost freezes everyone for a moment, which is what makes it feel heavy.
     this.hitStop -= realDt;
     const dt = realDt * CHEATS.timeScale * (this.hitStop > 0 ? IMPACT.slow : 1);
 
-    this.updateLockOn();
-    this.player.step(dt, readPlayer(this.input, this.view, this.player, this.target));
+    const { menu } = this;
+    if (menu) menu.step(this.input);
+    else this.updateLockOn();
+    this.updateEquipment(menu !== undefined);
+    const idle = { move: new Vector3() };
+    this.player.step(dt, menu ? idle : readPlayer(this.input, this.view, this.player, this.target));
     for (const { fighter, brain } of this.enemies) fighter.step(dt, brain.think(dt, this.player));
-    this.resolveHits();
+    this.resolveHits(dt);
     separate(this.fighters);
     this.physics.step();
 
@@ -85,11 +118,38 @@ export class Game {
       if (fighter.alive && fighter.character.position.y < RULES.killHeight) fighter.die();
     }
     this.updateDeaths();
-    this.updateInteraction();
+    if (!this.menu) this.updateInteraction();
+    this.rememberPlace(realDt);
     if (!this.player.alive && this.player.time > RULES.respawnDelay) this.restart();
   }
 
-  private resolveHits(): void {
+  closeMenu(): void {
+    this.menu = undefined;
+    this.input.mute();
+  }
+
+  private updateEquipment(inMenu: boolean): void {
+    const { player, progress, input } = this;
+    if (!inMenu && input.pressed('menu')) {
+      this.menu = mainMenu(this);
+      this.interaction = undefined;
+    }
+    if (!inMenu && input.pressed('nextItem')) progress.switchItem();
+    if (player.state === 'free') {
+      if (!inMenu && input.pressed('nextWeapon')) progress.switchWeapon();
+      if (!inMenu && input.pressed('twoHand')) player.twoHanded = !player.twoHanded;
+      player.weapon = progress.weapon; // never changes in the middle of a swing
+      player.activeItem = progress.activeItem;
+    }
+  }
+
+  private resolveHits(dt: number): void {
+    const enemies = this.enemies.map((enemy) => enemy.fighter);
+    if (this.player.threw) this.projectiles.throw(this.player, this.target);
+    for (const enemy of enemies) if (enemy.threw) this.projectiles.throw(enemy, this.player);
+    const hits = this.projectiles.step(dt, (owner) => (owner === this.player ? enemies : [this.player]));
+    hits.forEach((hit) => this.react(hit));
+
     for (const { fighter } of this.enemies) {
       this.react(this.player.tryHit(fighter));
       this.react(fighter.tryHit(this.player));
@@ -122,6 +182,11 @@ export class Game {
       if (enemy.fighter.alive || enemy.paid) continue;
       enemy.paid = true;
       this.progress.motes += enemy.fighter.stats.motes;
+      const { position } = enemy.fighter.character;
+      if (enemy.fighter.kind === 'sentry' && Math.random() < RULES.shardChance && this.hasFloorUnder(position)) {
+        const loot: Loot = { consumable: 'shard', count: RULES.shardCount };
+        this.pickups.push({ loot, mesh: createPickup(this.scene, position.toArray()) });
+      }
       this.save();
     }
 
@@ -129,6 +194,8 @@ export class Game {
     if (alive && character.onGround && this.hasFloorUnder(character.position)) this.lastGround = character.position.toArray();
     if (!alive && !this.fallen) {
       this.fallen = true;
+      this.progress.place = undefined;
+      this.menu = undefined;
       this.progress.drop(this.lastGround);
       this.placeRemnant();
       this.save();
@@ -151,16 +218,25 @@ export class Game {
     const { position } = this.player.character;
     const near = ([x, y, z]: Vector3Tuple) => Math.hypot(x - position.x, y - position.y, z - position.z) < RULES.interactRange;
     const beacon = this.level.beacons.findIndex((item) => near(item.position));
+    const pickup = this.pickups.find((item) => near(item.mesh.position.toArray()));
 
     this.interaction = undefined;
     if (this.player.state !== 'free') return;
     if (this.progress.remnant && near(this.progress.remnant.position)) this.interaction = 'remnant';
+    else if (pickup) this.interaction = 'pickup';
     else if (beacon >= 0) this.interaction = 'beacon';
 
     if (!this.interaction || !this.input.pressed('interact')) return;
     if (this.interaction === 'remnant') {
       this.progress.recover();
       this.placeRemnant();
+      this.save();
+    } else if (this.interaction === 'pickup' && pickup) {
+      this.progress.take(pickup.loot);
+      if (pickup.id) this.progress.taken.push(pickup.id);
+      this.pickups = this.pickups.filter((item) => item !== pickup);
+      this.scene.remove(pickup.mesh);
+      this.message = { text: describeLoot(pickup.loot), age: 0 };
       this.save();
     } else {
       this.rest(beacon);
@@ -173,31 +249,18 @@ export class Game {
     this.player.restore();
     this.player.character.halt();
     this.resetEnemies();
-    this.openBeaconMenu();
+    this.menu = beaconMenu(this);
   }
 
-  private openBeaconMenu(): void {
-    const { progress } = this;
-    const close = () => {
-      this.menu = undefined;
-      this.input.mute();
-    };
-    const attributes = ATTRIBUTES.map((name) => {
-      const { label, stat } = ATTRIBUTE_TEXT[name];
-      const show = (value: number) => (stat === 'damage' ? `${Math.round(value * 100)}%` : String(value));
-      return {
-        label,
-        detail: () => `${progress.levels[name]}   ${stat} ${show(progress.stats()[stat])} → ${show(progress.stats(name)[stat])}`,
-        enabled: () => progress.motes >= progress.cost,
-        act: () => {
-          if (!progress.raise(name)) return;
-          this.player.restore();
-          this.save();
-        },
-      };
-    });
-    const title = () => `Level ${progress.level}  ·  next costs ${progress.cost}, you have ${progress.motes}`;
-    this.menu = new Menu(title, [...attributes, { label: 'Leave', act: close }], close);
+  /** Saves now and then where the player is and how they are doing. */
+  private rememberPlace(dt: number): void {
+    this.sinceSave += dt;
+    if (this.sinceSave < RULES.saveEvery || !this.player.alive || !this.player.character.onGround) return;
+    this.sinceSave = 0;
+    const { character, health } = this.player;
+    const { x, z } = character.forward;
+    this.progress.place = { position: this.lastGround, yaw: Math.atan2(x, z), health };
+    this.save();
   }
 
   private restart(): void {

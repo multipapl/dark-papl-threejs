@@ -19,11 +19,13 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 ## Current state
 
 Playable on a test ground made of boxes: full melee combat, enemies, and the loop around it (earn
-motes, die, go back for them, level up at a beacon, saved between visits). Bodies are mannequins
-posed by code. No items, real animation, sound or level yet.
+motes, die, go back for them, level up at a beacon, saved between visits), three weapons, thrown
+shards, pickups and an equipment menu. Bodies are mannequins posed by code. No real animation, sound
+or level yet.
 
 `docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
-up to date when a mechanic is finished. `docs/glossary.md` lists every invented name: all are
+up to date when a mechanic is finished, with a way to try it: the owner does not want to miss things
+that already exist. Also add new controls to the list in `src/game-menus.ts`. `docs/glossary.md` lists every invented name: all are
 placeholders, add each new one there.
 
 ## Working with the owner
@@ -81,9 +83,10 @@ placeholders, add each new one there.
 | Use item (tonic) | Square | R | done |
 | Interact, choose in a menu | Cross | E | done |
 | Move in a menu / leave it | D-pad or left stick / Circle | Arrows or W S / Backspace | done |
-| Two-hand the weapon | Triangle | | |
-| Switch spell, item, left or right hand | D-pad | | |
-| Menu | Options | | |
+| Both hands on the weapon | Triangle | T | done |
+| Next weapon / next item | D-pad right / down | X / V | done |
+| Next spell / left hand | D-pad up / left | | |
+| Equipment menu, the world keeps going | Options | I | done |
 | Debug panel | | ` | done |
 
 Empty keyboard cells are chosen when the action is built.
@@ -123,12 +126,14 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 
 - `src/main.ts`: creates everything and wires it together. No game logic here.
 - `src/game.ts`: the rules: who hits whom, lock-on, beacons, motes, death.
+- `src/items.ts`: every weapon and consumable, as data. A weapon multiplies the numbers of `ATTACKS`.
+- `src/game-menus.ts`: what the beacon and equipment menus contain.
 - `src/progress.ts`: what outlives a death or a reload, and the save format (in `localStorage`).
 - `src/config.ts`: every tunable number.
 - `src/core/`: not tied to this game's content: loop, input, physics, camera, menu logic.
 - `src/world/`: sky, light, levels.
 - `src/debug/`: the debug panel.
-- `src/combat/`: `Fighter` (health, stamina, state machine), lock-on, enemy AI, player control.
+- `src/combat/`: `Fighter` (health, stamina, state machine), lock-on, enemy AI, player control, projectiles.
 - `src/characters/`: `Character` (the moving body) and `Mannequin` (the placeholder look).
 - `src/ui/`: the HUD, plain HTML and CSS.
 

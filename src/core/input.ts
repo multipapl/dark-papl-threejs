@@ -1,4 +1,4 @@
-export type Button = 'dodge' | 'sprint' | 'dodgeOrSprint' | 'light' | 'strong' | 'block' | 'parry' | 'lockOn' | 'item' | 'interact' | 'up' | 'down' | 'back';
+export type Button = 'dodge' | 'sprint' | 'dodgeOrSprint' | 'light' | 'strong' | 'block' | 'parry' | 'lockOn' | 'item' | 'interact' | 'twoHand' | 'nextWeapon' | 'nextItem' | 'menu' | 'up' | 'down' | 'back';
 
 // Both devices drive the same actions. Pad numbers follow the "standard" browser layout.
 const BUTTONS: Record<Button, { key?: string; pad?: number }> = {
@@ -12,6 +12,10 @@ const BUTTONS: Record<Button, { key?: string; pad?: number }> = {
   lockOn: { key: 'KeyQ', pad: 11 }, // R3
   item: { key: 'KeyR', pad: 2 }, // square
   interact: { key: 'KeyE', pad: 0 }, // cross
+  twoHand: { key: 'KeyT', pad: 3 }, // triangle
+  nextWeapon: { key: 'KeyX', pad: 15 }, // d-pad right
+  nextItem: { key: 'KeyV', pad: 13 }, // d-pad down
+  menu: { key: 'KeyI', pad: 9 }, // options
   up: { key: 'ArrowUp', pad: 12 },
   down: { key: 'ArrowDown', pad: 13 },
   back: { key: 'Backspace', pad: 1 },

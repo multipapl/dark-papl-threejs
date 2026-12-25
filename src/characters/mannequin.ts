@@ -1,6 +1,7 @@
 import { BoxGeometry, CapsuleGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, Object3D, SphereGeometry } from 'three';
 import type { Fighter } from '../combat/fighter.ts';
-import { ATTACKS, CHEATS, ROLL, type AttackName, type FighterKind } from '../config.ts';
+import { CHEATS, ROLL, THROW, type AttackName, type FighterKind } from '../config.ts';
+import { WEAPONS, type Weapon } from '../items.ts';
 
 const COLORS: Record<FighterKind, number> = { player: 0xc9c2b4, sentry: 0x7d3b34, dummy: 0xa8864f };
 const FLASH_TIME = 0.15;
@@ -26,6 +27,8 @@ export class Mannequin {
   private torso = new Group();
   private swordArm = new Group();
   private sword = new Group();
+  private blade: Mesh;
+  private head: Mesh;
   private shieldArm = new Group();
   private shield: Mesh;
   private legs = [new Group(), new Group()];
@@ -59,7 +62,8 @@ export class Mannequin {
     }
     this.sword.position.y = -0.55;
     this.swordArm.add(this.sword);
-    part(this.sword, new Mesh(new BoxGeometry(0.06, 0.02, 0.95), metal), 0, 0, 0.55);
+    this.blade = part(this.sword, new Mesh(new BoxGeometry(), metal), 0, 0, 0);
+    this.head = part(this.sword, new Mesh(new BoxGeometry(), metal), 0, 0, 0);
     part(this.sword, new Mesh(new BoxGeometry(0.24, 0.04, 0.05), wood), 0, 0, 0.07);
     this.shield = part(this.shieldArm, new Mesh(new BoxGeometry(0.5, 0.05, 0.62), wood), 0, -0.58, 0);
 
@@ -71,7 +75,9 @@ export class Mannequin {
   }
 
   update(dt: number): void {
-    const { state, time, character, blocking, sinceHit, charge } = this.fighter;
+    const { state, time, character, blocking, sinceHit, charge, twoHanded } = this.fighter;
+    this.showWeapon(WEAPONS[this.fighter.weapon]);
+    this.shield.visible = !twoHanded;
     const { speed } = character;
     const safe = CHEATS.showSafeFrames && this.fighter.inSafeFrames;
     this.material.emissive.set(safe ? SAFE_COLOR : HIT_COLOR);
@@ -117,6 +123,9 @@ export class Mannequin {
     } else if (state === 'tonic') {
       shield = [-0.6, -2.2];
       lean = -0.1;
+    } else if (state === 'throw') {
+      shield = time < THROW.at ? [-0.2, -3] : [-0.2, -1];
+      rate = 25;
     } else if (state === 'stagger') {
       lean = -0.4;
       rate = 22;
@@ -130,6 +139,9 @@ export class Mannequin {
       hips = 0.2;
       rate = 6;
     }
+
+    // Both hands on the grip.
+    if (twoHanded && (state === 'free' || state === 'attack')) shield = [sword[0] - 0.5, sword[1] - 0.15];
 
     const damp = (from: number, to: number) => MathUtils.damp(from, to, rate, dt);
     if (state === 'roll') this.body.rotation.x = spin;
@@ -153,8 +165,17 @@ export class Mannequin {
     });
   }
 
+  private showWeapon({ look }: Weapon): void {
+    this.blade.scale.set(look.width, 0.02, look.length);
+    this.blade.position.z = 0.07 + look.length / 2;
+    this.head.visible = look.head !== undefined;
+    const head = look.head ?? 1;
+    this.head.scale.set(head, head * 0.7, head * 0.7);
+    this.head.position.z = 0.07 + look.length;
+  }
+
   private get recoveryMiddle(): number {
-    const { windup, active } = this.fighter.timing;
-    return windup + active + ATTACKS[this.fighter.attack].recovery * 0.5;
+    const { windup, active, recovery } = this.fighter.timing;
+    return windup + active + recovery * 0.5;
   }
 }

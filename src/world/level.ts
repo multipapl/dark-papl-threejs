@@ -1,11 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BoxGeometry, GridHelper, Group, Mesh, MeshStandardMaterial, OctahedronGeometry, PointLight, TorusGeometry, type Scene, type Vector3Tuple } from 'three';
 import type { FighterKind } from '../config.ts';
+import type { Loot, WeaponId } from '../items.ts';
 
 export type Level = {
   spawn: Vector3Tuple;
   beacons: { position: Vector3Tuple; spawn: Vector3Tuple }[];
-  enemies: { kind: FighterKind; position: Vector3Tuple }[];
+  enemies: { kind: FighterKind; position: Vector3Tuple; weapon?: WeaponId; shards?: number }[];
+  pickups: { id: string; loot: Loot; position: Vector3Tuple }[]; // `id` is saved, so never reuse one
 };
 
 /** A static box you can see and stand on. `position` is its centre. */
@@ -35,6 +37,14 @@ function addBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector3Tuple)
   const light = new PointLight(0x5fe0c4, 8, 8);
   light.position.copy(crystal.position);
   scene.add(crystal, light);
+}
+
+/** Something to pick up: a small pale light. */
+export function createPickup(scene: Scene, [x, y, z]: Vector3Tuple): Mesh {
+  const mesh = new Mesh(new OctahedronGeometry(0.1), new MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfe9ff, emissiveIntensity: 5 }));
+  mesh.position.set(x, y + 0.35, z);
+  scene.add(mesh);
+  return mesh;
 }
 
 /** What a dead player leaves behind: a ring of light with the lost motes. */
@@ -76,8 +86,13 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
     enemies: [
       { kind: 'dummy', position: [5, 0.1, -9] },
       { kind: 'sentry', position: [0, 0.1, 5] },
-      { kind: 'sentry', position: [-3, 1.3, 17] },
-      { kind: 'sentry', position: [3, 1.3, 17] },
+      { kind: 'sentry', position: [-3, 1.3, 17], weapon: 'maul' },
+      { kind: 'sentry', position: [3, 1.3, 17], shards: 6 },
+    ],
+    pickups: [
+      { id: 'test-shards', loot: { consumable: 'shard', count: 8 }, position: [2.5, 0, -14] },
+      { id: 'test-thorn', loot: { weapon: 'thorn' }, position: [8.5, 0, 4] },
+      { id: 'test-maul', loot: { weapon: 'maul' }, position: [0, 1.2, 18.5] },
     ],
   };
 }

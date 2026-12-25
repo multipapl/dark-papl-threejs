@@ -10,7 +10,7 @@ function chooseAction(input: Input): Action | undefined {
   if (input.pressed('light')) return 'light';
   if (input.pressed('strong')) return 'strong';
   if (input.pressed('parry')) return 'parry';
-  if (input.pressed('item')) return 'tonic';
+  if (input.pressed('item')) return 'use';
   return undefined;
 }
 

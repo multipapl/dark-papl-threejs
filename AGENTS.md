@@ -54,6 +54,10 @@ rolling attacks, two-handing, backstab, saving, bosses.
 - **One combat system for everyone**, the useful idea of Unreal's Gameplay Ability System without its
   machinery. The player and enemies are the same `Fighter`; attacks and stats are data in
   `config.ts`. Add effects or tags only when a real mechanic needs them.
+- **Enemy attacks must be readable**: a person needs about 0.35 s to react and let the button go. A
+  test in `fighter.test.ts` checks that such a reaction dodges a whole combo in any direction.
+- **The owner describes feel in words**, the agent turns it into numbers. Keep only a handful of
+  controls on the debug panel, for what is being tried right now.
 - **Real animations with root motion**, not poses made by code: the movement of a roll or a swing
   comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
   reference for hand keys in Blender. The mannequin's poses are temporary.
@@ -98,12 +102,11 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 
 ## Open questions
 
-- Visual style. Wanted: the quiet, lonely mood of the first Dark Souls in a world of our own, and a
-  strong stylisation that is neither cartoon nor low-poly. First round of five directions is in
-  `assets-src/concepts/style-01/` (fresco, engraving, carved, oil, planes), waiting for the owner.
-- Enemy attacks are too fast to react to: about 0.43 s against 0.35 s of human reaction plus the
-  button release. Lengthen the windup, stop tracking before the strike, leave a gap in the combo,
-  and show the safe frames of the roll. Then cut the debug panel down to a few controls.
+- Visual style, the owner is still thinking. Mood: grim, gloomy, melancholic, but not a dark swamp.
+  It must be realistic to build. No cel shading and no heavy stylisation. In the first round
+  (`assets-src/concepts/style-01/`) `planes.jpg` was the most interesting. Working guess, not
+  confirmed: its huge simple silhouettes, emptiness, few colours and hard light, but with realistic
+  materials.
 
 ## Stack
 

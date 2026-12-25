@@ -1,9 +1,11 @@
 import { BoxGeometry, CapsuleGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, Object3D, SphereGeometry } from 'three';
 import type { Fighter } from '../combat/fighter.ts';
-import { ATTACKS, ROLL, type AttackName, type FighterKind } from '../config.ts';
+import { ATTACKS, CHEATS, ROLL, type AttackName, type FighterKind } from '../config.ts';
 
 const COLORS: Record<FighterKind, number> = { player: 0xc9c2b4, sentry: 0x7d3b34, dummy: 0xa8864f };
 const FLASH_TIME = 0.15;
+const HIT_COLOR = 0xff5533;
+const SAFE_COLOR = 0x2f8cff;
 
 // Sword arm at the start and the end of each swing: [side, height]. Side: minus is outward, plus is across the body.
 const SWINGS: Record<AttackName, { from: [number, number]; to: [number, number] }> = {
@@ -30,7 +32,7 @@ export class Mannequin {
 
   constructor(fighter: Fighter) {
     this.fighter = fighter;
-    this.material = new MeshStandardMaterial({ color: COLORS[fighter.kind], roughness: 0.75, emissive: 0xff5533, emissiveIntensity: 0 });
+    this.material = new MeshStandardMaterial({ color: COLORS[fighter.kind], roughness: 0.75, emissive: HIT_COLOR, emissiveIntensity: 0 });
     const metal = new MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.9 });
     const wood = new MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.8 });
     const part = (parent: Object3D, mesh: Mesh, x: number, y: number, z: number) => {
@@ -69,7 +71,9 @@ export class Mannequin {
   update(dt: number): void {
     const { state, time, character, blocking, sinceHit, charge } = this.fighter;
     const { speed } = character;
-    this.material.emissiveIntensity = Math.max(0, 1 - sinceHit / FLASH_TIME) + charge * 0.25;
+    const safe = CHEATS.showSafeFrames && this.fighter.inSafeFrames;
+    this.material.emissive.set(safe ? SAFE_COLOR : HIT_COLOR);
+    this.material.emissiveIntensity = safe ? 1.5 : Math.max(0, 1 - sinceHit / FLASH_TIME) + charge * 0.25;
 
     // Resting pose, changed below by the state.
     let rate = 14;

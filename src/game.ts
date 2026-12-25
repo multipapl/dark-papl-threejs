@@ -116,11 +116,11 @@ export class Game {
   }
 }
 
-/** Pushes overlapping fighters apart, half of the way each. */
+/** Pushes overlapping fighters apart, half of the way each. A rolling one slips through, or it would shove the enemy along. */
 export function separate(fighters: Fighter[]): void {
-  const living = fighters.filter((fighter) => fighter.alive);
-  living.forEach((a, i) => {
-    for (const b of living.slice(i + 1)) {
+  const solid = fighters.filter((fighter) => fighter.alive && fighter.state !== 'roll');
+  solid.forEach((a, i) => {
+    for (const b of solid.slice(i + 1)) {
       const delta = b.character.position.clone().sub(a.character.position);
       if (Math.abs(delta.y) > CHARACTER.height) continue;
       const distance = Math.hypot(delta.x, delta.z);

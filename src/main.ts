@@ -18,13 +18,13 @@ document.body.append(renderer.domElement);
 
 const physics = await createPhysics();
 const scene = new Scene();
-const environment = new Environment(scene, renderer);
+new Environment(scene, renderer);
 const input = new Input(renderer.domElement);
 const view = new FollowCamera(physics);
 const game = new Game(scene, physics, input, view);
 const mannequins = game.fighters.map((fighter) => new Mannequin(fighter));
 const updateHud = createHud(game, view.camera);
-const updateDebug = createDebugMenu(game, environment);
+const updateDebug = createDebugMenu(game);
 const hint = document.querySelector<HTMLElement>('#hint')!;
 
 function resize() {

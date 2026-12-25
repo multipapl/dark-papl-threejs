@@ -88,7 +88,7 @@ test('block spends stamina instead of health, and breaks without stamina', () =>
 
   player.stamina = 1;
   player.step(PHYSICS.step, { ...IDLE, block: true });
-  run(1, () => ({ ...IDLE, block: player.stamina > 0 }), once('strong'));
+  run(ATTACKS.strong.windup * FIGHTERS.sentry.windup + 0.2, () => ({ ...IDLE, block: player.stamina > 0 }), once('strong'));
   assert.equal(player.state, 'guardBreak');
 });
 
@@ -131,4 +131,28 @@ test('lock-on takes the enemy nearest to the view centre and switches by side', 
   assert.equal(findTarget(Math.PI, from, all), middle);
   assert.equal(switchTarget(Math.PI, from, all, middle, 1), right);
   assert.equal(switchTarget(Math.PI, from, all, middle, -1), left);
+});
+
+test('a human reaction is enough to roll away from a whole combo, in any direction', () => {
+  // 0.25 s to react plus 0.1 s to let the button go, up to a rather late 0.6 s.
+  for (const reaction of [0.35, 0.45, 0.6]) {
+    for (const [x, z] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
+      const { player, enemy, results } = duel();
+      const move = new Vector3(x, 0, z);
+      for (let i = 0; i < 2.5 / PHYSICS.step; i++) {
+        const swinging = enemy.attackPhase === 'windup';
+        const dodge = swinging && enemy.time >= reaction && enemy.time < reaction + PHYSICS.step;
+        // The enemy keeps aiming and always continues the combo.
+        const face = player.character.position.clone().sub(enemy.character.position).setY(0);
+        const action = i === 0 || (enemy.attack === 'light1' && enemy.attackPhase === 'recovery') ? 'light' : undefined;
+        player.step(PHYSICS.step, { move: dodge ? move : new Vector3(), action: dodge ? 'dodge' : undefined });
+        enemy.step(PHYSICS.step, { move: new Vector3(), face, action });
+        const result = enemy.tryHit(player);
+        if (result !== 'missed') results.push(result);
+        separate([player, enemy]);
+        physics.step();
+      }
+      assert.deepEqual(results, [], `hit after reacting in ${reaction} s, rolling to ${x}, ${z}`);
+    }
+  }
 });

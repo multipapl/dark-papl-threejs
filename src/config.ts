@@ -29,7 +29,7 @@ export type FighterStats = {
 
 export const FIGHTERS = {
   player: { health: 100, stamina: 100, poise: 0, moveSpeed: 4, sprintSpeed: 6.5, damage: 1, windup: 1, tonics: 4 },
-  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 1.7, tonics: 0 },
+  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0 },
   dummy: { health: 400, stamina: 100, poise: 1000, moveSpeed: 0, sprintSpeed: 0, damage: 0, windup: 1, tonics: 0 },
 } satisfies Record<string, FighterStats>;
 
@@ -72,6 +72,7 @@ export const COMBAT = {
   chargeTime: 1, // holding the strong attack up to this long
   chargeDamage: 1.8, // multiplier at full charge
   attackTurnRate: 9, // aiming during the windup
+  aimPart: 0.7, // of the windup, after that the swing direction is fixed and can be sidestepped
   blockCost: 0.9, // stamina per point of blocked damage
   blockSpeed: 0.55, // movement multiplier
   criticalDamage: 3, // multiplier against a parried or guard-broken target
@@ -120,4 +121,4 @@ export const RULES = {
 };
 
 /** Debug switches. Defaults are the normal game. */
-export const CHEATS = { invincible: false, passiveEnemies: false, timeScale: 1 };
+export const CHEATS = { invincible: false, passiveEnemies: false, showSafeFrames: true, timeScale: 1 };

@@ -152,7 +152,11 @@ export class Fighter {
   }
 
   private get untouchable(): boolean {
-    if (this.kind === 'player' && CHEATS.invincible) return true;
+    return this.inSafeFrames || (this.kind === 'player' && CHEATS.invincible);
+  }
+
+  /** The part of a dodge when nothing can hit. */
+  get inSafeFrames(): boolean {
     const dodge = this.state === 'roll' ? ROLL : this.state === 'backstep' ? BACKSTEP : undefined;
     return dodge !== undefined && this.time >= dodge.safeFrom && this.time <= dodge.safeTo;
   }
@@ -284,7 +288,8 @@ export class Fighter {
       const velocity = this.direction.clone().multiplyScalar(speed);
       character.step(dt, velocity, { snap: true, turnRate: 30, face: this.state === 'roll' ? this.direction : NOWHERE });
     } else if (this.attackPhase === 'windup') {
-      character.step(dt, NOWHERE, { face: intent.face ?? intent.move, turnRate: COMBAT.attackTurnRate });
+      const aiming = this.time < this.timing.windup * COMBAT.aimPart;
+      character.step(dt, NOWHERE, { face: aiming ? (intent.face ?? intent.move) : NOWHERE, turnRate: COMBAT.attackTurnRate });
     } else if (this.attackPhase === 'active') {
       const { lunge, active } = this.timing;
       character.step(dt, character.forward.multiplyScalar(lunge / active), { face: NOWHERE, snap: true });

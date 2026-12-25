@@ -1,4 +1,5 @@
 // Every number worth tuning lives here. Units: metres, seconds, radians.
+// The debug panel edits these objects live, so read them when used and do not copy them.
 
 export const PHYSICS = {
   step: 1 / 60,
@@ -8,8 +9,8 @@ export const PHYSICS = {
 export const CHARACTER = {
   radius: 0.35,
   height: 1.8,
-  walkSpeed: 2.5,
-  runSpeed: 5.5,
+  moveSpeed: 4, // full stick tilt, a slighter tilt walks
+  sprintSpeed: 6.5,
   acceleration: 12, // damping rate, higher = snappier
   turnRate: 12, // damping rate, higher = snappier
   stepHeight: 0.35,
@@ -20,7 +21,8 @@ export const CAMERA = {
   fov: 50,
   distance: 4.5,
   targetHeight: 1.4,
-  sensitivity: 0.0025,
+  mouseSensitivity: 0.0025, // radians per pixel
+  stickSpeed: 3, // radians per second at full tilt
   minPitch: -0.2,
   maxPitch: 1.3,
 };

@@ -43,6 +43,10 @@ export class Character {
     this.teleport(spawn);
   }
 
+  get speed(): number {
+    return Math.hypot(this.velocity.x, this.velocity.z);
+  }
+
   teleport(position: Vector3Tuple): void {
     this.position.set(...position);
     this.previous.copy(this.position);

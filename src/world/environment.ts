@@ -29,13 +29,15 @@ export class Environment {
     shadow.far = SUN_DISTANCE * 2;
 
     scene.add(this.sky, this.sun);
-    scene.environmentIntensity = SUN.ambient;
-    this.setSun(SUN.elevation, SUN.azimuth);
+    this.update();
   }
 
-  /** Moves the sun and relights the scene. Too slow for every frame: it re-bakes the ambient light. */
-  setSun(elevation: number, azimuth: number): void {
-    const direction = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - elevation, azimuth);
+  /** Applies the SUN config. Call after changing it, but not every frame: it re-bakes the ambient light. */
+  update(): void {
+    this.sun.intensity = SUN.intensity;
+    this.scene.environmentIntensity = SUN.ambient;
+
+    const direction = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - SUN.elevation, SUN.azimuth);
     const { sunPosition, showSunDisc } = this.sky.material.uniforms;
     sunPosition.value.copy(direction);
     this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE);

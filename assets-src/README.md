@@ -1,6 +1,6 @@
 # Asset sources
 
-Everything here except this file is ignored by git. **It has no backup in the repository.**
+Everything here except this file is ignored by git. The owner makes backups by hand when needed.
 
 One asset is one folder: `assets-src/<category>/<asset-name>/`
 

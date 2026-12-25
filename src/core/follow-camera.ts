@@ -9,9 +9,10 @@ export class FollowCamera {
   private yaw = Math.PI; // behind a freshly spawned character, which faces +Z
   private pitch = 0.3;
 
-  rotate(pixels: { x: number; y: number }): void {
-    this.yaw -= pixels.x * CAMERA.sensitivity;
-    this.pitch = MathUtils.clamp(this.pitch + pixels.y * CAMERA.sensitivity, CAMERA.minPitch, CAMERA.maxPitch);
+  /** Radians, positive = right and down. */
+  rotate(right: number, down: number): void {
+    this.yaw -= right;
+    this.pitch = MathUtils.clamp(this.pitch + down, CAMERA.minPitch, CAMERA.maxPitch);
   }
 
   /** Turns "right / forward" input into a world direction, at most 1 long. */

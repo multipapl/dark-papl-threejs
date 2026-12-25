@@ -1,0 +1,44 @@
+/* The one look for every debug control. Colours and sizes are changed here only. */
+.lil-gui {
+  --background-color: transparent;
+  --title-background-color: transparent;
+  --text-color: #b9b6b0;
+  --title-text-color: #efece6;
+  --widget-color: #ffffff14;
+  --hover-color: #ffffff22;
+  --focus-color: #ffffff2e;
+  --number-color: #d9a45b;
+  --string-color: #d9a45b;
+  --font-family: 'Segoe UI', system-ui, sans-serif;
+  --font-family-mono: 'Cascadia Mono', Consolas, Menlo, monospace;
+  --font-size: 12px;
+  --input-font-size: 12px;
+  --widget-height: 22px;
+  --widget-border-radius: 4px;
+  --spacing: 5px;
+  --padding: 8px;
+  --name-width: 42%;
+  --folder-indent: 0px;
+}
+.lil-gui.root {
+  background: #14130fd9;
+  backdrop-filter: blur(12px);
+  border: 1px solid #ffffff1a;
+  border-radius: 8px;
+  margin-top: 12px;
+  max-height: calc(100% - 24px);
+}
+.lil-gui.root .lil-gui .title {
+  color: #8f8b83;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.lil-gui.root .lil-gui { border-top: 1px solid #ffffff12; }
+
+/* Changed from the value in the code */
+.lil-gui .controller.modified .name { color: #efece6; }
+.lil-gui .controller.modified .name::before { content: '● '; color: #d9a45b; }
+
+/* Read-only monitors */
+.lil-gui .controller.disabled { opacity: 1; }
+.lil-gui .controller.disabled .widget input { background: none; color: #8fb3a6; }

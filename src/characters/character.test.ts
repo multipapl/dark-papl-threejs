@@ -22,12 +22,12 @@ test('stands on the platform, runs at the set speed, falls off the edge, can be 
   simulate(character, new Vector3(), 1);
   assert.ok(Math.abs(character.position.y) < 0.05, `rests at y=${character.position.y}`);
 
-  simulate(character, new Vector3(0, 0, CHARACTER.runSpeed), 2);
-  const expected = CHARACTER.runSpeed * 2;
+  simulate(character, new Vector3(0, 0, CHARACTER.sprintSpeed), 2);
+  const expected = CHARACTER.sprintSpeed * 2;
   assert.ok(Math.abs(character.position.z - expected) < 1, `ran to z=${character.position.z}`);
   assert.ok(Math.abs(character.position.y) < 0.05, `runs at y=${character.position.y}`);
 
-  simulate(character, new Vector3(0, 0, CHARACTER.runSpeed), 4);
+  simulate(character, new Vector3(0, 0, CHARACTER.sprintSpeed), 4);
   assert.ok(character.position.y < -5, `fell to y=${character.position.y}`);
 
   character.teleport(spawn);

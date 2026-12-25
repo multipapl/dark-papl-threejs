@@ -1,10 +1,11 @@
 import { ACESFilmicToneMapping, Scene, WebGLRenderer } from 'three';
 import { Character } from './characters/character.ts';
-import { CHARACTER, KILL_HEIGHT } from './config.ts';
+import { CAMERA, CHARACTER, KILL_HEIGHT } from './config.ts';
 import { FollowCamera } from './core/follow-camera.ts';
 import { Input } from './core/input.ts';
 import { createLoop } from './core/loop.ts';
 import { createPhysics } from './core/physics.ts';
+import { createDebugMenu } from './debug/menu.ts';
 import { Environment } from './world/environment.ts';
 import { createLevel } from './world/level.ts';
 
@@ -16,14 +17,15 @@ document.body.append(renderer.domElement);
 
 const physics = await createPhysics();
 const scene = new Scene();
-new Environment(scene, renderer);
+const environment = new Environment(scene, renderer);
 const spawn = createLevel(scene, physics);
 const player = new Character(physics, spawn);
 scene.add(player.object);
 
 const view = new FollowCamera();
 const hint = document.querySelector<HTMLElement>('#hint')!;
-const input = new Input(renderer.domElement, (captured) => (hint.hidden = captured));
+const input = new Input(renderer.domElement);
+const updateDebug = createDebugMenu(player, environment);
 
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -35,17 +37,23 @@ addEventListener('resize', resize);
 resize();
 
 function step(dt: number) {
-  const speed = input.isHeld('run') ? CHARACTER.runSpeed : CHARACTER.walkSpeed;
-  const move = view.toWorld(input.axis('left', 'right'), input.axis('back', 'forward')).multiplyScalar(speed);
+  const stick = input.move();
+  const speed = input.isHeld('dodge') ? CHARACTER.sprintSpeed : CHARACTER.moveSpeed;
+  const move = view.toWorld(stick.x, stick.y).multiplyScalar(speed);
   player.step(dt, move);
   physics.step();
   if (player.position.y < KILL_HEIGHT) player.teleport(spawn);
 }
 
-function render(alpha: number) {
-  view.rotate(input.takeLook());
+function render(alpha: number, frameTime: number) {
+  const mouse = input.takeMouse();
+  view.rotate(mouse.x * CAMERA.mouseSensitivity, mouse.y * CAMERA.mouseSensitivity);
+  const look = input.lookStick();
+  view.rotate(look.x * CAMERA.stickSpeed * frameTime, look.y * CAMERA.stickSpeed * frameTime);
+  hint.hidden = input.active;
   player.render(alpha);
   view.follow(player.object.position);
+  updateDebug(frameTime);
   renderer.render(scene, view.camera);
 }
 

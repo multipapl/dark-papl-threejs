@@ -1,7 +1,7 @@
-import { Group, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
+import { Group, MathUtils, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Fighter } from '../combat/fighter.ts';
-import { CHEATS } from '../config.ts';
+import { CHEATS, SOCKETS } from '../config.ts';
 import type { WeaponId } from '../items.ts';
 import type { BodyId, Models } from './models.ts';
 import { choosePose, stepRate, type Sample } from './moves.ts';
@@ -14,6 +14,11 @@ const LEGS = /^(pelvis|thigh|calf|foot|ball)/;
 const turn = new Quaternion();
 const place = new Vector3();
 
+function putInto(group: Object3D, { x, y, z, turnX, turnY, turnZ }: typeof SOCKETS.weapon): void {
+  group.position.set(x, y, z);
+  group.rotation.set(turnX * MathUtils.DEG2RAD, turnY * MathUtils.DEG2RAD, turnZ * MathUtils.DEG2RAD);
+}
+
 /** The animated look of a fighter. It only reads the fighter's state, `choosePose` says which clips that means. */
 export class Body {
   private fighter: Fighter;
@@ -24,6 +29,7 @@ export class Body {
   private material!: MeshStandardMaterial;
   private hand = new Group();
   private shield = new Group();
+  private lowered = 1; // the shield, 0..1
   private weapon?: WeaponId;
   private key = '';
   private lastTime = 0;
@@ -45,15 +51,15 @@ export class Body {
     });
     this.pelvis = model.getObjectByName('pelvis')!;
 
-    // Sockets of the skeleton: a blade goes along +Y of the right one, its edge along -X.
-    this.hand.position.set(-0.08, 0, 0.03);
-    this.hand.rotation.y = -Math.PI / 2;
-    model.getObjectByName('weapon_r')!.add(this.hand);
+    // Turned so that the axes are the ones described at SOCKETS: a blade goes along +Y of the bone, its edge along -X.
+    const right = new Group().add(this.hand);
+    right.rotation.y = -Math.PI / 2;
+    model.getObjectByName('weapon_r')!.add(right);
     // The shield covers the back of the hand, its top is on the side of the thumb.
-    this.shield.applyMatrix4(new Matrix4().makeBasis(new Vector3(0, 0, 1), new Vector3(0, -1, 0), new Vector3(1, 0, 0)));
-    this.shield.position.set(0.03, 0, 0.05);
+    const left = new Group().add(this.shield);
+    left.applyMatrix4(new Matrix4().makeBasis(new Vector3(0, 0, 1), new Vector3(0, -1, 0), new Vector3(1, 0, 0)));
     this.shield.add(models.weapons.shield.clone());
-    model.getObjectByName('hand_l')!.add(this.shield);
+    model.getObjectByName('hand_l')!.add(left);
 
     fighter.character.object.add(model);
   }
@@ -65,6 +71,15 @@ export class Body {
       this.hand.clear().add(this.models.weapons[this.weapon].clone());
     }
     this.shield.visible = !fighter.twoHanded;
+    putInto(this.hand, SOCKETS.weapon);
+    const down = (fighter.state === 'free' && !fighter.blocking) || fighter.state === 'tonic';
+    this.lowered = MathUtils.damp(this.lowered, down ? 1 : 0, 15, dt);
+    putInto(this.shield, SOCKETS.shield);
+    turn.copy(this.shield.quaternion);
+    place.copy(this.shield.position);
+    putInto(this.shield, SOCKETS.shieldDown);
+    this.shield.quaternion.slerp(turn, 1 - this.lowered);
+    this.shield.position.lerp(place, 1 - this.lowered);
     this.glow();
 
     this.clock += dt;

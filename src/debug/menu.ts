@@ -1,4 +1,4 @@
-import { CHEATS, FIGHTERS, ROLL } from '../config.ts';
+import { CHEATS, FIGHTERS, ROLL, SOCKETS } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { createPanel } from './panel.ts';
@@ -25,6 +25,13 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     cheats.add({ give: () => WEAPON_IDS.forEach((weapon) => game.progress.take({ weapon })) }, 'give').name('All weapons');
     cheats.add({ erase: eraseSave }, 'erase').name('Erase save');
     cheats.add(CHEATS, 'timeScale', 0.05, 1.5, 0.05);
+
+    // Now tuning: how the weapon and the shield lie in the hands.
+    for (const name of ['weapon', 'shield', 'shieldDown'] as const) {
+      const socket = gui.addFolder(`SOCKETS.${name}`);
+      for (const axis of ['x', 'y', 'z'] as const) socket.add(SOCKETS[name], axis, -0.3, 0.3, 0.005);
+      for (const axis of ['turnX', 'turnY', 'turnZ'] as const) socket.add(SOCKETS[name], axis, -180, 180, 1);
+    }
 
     // Now tuning: is an enemy attack readable, and does the roll save you.
     const sentry = gui.addFolder('FIGHTERS.sentry');

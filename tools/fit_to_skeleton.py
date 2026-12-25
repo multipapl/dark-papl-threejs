@@ -157,6 +157,7 @@ remove(src); remove(ref)
 
 # --- clips: copy world rotations, plus the position of the pelvis and of the root
 arm.animation_data_create()
+mesh.hide_viewport = True   # bending the body on every frame would double the time
 for text in clip_args:
     name, path = text.split('=', 1)
     clip, extra = load(path)
@@ -173,9 +174,10 @@ for text in clip_args:
         t = 1 + i
         r = arm.pose.bones['root']; r.rotation_mode = 'QUATERNION'
         w = Matrix.Translation(clip.matrix_world.translation - start.translation) @ (clip.matrix_world.to_quaternion() @ start_yaw.inverted()).to_matrix().to_4x4()
-        r.matrix = w @ arm.data.bones['root'].matrix_local
+        at_root = w @ arm.data.bones['root'].matrix_local   # r.matrix cannot be read back: it is still the last evaluated one
+        r.matrix = at_root
         r.keyframe_insert('location', frame=t); r.keyframe_insert('rotation_quaternion', frame=t)
-        pose = {'root': r.matrix.copy()}
+        pose = {'root': at_root}
         shift = Matrix.Translation(-start.translation)
         for bone in arm.data.bones:
             n = bone.name
@@ -191,10 +193,13 @@ for text in clip_args:
             q = basis.to_quaternion()
             if i and q.dot(pb.rotation_quaternion) < 0: q.negate()
             pb.rotation_quaternion = q; pb.keyframe_insert('rotation_quaternion', frame=t)
-            if n == 'pelvis': pb.location = basis.translation; pb.keyframe_insert('location', frame=t)
+            if n == 'pelvis':
+                if i and (basis.translation - pb.location).length > .5: raise SystemExit(f'{name}: the body jumps at frame {t}')
+                pb.location = basis.translation; pb.keyframe_insert('location', frame=t)
     print('CLIP', name, 'seconds', round((last - first) / old_fps, 2), 'root moves', round((clip.matrix_world.translation - start.translation).length, 2))
     remove(clip)
     scene.render.fps = 30; scene.render.fps_base = 1
+mesh.hide_viewport = False
 made = {text.split('=')[0] for text in clip_args}   # the importer keeps its own copy of every clip
 for a in list(bpy.data.actions):
     if a.name not in made: bpy.data.actions.remove(a)

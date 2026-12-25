@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Scene } from 'three';
-import { FIGHTERS, PHYSICS, RULES, SHARD, THROW } from './config.ts';
+import { CHEATS, FIGHTERS, PHYSICS, RULES, SHARD, THROW } from './config.ts';
 import { FollowCamera } from './core/follow-camera.ts';
 import type { Button, Input } from './core/input.ts';
 import { createPhysics } from './core/physics.ts';
@@ -110,4 +110,16 @@ test('a save from before the items still works', () => {
   const old = Progress.restore('{"version":1,"motes":171,"levels":{"body":1,"breath":0,"force":1},"beacon":0}');
   assert.equal(old.motes, 171);
   assert.equal(old.weapon, 'sword');
+});
+
+test('an enemy at the end of its leash goes home instead of shaking between two wishes', async () => {
+  const { game, wait } = await start();
+  const { fighter, spawn } = game.enemies[2];
+  const toHome = () => Math.hypot(fighter.character.position.x - spawn[0], fighter.character.position.z - spawn[2]);
+  CHEATS.invincible = true;
+  game.player.character.teleport([-3, 0.05, -7]);
+  fighter.character.teleport([-3, 0.05, -2.8]); // 19.8 m from home
+  wait(2);
+  CHEATS.invincible = false;
+  assert.ok(toHome() < 18, `still ${toHome()} m away`);
 });

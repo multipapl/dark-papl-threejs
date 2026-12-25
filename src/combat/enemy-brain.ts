@@ -32,8 +32,10 @@ export class EnemyBrain {
     const toHome = this.home.clone().sub(position).setY(0);
     const distance = toPlayer.length();
 
+    // One that gave up goes half of the way home before it notices anybody, or it would change its mind every step.
+    const settled = toHome.length() < ENEMY.leash / 2;
     if (!player.alive || toHome.length() > ENEMY.leash) this.alerted = false;
-    else if (distance < ENEMY.sight || this.self.sinceHit < 1) this.alerted = true;
+    else if (settled && (distance < ENEMY.sight || this.self.sinceHit < 1)) this.alerted = true;
     if (!this.alerted) return toHome.length() > 0.5 ? { move: toHome.normalize() } : stand;
 
     const face = toPlayer.normalize();

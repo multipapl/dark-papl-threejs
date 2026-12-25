@@ -16,6 +16,16 @@ export const CHARACTER = {
   maxSlope: Math.PI / 4,
 };
 
+/**
+ * How things are held. Metres and degrees, along the axes of the thing itself.
+ * Weapon: x to the flat side, y to the tip, z to the edge. Shield: x to the front, y to the top, z to the fingers.
+ */
+export const SOCKETS = {
+  weapon: { x: 0.03, y: 0, z: 0.08, turnX: 0, turnY: 0, turnZ: 0 },
+  shield: { x: -0.04, y: 0.01, z: -0.08, turnX: 30, turnY: 0, turnZ: 0 }, // raised: block, parry, attack
+  shieldDown: { x: 0, y: 0, z: -0.02, turnX: -90, turnY: 0, turnZ: 0 }, // standing and moving
+};
+
 export type FighterStats = {
   health: number;
   stamina: number;

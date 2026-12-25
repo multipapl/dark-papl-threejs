@@ -206,7 +206,8 @@ export class Fighter {
     this.alreadyHit.clear();
   }
 
-  private get duration(): number {
+  /** How long the current state lasts. */
+  get duration(): number {
     switch (this.state) {
       case 'free':
       case 'dead':

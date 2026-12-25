@@ -1,12 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BoxGeometry, GridHelper, Group, Mesh, MeshStandardMaterial, OctahedronGeometry, PointLight, TorusGeometry, type Scene, type Vector3Tuple } from 'three';
+import type { BodyId } from '../characters/models.ts';
 import type { FighterKind } from '../config.ts';
 import type { Loot, WeaponId } from '../items.ts';
 
 export type Level = {
   spawn: Vector3Tuple;
   beacons: { position: Vector3Tuple; spawn: Vector3Tuple }[];
-  enemies: { kind: FighterKind; position: Vector3Tuple; weapon?: WeaponId; shards?: number }[];
+  enemies: { kind: FighterKind; body: BodyId; position: Vector3Tuple; weapon?: WeaponId; shards?: number }[];
   pickups: { id: string; loot: Loot; position: Vector3Tuple }[]; // `id` is saved, so never reuse one
 };
 
@@ -84,14 +85,16 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
     spawn: [0, 0.1, -13],
     beacons,
     enemies: [
-      { kind: 'dummy', position: [5, 0.1, -9] },
-      { kind: 'sentry', position: [0, 0.1, 5] },
-      { kind: 'sentry', position: [-3, 1.3, 17], weapon: 'maul' },
-      { kind: 'sentry', position: [3, 1.3, 17], shards: 6 },
+      { kind: 'dummy', body: 'paper', position: [5, 0.1, -9] },
+      { kind: 'sentry', body: 'hood', position: [0, 0.1, 5] },
+      { kind: 'sentry', body: 'charcoal', position: [-3, 1.3, 17], weapon: 'maul' },
+      { kind: 'sentry', body: 'hood', position: [3, 1.3, 17], weapon: 'axe', shards: 6 },
     ],
     pickups: [
       { id: 'test-shards', loot: { consumable: 'shard', count: 8 }, position: [2.5, 0, -14] },
       { id: 'test-thorn', loot: { weapon: 'thorn' }, position: [8.5, 0, 4] },
+      { id: 'test-axe', loot: { weapon: 'axe' }, position: [-8.5, 0, 4] },
+      { id: 'test-glaive', loot: { weapon: 'glaive' }, position: [-8.5, 0, 12] },
       { id: 'test-maul', loot: { weapon: 'maul' }, position: [0, 1.2, 18.5] },
     ],
   };

@@ -1,14 +1,19 @@
 """Put a Tripo body (rigged with spec "unreal") onto the exact UE5 mannequin skeleton and attach clips.
 
-blender --background --factory-startup --python fit_to_skeleton.py -- body.fbx skeleton_clip.FBX out.blend name=clip.FBX ...
+blender --background --factory-startup --python fit_to_skeleton.py -- body.fbx skeleton_clip.FBX out.blend [--rigid-head=1.5] name=clip.FBX ...
 
 Tripo gives the UE5 bone names, but its own rest pose, axes and proportions. Here the body is bent and
 stretched until its joints sit on the mannequin's joints, so every clip made for that skeleton just plays.
+
+--rigid-head: everything above this height follows only the head. For hoods and helmets, which Tripo ties
+partly to the shoulders, so the skull pokes through them.
 """
-import bpy, sys
+import bpy, bmesh, sys
 from mathutils import Matrix, Quaternion, Vector
 
 body_path, skeleton_path, out_path, *clip_args = sys.argv[sys.argv.index('--') + 1:]
+RIGID_HEAD = next((float(a.split('=')[1]) for a in clip_args if a.startswith('--rigid-head=')), None)
+clip_args = [a for a in clip_args if not a.startswith('--')]
 SKIP = ('ik_', 'interaction', 'center_of_mass')
 
 def load(path):
@@ -114,6 +119,39 @@ if mesh.data.has_custom_normals:
 for f in mesh.data.polygons: f.use_smooth = False
 mesh.modifiers.clear(); mesh.name = mesh.data.name = 'Body'
 mod = mesh.modifiers.new('Skeleton', 'ARMATURE'); mod.object = arm; mesh.parent = arm
+
+# --- fingers: Tripo spends a third of all triangles on noise there. Smooth it away, then keep a few flat facets
+FINGERS = ('index_0', 'middle_0', 'ring_0', 'pinky_0', 'thumb_0')
+group_name = {g.index: g.name for g in mesh.vertex_groups}
+fingers = {v.index for v in mesh.data.vertices if sum(g.weight for g in v.groups if group_name[g.group].startswith(FINGERS)) > .5}
+near = {v.index: [] for v in mesh.data.vertices}
+for e in mesh.data.edges:
+    a, b = e.vertices; near[a].append(b); near[b].append(a)
+co = [v.co.copy() for v in mesh.data.vertices]
+for step in range(60):   # Taubin: one step in, one slightly bigger step out, so that fingers do not get thin
+    k = .5 if step % 2 == 0 else -.52
+    co2 = {i: co[i] + (sum((co[j] for j in near[i]), Vector()) / len(near[i]) - co[i]) * k for i in fingers}
+    for i, c in co2.items(): co[i] = c
+for i in fingers: mesh.data.vertices[i].co = co[i]
+bm = bmesh.new(); bm.from_mesh(mesh.data); before = len(bm.faces)
+finger_faces = sum(all(v.index in fingers for v in f.verts) for f in bm.faces); bm.free()
+want = 10 * 44   # ten fingers, about 44 triangles each
+group = mesh.vertex_groups.new(name='decimate'); group.add(sorted(fingers), 1, 'REPLACE')
+thin = mesh.modifiers.new('Thin', 'DECIMATE'); thin.vertex_group = 'decimate'; thin.vertex_group_factor = 1000; thin.ratio = max(.05, (before - finger_faces + want) / before)
+bpy.context.view_layer.objects.active = mesh
+while mesh.modifiers[0] != thin: bpy.ops.object.modifier_move_up(modifier='Thin')
+bpy.ops.object.modifier_apply(modifier='Thin'); mesh.vertex_groups.remove(mesh.vertex_groups['decimate'])
+for f in mesh.data.polygons: f.use_smooth = False
+print('FINGERS', finger_faces, 'of', before, 'faces, now', len(mesh.data.polygons), 'in all')
+
+if RIGID_HEAD:
+    for v in mesh.data.vertices:
+        t = min(1, max(0, (v.co.z - RIGID_HEAD) / .03 + 1))   # 3 cm of transition at the neck
+        if t == 0: continue
+        for g in list(v.groups): mesh.vertex_groups[g.group].add([v.index], g.weight * (1 - t), 'REPLACE')
+        old = next((g.weight for g in v.groups if mesh.vertex_groups[g.group].name == 'head'), 0)
+        mesh.vertex_groups['head'].add([v.index], old + t, 'REPLACE')
+
 zs = [v.co.z for v in mesh.data.vertices]; print('BODY', len(mesh.data.vertices), 'z', round(min(zs), 3), round(max(zs), 3))
 remove(src); remove(ref)
 
@@ -157,8 +195,9 @@ for text in clip_args:
     print('CLIP', name, 'seconds', round((last - first) / old_fps, 2), 'root moves', round((clip.matrix_world.translation - start.translation).length, 2))
     remove(clip)
     scene.render.fps = 30; scene.render.fps_base = 1
+made = {text.split('=')[0] for text in clip_args}   # the importer keeps its own copy of every clip
 for a in list(bpy.data.actions):
-    if not a.use_fake_user: bpy.data.actions.remove(a)
+    if a.name not in made: bpy.data.actions.remove(a)
 
 scene.render.engine = 'CYCLES'; scene.cycles.device = 'GPU'; scene.cycles.preview_denoiser = 'OPENIMAGEDENOISE'
 for view in ('ACES 2.0', 'ACES 2.0 SDR'):

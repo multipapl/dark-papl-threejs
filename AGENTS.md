@@ -19,9 +19,9 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 ## Current state
 
 Playable on a test ground made of boxes: full melee combat, enemies, and the loop around it (earn
-motes, die, go back for them, level up at a beacon, saved between visits), three weapons, thrown
-shards, pickups and an equipment menu. Bodies are mannequins posed by code. No real animation, sound
-or level yet.
+motes, die, go back for them, level up at a beacon, saved between visits), five weapons, thrown
+shards, pickups and an equipment menu. Low-poly characters and weapons with placeholder animations. No
+sound or level yet.
 
 `docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
 up to date when a mechanic is finished, with a way to try it: the owner does not want to miss things
@@ -63,7 +63,8 @@ placeholders, add each new one there.
   controls on the debug panel, for what is being tried right now.
 - **Real animations with root motion**, not poses made by code: the movement of a roll or a swing
   comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
-  reference for hand keys in Blender. The mannequin's poses are temporary.
+  reference for hand keys in Blender. The clips we have now are placeholders, and `Fighter` still decides
+  how far they move.
 - **One skeleton for every humanoid: the Unreal Engine 5 mannequin.** Most ready combat clips already use
   it, and Tripo can rig to it. Clips made for another skeleton are retargeted to it in Blender.
   Placeholder clips came from an Unreal course; check their licences before anything is published.
@@ -137,14 +138,15 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/world/`: sky, light, levels.
 - `src/debug/`: the debug panel.
 - `src/combat/`: `Fighter` (health, stamina, state machine), lock-on, enemy AI, player control, projectiles.
-- `src/characters/`: `Character` (the moving body) and `Mannequin` (the placeholder look).
+- `src/characters/`: `Character` (the moving body), `Body` (the animated look), `moves.ts` (which clip plays when),
+  `Mannequin` (boxes, shown when the models are not on the disk).
 - `src/ui/`: the HUD, plain HTML and CSS.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
-  onto the exact UE5 skeleton and attaches the clips, so every clip plays on every character.
+  onto the exact UE5 skeleton, so every clip plays on every character. `build-clips.sh` and `build-weapons.sh` do the rest.
 
 How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
-the rules, `Mannequin` only reads the state and poses the body. A real model replaces `Mannequin`
-and nothing else.
+the rules, `Body` only reads the state and shows it. The fight sets the timing: the windup, cut and recovery
+of a clip are stretched to the numbers in `ATTACKS`, never the other way round.
 
 Add a folder when there is real code for it, not before.
 

@@ -9,9 +9,12 @@ One asset is one folder: `assets-src/<category>/<asset-name>/`
       raw/              untouched output of a generator or a download
       textures/         textures used by the .blend
 
-The exported file goes to the same path under `public/assets/`:
+The exported file goes to `public/assets/<category>/<asset-name>.glb`.
 
-    public/assets/characters/knight/knight.glb
+Characters, clips and weapons are rebuilt from `raw/` and exported by the scripts in `tools/`. Do not edit
+their .blend files by hand: the next rebuild overwrites them. All characters share one skeleton, so all
+animations are one asset, `characters/clips`. Add a clip in `tools/build-clips.sh` and say when it plays in
+`src/characters/moves.ts`.
 
 Rules:
 

@@ -18,8 +18,8 @@ const SWINGS: Record<AttackName, { from: [number, number]; to: [number, number] 
 };
 
 /**
- * Placeholder body posed by code. It only reads the fighter's state, so a real animated model
- * can replace it without touching combat.
+ * A body of boxes posed by code. It stands in for `Body` when the models are not on the disk,
+ * because they are not in git.
  */
 export class Mannequin {
   private fighter: Fighter;

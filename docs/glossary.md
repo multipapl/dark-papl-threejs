@@ -14,9 +14,11 @@ Add a row with each new invented name. To rename one, change it here, in the cod
 | Road Sword | Balanced starting weapon | Quick slot | `WEAPONS.sword` |
 | Thorn | Quick short blade, strong from behind | Quick slot | `WEAPONS.thorn` |
 | Bell Maul | Slow heavy hammer | Quick slot | `WEAPONS.maul` |
+| Hewer | Axe, heavy cuts, short reach | Quick slot | `WEAPONS.axe` |
+| Leaf Glaive | Long reach, weak critical | Quick slot | `WEAPONS.glaive` |
 | Body | Attribute: health | Beacon menu | `levels.body` |
 | Breath | Attribute: stamina | Beacon menu | `levels.breath` |
 | Force | Attribute: damage | Beacon menu | `levels.force` |
-| Sentry | The basic enemy, red | | `FIGHTERS.sentry` |
-| Dummy | Training target that does not fight, yellow | | `FIGHTERS.dummy` |
+| Sentry | The basic enemy | | `FIGHTERS.sentry` |
+| Dummy | Training target that does not fight, white | | `FIGHTERS.dummy` |
 | "You have fallen" | Death message | Death screen | `src/ui/hud.ts` |

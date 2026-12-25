@@ -5,6 +5,7 @@ import { Fighter, type HitResult } from './combat/fighter.ts';
 import { findTarget, switchTarget } from './combat/lock-on.ts';
 import { readPlayer } from './combat/player-control.ts';
 import { Projectiles } from './combat/projectiles.ts';
+import type { BodyId } from './characters/models.ts';
 import { CHARACTER, CHEATS, IMPACT, LOCK_ON, RULES } from './config.ts';
 import type { FollowCamera } from './core/follow-camera.ts';
 import type { Input } from './core/input.ts';
@@ -14,7 +15,7 @@ import { describeLoot, type Loot } from './items.ts';
 import type { Progress } from './progress.ts';
 import { createLevel, createPickup, createRemnant, type Level } from './world/level.ts';
 
-type Enemy = { fighter: Fighter; brain: EnemyBrain; spawn: Vector3Tuple; paid: boolean };
+type Enemy = { fighter: Fighter; body: BodyId; brain: EnemyBrain; spawn: Vector3Tuple; paid: boolean };
 
 type Pickup = { id?: string; loot: Loot; mesh: Mesh }; // no id: dropped by an enemy, not saved
 
@@ -54,12 +55,12 @@ export class Game {
     this.lastGround = this.respawnPoint;
     this.player = new Fighter(physics, 'player', this.respawnPoint);
     this.player.readStats = () => progress.stats();
-    this.enemies = this.level.enemies.map(({ kind, position, weapon = 'sword', shards = 0 }) => {
+    this.enemies = this.level.enemies.map(({ kind, body, position, weapon = 'sword', shards = 0 }) => {
       const fighter = new Fighter(physics, kind, position);
       fighter.weapon = weapon;
       fighter.startingShards = shards;
       fighter.reset(position, Math.PI); // towards the player
-      return { fighter, brain: new EnemyBrain(fighter), spawn: position, paid: false };
+      return { fighter, body, brain: new EnemyBrain(fighter), spawn: position, paid: false };
     });
     for (const fighter of this.fighters) scene.add(fighter.character.object);
     this.pickups = this.level.pickups

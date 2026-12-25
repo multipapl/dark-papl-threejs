@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Vector3 } from 'three';
+import { Fighter } from '../combat/fighter.ts';
+import { ATTACKS, PHYSICS, type AttackName } from '../config.ts';
+import { createPhysics } from '../core/physics.ts';
+import { choosePose, CLIP_NAMES, swingTime } from './moves.ts';
+
+const physics = await createPhysics();
+
+test('a swing never plays backwards and cuts exactly while the hit is active', () => {
+  for (const attack of Object.keys(ATTACKS) as AttackName[]) {
+    for (const twoHanded of [false, true]) {
+      const timing = { ...ATTACKS[attack], windup: 1 }; // a slow enemy
+      const at = (time: number) => swingTime({ attack, twoHanded, timing, time });
+      const total = 1 + timing.active + timing.recovery;
+      for (let t = 0; t < total; t += 0.01) assert.ok(at(t + 0.01) > at(t), `${attack} at ${t}`);
+      const cut = at(1 + timing.active) - at(1);
+      assert.ok(cut > 0.1 && cut < 0.3, `${attack} cuts for ${cut}`);
+    }
+  }
+});
+
+test('the weights of every pose add up to one, in any direction', () => {
+  const fighter = new Fighter(physics, 'player', [0, 0, 0]);
+  for (const twoHanded of [false, true]) {
+    for (const speed of [0, 0.5, 2, 4, 6.5]) {
+      for (let angle = 0; angle < 6.3; angle += 0.4) {
+        fighter.twoHanded = twoHanded;
+        const velocity = new Vector3(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(speed);
+        fighter.character.step(PHYSICS.step, velocity, { snap: true, face: new Vector3() });
+        const pose = choosePose(fighter, 0.3, 1);
+        for (const samples of [pose.lower, pose.upper]) {
+          assert.ok(Math.abs(samples.reduce((sum, { weight }) => sum + weight, 0) - 1) < 1e-9);
+          for (const { clip } of samples) assert.ok(CLIP_NAMES.includes(clip), clip);
+        }
+      }
+    }
+  }
+});
+
+test('moving to the left plays the step to the left', () => {
+  const fighter = new Fighter(physics, 'player', [0, 0, 0]);
+  const forward = fighter.character.forward;
+  const left = new Vector3(0, 1, 0).cross(forward);
+  fighter.character.step(PHYSICS.step, left.multiplyScalar(4), { snap: true, face: new Vector3() });
+  const main = choosePose(fighter, 0, 0).lower.reduce((a, b) => (b.weight > a.weight ? b : a));
+  assert.equal(main.clip, 'run_l');
+});

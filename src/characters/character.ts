@@ -44,6 +44,14 @@ export class Character {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
+  /** The speed as the body feels it, m/s. */
+  get drift(): { ahead: number; left: number } {
+    const { x, z } = this.velocity;
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    return { ahead: x * sin + z * cos, left: x * cos - z * sin };
+  }
+
   /** Stays true for a moment after leaving the ground, so small bumps do not matter. */
   get grounded(): boolean {
     return this.airTime < 0.15;

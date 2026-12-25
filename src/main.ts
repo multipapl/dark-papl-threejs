@@ -1,5 +1,7 @@
 import { ACESFilmicToneMapping, Scene, WebGLRenderer } from 'three';
+import { Body } from './characters/body.ts';
 import { Mannequin } from './characters/mannequin.ts';
+import { loadModels } from './characters/models.ts';
 import { CAMERA } from './config.ts';
 import { FollowCamera } from './core/follow-camera.ts';
 import { Input } from './core/input.ts';
@@ -26,7 +28,10 @@ const SAVE_KEY = 'save';
 const progress = Progress.restore(localStorage.getItem(SAVE_KEY));
 const save = () => localStorage.setItem(SAVE_KEY, progress.serialize());
 const game = new Game(scene, physics, input, view, progress, save);
-const mannequins = game.fighters.map((fighter) => new Mannequin(fighter));
+const models = await loadModels().catch((error) => console.warn('No models, showing box mannequins instead.', error));
+const bodies = [{ fighter: game.player, body: 'mannequin' as const }, ...game.enemies].map(({ fighter, body }) =>
+  models ? new Body(fighter, models, body) : new Mannequin(fighter),
+);
 const updateHud = createHud(game, view.camera);
 const updateDebug = createDebugMenu(game, () => {
   renderer.setAnimationLoop(null); // or the running game would save itself again
@@ -52,7 +57,7 @@ function render(alpha: number, frameTime: number) {
     view.rotate(look.x * CAMERA.stickSpeed * frameTime, look.y * CAMERA.stickSpeed * frameTime);
   }
   for (const fighter of game.fighters) fighter.character.render(alpha);
-  for (const mannequin of mannequins) mannequin.update(frameTime);
+  for (const body of bodies) body.update(frameTime);
   view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
   view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this
   game.projectiles.render(alpha);

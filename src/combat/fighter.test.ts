@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MeshStandardMaterial, Scene, Vector3 } from 'three';
+import { ATTACKS, COMBAT, FIGHTERS, PARRY, PHYSICS, ROLL, TONIC } from '../config.ts';
+import { createPhysics } from '../core/physics.ts';
+import { separate } from '../game.ts';
+import { addBox } from '../world/level.ts';
+import { Fighter, type HitResult, type Intent } from './fighter.ts';
+import { findTarget, switchTarget } from './lock-on.ts';
+
+const physics = await createPhysics();
+addBox(new Scene(), physics, [40, 1, 40], [0, -0.5, 0], new MeshStandardMaterial());
+
+const IDLE: Intent = { move: new Vector3() };
+type Script = (step: number) => Intent;
+const once = (action: Intent['action'], rest: Partial<Intent> = {}): Script => (i) => ({ ...IDLE, ...rest, action: i === 0 ? action : undefined });
+
+/** Player at the origin looking at +Z, enemy in front of them looking back. */
+function duel() {
+  const player = new Fighter(physics, 'player', [0, 0.05, 0]);
+  const enemy = new Fighter(physics, 'sentry', [0, 0.05, 1.5]);
+  enemy.reset([0, 0.05, 1.5], Math.PI);
+  const results: HitResult[] = [];
+  const run = (seconds: number, playerDoes: Script = () => IDLE, enemyDoes: Script = () => IDLE) => {
+    for (let i = 0; i < seconds / PHYSICS.step; i++) {
+      player.step(PHYSICS.step, playerDoes(i));
+      enemy.step(PHYSICS.step, enemyDoes(i));
+      for (const result of [player.tryHit(enemy), enemy.tryHit(player)]) if (result !== 'missed') results.push(result);
+      separate([player, enemy]);
+      physics.step();
+    }
+  };
+  run(0.3);
+  return { player, enemy, results, run };
+}
+
+test('roll goes the given distance in any direction', () => {
+  for (const angle of [0.4, 2, 3.5, 5]) {
+    const { player, run } = duel();
+    player.reset([-8, 0.05, 0]);
+    run(0.2);
+    const start = player.character.position.clone();
+    const move = new Vector3(Math.sin(angle), 0, Math.cos(angle));
+    run(ROLL.duration - PHYSICS.step, (i) => ({ move, action: i === 0 ? 'dodge' : undefined }));
+    const moved = player.character.position.clone().sub(start);
+    assert.ok(Math.abs(moved.length() - ROLL.distance) < 0.4, `distance ${moved.length()}`);
+    assert.ok(moved.angleTo(move) < 0.05, `off by ${moved.angleTo(move)}`);
+  }
+});
+
+test('one swing hits once and costs stamina', () => {
+  const { player, enemy, results, run } = duel();
+  run(0.4, once('light'));
+  assert.deepEqual(results, ['hit']);
+  assert.equal(enemy.health, FIGHTERS.sentry.health - ATTACKS.light1.damage);
+  assert.equal(player.stamina, FIGHTERS.player.stamina - ATTACKS.light1.stamina);
+});
+
+test('light attacks chain, a charged strong attack hits harder', () => {
+  const combo = duel();
+  combo.run(0.5, once('light'));
+  combo.run(0.1, once('light'));
+  assert.equal(combo.player.attack, 'light2');
+
+  const charged = duel();
+  charged.run(2, once('strong', { charge: true }));
+  const damage = FIGHTERS.sentry.health - charged.enemy.health;
+  assert.ok(Math.abs(damage - ATTACKS.strong.damage * COMBAT.chargeDamage) < 1, `damage ${damage}`);
+});
+
+test('a roll passes through a swing, standing still does not', () => {
+  const windup = ATTACKS.light1.windup * FIGHTERS.sentry.windup;
+  const still = duel();
+  still.run(1, undefined, once('light'));
+  assert.deepEqual(still.results, ['hit']);
+
+  const rolling = duel();
+  const steps = Math.round((windup - 0.08) / PHYSICS.step);
+  rolling.run(0.9, (i) => ({ move: new Vector3(0, 0, 1), action: i === steps ? 'dodge' : undefined }), once('light'));
+  assert.deepEqual(rolling.results, []);
+});
+
+test('block spends stamina instead of health, and breaks without stamina', () => {
+  const { player, results, run } = duel();
+  run(1, () => ({ ...IDLE, block: true }), once('light'));
+  assert.deepEqual(results, ['blocked']);
+  assert.equal(player.health, FIGHTERS.player.health);
+
+  player.stamina = 1;
+  player.step(PHYSICS.step, { ...IDLE, block: true });
+  run(1, () => ({ ...IDLE, block: player.stamina > 0 }), once('strong'));
+  assert.equal(player.state, 'guardBreak');
+});
+
+test('a parry stuns the attacker and opens a critical hit', () => {
+  const { player, enemy, results, run } = duel();
+  const hitStep = Math.round((ATTACKS.light1.windup * FIGHTERS.sentry.windup) / PHYSICS.step);
+  const parryStep = hitStep - Math.round((PARRY.from + PARRY.to) / 2 / PHYSICS.step);
+  run(1.1, (i) => ({ ...IDLE, action: i === parryStep ? 'parry' : undefined }), once('light'));
+  assert.deepEqual(results, ['parried']);
+  assert.equal(enemy.state, 'parried');
+  run(0.4, once('light'));
+  assert.deepEqual(results, ['parried', 'critical']);
+  assert.equal(player.health, FIGHTERS.player.health);
+});
+
+test('no action without stamina, tonics heal and run out, death is final', () => {
+  const { player, enemy, run } = duel();
+  player.stamina = -50;
+  run(0.3, once('light'));
+  assert.equal(player.state, 'free');
+
+  player.health = 10;
+  run(TONIC.duration, once('tonic'));
+  assert.equal(player.health, 10 + TONIC.heal);
+  assert.equal(player.tonics, FIGHTERS.player.tonics - 1);
+
+  enemy.health = 1;
+  player.stamina = 100;
+  run(0.5, once('light'));
+  run(2);
+  assert.equal(enemy.state, 'dead');
+});
+
+test('lock-on takes the enemy nearest to the view centre and switches by side', () => {
+  const at = (x: number, z: number) => new Fighter(physics, 'sentry', [x, 0, z]);
+  // The camera looks along +Z, so +X is on the left of the screen.
+  const [middle, left, right, behind] = [at(0.5, 6), at(4, 6), at(-4, 6), at(0, -3)];
+  const all = [left, behind, right, middle];
+  const from = new Vector3();
+  assert.equal(findTarget(Math.PI, from, all), middle);
+  assert.equal(switchTarget(Math.PI, from, all, middle, 1), right);
+  assert.equal(switchTarget(Math.PI, from, all, middle, -1), left);
+});

@@ -18,9 +18,13 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 
 ## Current state
 
-One platform, procedural sky, sun with shadows, a capsule character that walks, sprints, falls off
-the edge and respawns, an orbit camera, gamepad and keyboard + mouse input, and a debug panel.
-No combat, animation, sound or model loading.
+The combat skeleton works on a test ground made of boxes: stamina, roll and backstep with safe
+frames, light combo, chargeable strong attack, block, guard break, parry, critical hits, poise,
+healing tonics, lock-on, enemies that notice, circle, attack and go home, a beacon (checkpoint) that
+heals and brings enemies back, death and respawn. Bodies are mannequins posed by code.
+
+Not there yet: real models and animation, sound, currency and levelling, inventory, running and
+rolling attacks, two-handing, backstab, saving, bosses.
 
 ## Working with the owner
 
@@ -39,6 +43,17 @@ No combat, animation, sound or model loading.
   four directions: that is the one thing about the first Dark Souls we deliberately do not take.
 - **The gamepad layout is the classic souls one** (table below).
 - **No Git LFS.** Assets stay local and out of git, the owner backs them up by hand.
+- **One continuous world**, zones joined by paths and shortcuts. Each zone is its own
+  .blend, modelled around its own origin. `world.blend` links them all and is the only place that
+  says where a zone stands. Each zone is exported separately, so it can be loaded on its own later.
+  Do not build streaming until a real scene needs it.
+- **Levels are made in Blender** and exported one way, Blender to game. Markers (spawn, enemy,
+  checkpoint) are empties with custom properties, a workflow the owner knows from other projects.
+  The markers are ready-made assets in the Asset Browser with the properties already filled in, not an
+  add-on. Nothing is built for this yet.
+- **One combat system for everyone**, the useful idea of Unreal's Gameplay Ability System without its
+  machinery. The player and enemies are the same `Fighter`; attacks and stats are data in
+  `config.ts`. Add effects or tags only when a real mechanic needs them.
 - **Look matters as much as feel**, but it comes after the base mechanics.
 
 ## Controls
@@ -47,14 +62,16 @@ No combat, animation, sound or model loading.
 | --- | --- | --- | --- |
 | Move, slight tilt walks | Left stick | WASD | done |
 | Camera | Right stick | Mouse | done |
+| Roll, backstep when standing | Tap Circle | Tap Space | done |
 | Sprint | Hold Circle | Hold Space | done |
-| Roll, backstep when standing | Tap Circle | Tap Space | |
-| Lock on | R3 | | |
-| Switch target | Right stick flick | | |
-| Light / strong attack | R1 / R2 | | |
-| Block / parry | L1 / L2 | | |
-| Interact | Cross | | |
-| Use item | Square | | |
+| Lock on, or centre the camera | R3 | Q | done |
+| Switch target | Right stick flick | Wheel | done |
+| Light attack | R1 | Left button | done |
+| Strong attack, hold to charge | R2 | F | done |
+| Block | L1 | Right button | done |
+| Parry | L2 | C | done |
+| Use item (tonic) | Square | R | done |
+| Interact | Cross | E | done |
 | Two-hand the weapon | Triangle | | |
 | Switch spell, item, left or right hand | D-pad | | |
 | Menu | Options | | |
@@ -78,7 +95,6 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 
 ## Open questions
 
-- Level workflow. Being discussed: Blender as the level editor, exported to GLB.
 - Visual style. The plan is a separate session of local image generation to find it.
 
 ## Stack
@@ -97,12 +113,18 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 ## Code layout
 
 - `src/main.ts`: creates everything and wires it together. No game logic here.
+- `src/game.ts`: the rules: who hits whom, lock-on, checkpoints, death.
 - `src/config.ts`: every tunable number.
 - `src/core/`: not tied to this game's content: loop, input, physics, camera.
 - `src/world/`: sky, light, levels.
 - `src/debug/`: the debug panel.
-- `src/characters/`: anything that walks. `Character` does not know who drives it, so the player
-  and enemies share it.
+- `src/combat/`: `Fighter` (health, stamina, state machine), lock-on, enemy AI, player control.
+- `src/characters/`: `Character` (the moving body) and `Mannequin` (the placeholder look).
+- `src/ui/`: the HUD, plain HTML and CSS.
+
+How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
+the rules, `Mannequin` only reads the state and poses the body. A real model replaces `Mannequin`
+and nothing else.
 
 Add a folder when there is real code for it, not before.
 

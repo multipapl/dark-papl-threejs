@@ -1,0 +1,295 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { MathUtils, Vector3, type Vector3Tuple } from 'three';
+import { Character } from '../characters/character.ts';
+import {
+  ATTACKS, BACKSTEP, CHARACTER, CHEATS, COMBAT, FIGHTERS, PARRY, ROLL, STAMINA, TONIC,
+  type Attack, type AttackName, type FighterKind, type FighterStats,
+} from '../config.ts';
+
+export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'tonic';
+
+/** What a fighter wants to do this step. The player's hands and the enemy AI both produce this. */
+export type Intent = {
+  move: Vector3; // world direction, length 0..1
+  face?: Vector3; // look here instead of along `move`, used by lock-on
+  sprint?: boolean;
+  block?: boolean;
+  charge?: boolean; // the strong attack button is still held
+  action?: Action;
+};
+
+export type StateName =
+  | 'free' | 'roll' | 'backstep' | 'attack' | 'parry' | 'tonic' // chosen
+  | 'stagger' | 'guardBreak' | 'parried' | 'dead'; // forced
+
+export type HitResult = 'missed' | 'hit' | 'critical' | 'blocked' | 'parried';
+
+const NOWHERE = new Vector3();
+
+/** Health, stamina and the combat state machine. Same rules for the player and every enemy. */
+export class Fighter {
+  readonly character: Character;
+  readonly kind: FighterKind;
+  health = 0;
+  stamina = 0;
+  tonics = 0;
+  state: StateName = 'free';
+  time = 0; // seconds in the current state
+  attack: AttackName = 'light1';
+  charge = 0; // 0..1
+  blocking = false;
+  sinceHit = Infinity;
+  private poiseDamage = 0;
+  private sinceStaminaUse = 0;
+  private exhausted = false; // sprinted to zero, the button has to be released first
+  private direction = new Vector3(); // of the current dodge
+  private alreadyHit = new Set<Fighter>();
+  private queued?: { action: Action; age: number };
+
+  constructor(physics: RAPIER.World, kind: FighterKind, spawn: Vector3Tuple) {
+    this.kind = kind;
+    this.character = new Character(physics, spawn);
+    this.reset(spawn);
+  }
+
+  get stats(): FighterStats {
+    return FIGHTERS[this.kind];
+  }
+
+  get alive(): boolean {
+    return this.state !== 'dead';
+  }
+
+  get attackPhase(): 'windup' | 'active' | 'recovery' | undefined {
+    if (this.state !== 'attack') return undefined;
+    const { windup, active } = this.timing;
+    if (this.time < windup) return 'windup';
+    return this.time < windup + active ? 'active' : 'recovery';
+  }
+
+  /** The current attack, slowed down by the fighter's own windup. */
+  get timing(): Attack {
+    const attack = ATTACKS[this.attack];
+    return { ...attack, windup: attack.windup * this.stats.windup };
+  }
+
+  reset(spawn: Vector3Tuple, yaw = 0): void {
+    this.character.teleport(spawn, yaw);
+    this.restore();
+    this.enter('free');
+    this.queued = undefined;
+    this.sinceHit = Infinity;
+  }
+
+  restore(): void {
+    this.health = this.stats.health;
+    this.stamina = this.stats.stamina;
+    this.tonics = this.stats.tonics;
+    this.poiseDamage = 0;
+  }
+
+  die(): void {
+    this.health = 0;
+    this.enter('dead');
+  }
+
+  step(dt: number, intent: Intent): void {
+    this.sinceHit += dt;
+    if (this.sinceHit > COMBAT.poiseReset) this.poiseDamage = 0;
+
+    if (intent.action) this.queued = { action: intent.action, age: 0 };
+    else if (this.queued && (this.queued.age += dt) > COMBAT.buffer) this.queued = undefined;
+
+    this.advance(dt, intent);
+    if (this.queued && this.canAct() && this.start(this.queued.action, intent)) this.queued = undefined;
+
+    this.blocking = this.state === 'free' && !!intent.block && this.stamina > 0;
+    const sprinting = this.updateSprint(dt, intent);
+    this.regenerate(dt);
+    this.move(dt, intent, sprinting);
+  }
+
+  /** Checks this fighter's swing against a target. One swing hits a target once. */
+  tryHit(target: Fighter): HitResult {
+    if (this.attackPhase !== 'active' || !target.alive || this.alreadyHit.has(target)) return 'missed';
+    // shortcut: a flat arc in front, not the real blade. Sweep the weapon once models have animations.
+    const { range, arc, damage, poise } = this.timing;
+    const to = target.character.position.clone().sub(this.character.position);
+    if (Math.abs(to.y) > CHARACTER.height) return 'missed';
+    if (Math.hypot(to.x, to.z) > range + CHARACTER.radius) return 'missed';
+    if (this.angleTo(target) > arc / 2) return 'missed';
+
+    const power = MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
+    const result = target.receive(this, damage * power * this.stats.damage, poise * power);
+    if (result !== 'missed') this.alreadyHit.add(target);
+    if (result === 'parried') this.enter('parried');
+    return result;
+  }
+
+  private receive(attacker: Fighter, damage: number, poise: number): HitResult {
+    if (this.untouchable) return 'missed';
+    const inFront = this.angleTo(attacker) < Math.PI / 2;
+
+    if (inFront && this.state === 'parry' && this.time >= PARRY.from && this.time <= PARRY.to) return 'parried';
+
+    if (inFront && this.blocking) {
+      this.useStamina(damage * COMBAT.blockCost);
+      if (this.stamina <= 0) this.enter('guardBreak');
+      return 'blocked';
+    }
+
+    const critical = this.state === 'parried' || this.state === 'guardBreak';
+    this.sinceHit = 0;
+    this.health -= critical ? damage * COMBAT.criticalDamage : damage;
+    this.poiseDamage += poise;
+    if (this.health <= 0) {
+      this.die();
+    } else if (critical || this.poiseDamage > this.stats.poise) {
+      this.poiseDamage = 0;
+      this.enter('stagger');
+    }
+    return critical ? 'critical' : 'hit';
+  }
+
+  private get untouchable(): boolean {
+    if (this.kind === 'player' && CHEATS.invincible) return true;
+    const dodge = this.state === 'roll' ? ROLL : this.state === 'backstep' ? BACKSTEP : undefined;
+    return dodge !== undefined && this.time >= dodge.safeFrom && this.time <= dodge.safeTo;
+  }
+
+  private angleTo(other: Fighter): number {
+    const to = other.character.position.clone().sub(this.character.position).setY(0);
+    return to.lengthSq() > 0 ? this.character.forward.angleTo(to) : 0;
+  }
+
+  private enter(state: StateName): void {
+    this.state = state;
+    this.time = 0;
+    this.charge = 0;
+    this.blocking = false;
+    this.alreadyHit.clear();
+  }
+
+  private get duration(): number {
+    switch (this.state) {
+      case 'free':
+      case 'dead':
+        return Infinity;
+      case 'roll':
+        return ROLL.duration;
+      case 'backstep':
+        return BACKSTEP.duration;
+      case 'parry':
+        return PARRY.duration;
+      case 'tonic':
+        return TONIC.duration;
+      case 'attack': {
+        const { windup, active, recovery } = this.timing;
+        return windup + active + recovery;
+      }
+      default:
+        return COMBAT[this.state];
+    }
+  }
+
+  private advance(dt: number, intent: Intent): void {
+    const before = this.time;
+    this.time += dt;
+
+    // A held strong attack waits at the top of the swing.
+    if (this.state === 'attack' && this.attack === 'strong' && intent.charge && this.charge < 1) {
+      const { windup } = this.timing;
+      if (before < windup && this.time >= windup) {
+        this.time = before;
+        this.charge = Math.min(this.charge + dt / COMBAT.chargeTime, 1);
+      }
+    }
+    if (this.state === 'tonic' && before < TONIC.at && this.time >= TONIC.at) {
+      this.tonics--;
+      this.health = Math.min(this.health + TONIC.heal, this.stats.health);
+    }
+    if (this.time >= this.duration) this.enter('free');
+  }
+
+  private canAct(): boolean {
+    if (!this.character.grounded) return false;
+    if (this.state === 'free') return true;
+    const { windup, active, cancel } = this.timing;
+    return this.state === 'attack' && this.time >= windup + active + cancel;
+  }
+
+  /** Any stamina above zero is enough: the last action may overspend. */
+  private start(action: Action, intent: Intent): boolean {
+    if (action === 'tonic') {
+      if (this.tonics === 0) return false;
+      this.enter('tonic');
+      return true;
+    }
+    if (this.stamina <= 0) return false;
+
+    if (action === 'dodge') {
+      const rolling = intent.move.lengthSq() > 0;
+      if (rolling) this.direction.copy(intent.move).normalize();
+      else this.direction.copy(this.character.forward).negate();
+      this.enter(rolling ? 'roll' : 'backstep');
+      this.useStamina(rolling ? ROLL.stamina : BACKSTEP.stamina);
+    } else if (action === 'parry') {
+      this.enter('parry');
+      this.useStamina(PARRY.stamina);
+    } else {
+      const combo = this.state === 'attack' ? ATTACKS[this.attack].next : 'light1';
+      this.enter('attack');
+      this.attack = action === 'strong' ? 'strong' : combo;
+      this.useStamina(ATTACKS[this.attack].stamina);
+    }
+    return true;
+  }
+
+  private useStamina(amount: number): void {
+    this.stamina -= amount;
+    this.sinceStaminaUse = 0;
+  }
+
+  private updateSprint(dt: number, intent: Intent): boolean {
+    if (!intent.sprint) this.exhausted = false;
+    const sprinting = this.state === 'free' && !!intent.sprint && !this.exhausted && intent.move.lengthSq() > 0;
+    if (sprinting) {
+      this.useStamina(STAMINA.sprintCost * dt);
+      this.exhausted = this.stamina <= 0;
+    }
+    return sprinting;
+  }
+
+  private regenerate(dt: number): void {
+    this.sinceStaminaUse += dt;
+    if (this.sinceStaminaUse < STAMINA.regenDelay || !this.alive) return;
+    const rate = STAMINA.regen * (this.blocking ? STAMINA.blockRegen : 1);
+    this.stamina = Math.min(this.stamina + rate * dt, this.stats.stamina);
+  }
+
+  private move(dt: number, intent: Intent, sprinting: boolean): void {
+    const { moveSpeed, sprintSpeed } = this.stats;
+    const { character } = this;
+
+    if (this.state === 'free' || this.state === 'tonic') {
+      let speed = sprinting ? sprintSpeed : moveSpeed;
+      if (this.blocking) speed *= COMBAT.blockSpeed;
+      if (this.state === 'tonic') speed *= TONIC.speed;
+      const velocity = intent.move.clone().multiplyScalar(speed);
+      character.step(dt, velocity, { face: sprinting ? undefined : intent.face });
+    } else if (this.state === 'roll' || this.state === 'backstep') {
+      const { distance, duration } = this.state === 'roll' ? ROLL : BACKSTEP;
+      // Starts fast and slows down, and still covers exactly `distance`.
+      const speed = (distance / duration) * (1.5 - this.time / duration);
+      const velocity = this.direction.clone().multiplyScalar(speed);
+      character.step(dt, velocity, { snap: true, turnRate: 30, face: this.state === 'roll' ? this.direction : NOWHERE });
+    } else if (this.attackPhase === 'windup') {
+      character.step(dt, NOWHERE, { face: intent.face ?? intent.move, turnRate: COMBAT.attackTurnRate });
+    } else if (this.attackPhase === 'active') {
+      const { lunge, active } = this.timing;
+      character.step(dt, character.forward.multiplyScalar(lunge / active), { face: NOWHERE, snap: true });
+    } else {
+      character.step(dt, NOWHERE);
+    }
+  }
+}

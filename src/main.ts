@@ -1,13 +1,14 @@
 import { ACESFilmicToneMapping, Scene, WebGLRenderer } from 'three';
-import { Character } from './characters/character.ts';
-import { CAMERA, CHARACTER, KILL_HEIGHT } from './config.ts';
+import { Mannequin } from './characters/mannequin.ts';
+import { CAMERA } from './config.ts';
 import { FollowCamera } from './core/follow-camera.ts';
 import { Input } from './core/input.ts';
 import { createLoop } from './core/loop.ts';
 import { createPhysics } from './core/physics.ts';
 import { createDebugMenu } from './debug/menu.ts';
+import { Game } from './game.ts';
+import { createHud } from './ui/hud.ts';
 import { Environment } from './world/environment.ts';
-import { createLevel } from './world/level.ts';
 
 const renderer = new WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = true;
@@ -18,14 +19,13 @@ document.body.append(renderer.domElement);
 const physics = await createPhysics();
 const scene = new Scene();
 const environment = new Environment(scene, renderer);
-const spawn = createLevel(scene, physics);
-const player = new Character(physics, spawn);
-scene.add(player.object);
-
-const view = new FollowCamera();
-const hint = document.querySelector<HTMLElement>('#hint')!;
 const input = new Input(renderer.domElement);
-const updateDebug = createDebugMenu(player, environment);
+const view = new FollowCamera(physics);
+const game = new Game(scene, physics, input, view);
+const mannequins = game.fighters.map((fighter) => new Mannequin(fighter));
+const updateHud = createHud(game, view.camera);
+const updateDebug = createDebugMenu(game, environment);
+const hint = document.querySelector<HTMLElement>('#hint')!;
 
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -36,25 +36,21 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-function step(dt: number) {
-  const stick = input.move();
-  const speed = input.isHeld('dodge') ? CHARACTER.sprintSpeed : CHARACTER.moveSpeed;
-  const move = view.toWorld(stick.x, stick.y).multiplyScalar(speed);
-  player.step(dt, move);
-  physics.step();
-  if (player.position.y < KILL_HEIGHT) player.teleport(spawn);
-}
-
 function render(alpha: number, frameTime: number) {
   const mouse = input.takeMouse();
-  view.rotate(mouse.x * CAMERA.mouseSensitivity, mouse.y * CAMERA.mouseSensitivity);
   const look = input.lookStick();
-  view.rotate(look.x * CAMERA.stickSpeed * frameTime, look.y * CAMERA.stickSpeed * frameTime);
-  hint.hidden = input.active;
-  player.render(alpha);
-  view.follow(player.object.position);
+  if (!game.target) {
+    view.rotate(mouse.x * CAMERA.mouseSensitivity, mouse.y * CAMERA.mouseSensitivity);
+    view.rotate(look.x * CAMERA.stickSpeed * frameTime, look.y * CAMERA.stickSpeed * frameTime);
+  }
+  for (const fighter of game.fighters) fighter.character.render(alpha);
+  for (const mannequin of mannequins) mannequin.update(frameTime);
+  view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
+  view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this
+  updateHud();
   updateDebug(frameTime);
+  hint.hidden = input.active;
   renderer.render(scene, view.camera);
 }
 
-renderer.setAnimationLoop(createLoop(step, render));
+renderer.setAnimationLoop(createLoop((dt) => game.step(dt), render));

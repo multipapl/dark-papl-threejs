@@ -1,0 +1,18 @@
+#hud { position: fixed; inset: 0; pointer-events: none; overflow: hidden; font: 14px 'Segoe UI', system-ui, sans-serif; color: #efece6; }
+.bar { position: relative; height: 8px; background: #0a0a09b3; border-radius: 4px; overflow: hidden; }
+.bar i { position: absolute; inset: 0; transform-origin: left; border-radius: inherit; }
+.bar .lost { background: #e8d9a8; transition: transform 0.5s ease-out 0.35s; }
+#vitals { position: absolute; left: 50%; bottom: 28px; width: 340px; transform: translateX(-50%); display: grid; gap: 5px; }
+#vitals .health { height: 11px; }
+.health .fill { background: #b4483c; }
+.stamina .fill { background: #6fae8f; }
+#tonics { display: flex; gap: 5px; justify-content: center; }
+#tonics i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid #d9a45b; }
+#tonics i.full { background: #d9a45b; }
+.enemy { position: absolute; left: 0; top: 0; width: 90px; margin-left: -45px; }
+.enemy .bar { height: 5px; }
+.enemy .mark { position: absolute; left: 50%; top: 62px; width: 7px; height: 7px; margin-left: -4px; rotate: 45deg; background: #efece6; box-shadow: 0 0 8px #000; }
+#prompt { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); padding: 6px 14px; background: #0a0a09b3; border-radius: 6px; }
+#fallen { position: absolute; inset: 0; display: grid; place-items: center; background: #0a0a09; opacity: 0; transition: opacity 0.4s; font-size: 30px; letter-spacing: 0.08em; }
+#fallen.shown { opacity: 0.85; transition: opacity 1.8s 0.4s; }
+#hud [hidden] { display: none; }

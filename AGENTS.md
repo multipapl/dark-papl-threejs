@@ -29,7 +29,8 @@ rolling attacks, two-handing, backstab, saving, bosses.
 ## Working with the owner
 
 - The owner drops thoughts while work is going on. They need no separate reply: act on what is
-  actionable now and record the rest under "Decisions" or "Open questions".
+  actionable now. Write down only what is settled, briefly. Loose ideas are not rules: do not turn
+  them into documentation.
 - This file is the single entry point for every agent (Claude, Codex, anything else). Do not add
   CLAUDE.md or other per-tool copies.
 - Commit each finished, checked stage without asking, not every small edit. Push less often, when a
@@ -69,8 +70,8 @@ rolling attacks, two-handing, backstab, saving, bosses.
 | --- | --- | --- | --- |
 | Move, slight tilt walks | Left stick | WASD | done |
 | Camera | Right stick | Mouse | done |
-| Roll, backstep when standing | Tap Circle | Tap Space | done |
-| Sprint | Hold Circle | Hold Space | done |
+| Roll, backstep when standing | Tap Circle | Space, on press | done |
+| Sprint | Hold Circle | Hold Shift | done |
 | Lock on, or centre the camera | R3 | Q | done |
 | Switch target | Right stick flick | Wheel | done |
 | Light attack | R1 | Left button | done |
@@ -102,11 +103,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 
 ## Open questions
 
-- Visual style, the owner is still thinking. Mood: grim, gloomy, melancholic, but not a dark swamp.
-  It must be realistic to build. No cel shading and no heavy stylisation. In the first round
-  (`assets-src/concepts/style-01/`) `planes.jpg` was the most interesting. Working guess, not
-  confirmed: its huge simple silhouettes, emptiness, few colours and hard light, but with realistic
-  materials.
+- Visual style. The owner is thinking, nothing is decided.
 
 ## Stack
 

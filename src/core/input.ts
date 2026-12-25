@@ -1,8 +1,10 @@
-export type Button = 'dodge' | 'light' | 'strong' | 'block' | 'parry' | 'lockOn' | 'item' | 'interact';
+export type Button = 'dodge' | 'sprint' | 'dodgeOrSprint' | 'light' | 'strong' | 'block' | 'parry' | 'lockOn' | 'item' | 'interact';
 
 // Both devices drive the same actions. Pad numbers follow the "standard" browser layout.
-const BUTTONS: Record<Button, { key: string; pad: number }> = {
-  dodge: { key: 'Space', pad: 1 }, // circle
+const BUTTONS: Record<Button, { key?: string; pad?: number }> = {
+  dodge: { key: 'Space' },
+  sprint: { key: 'ShiftLeft' },
+  dodgeOrSprint: { pad: 1 }, // circle does both: a tap or a hold
   light: { key: 'Mouse0', pad: 5 }, // R1
   strong: { key: 'KeyF', pad: 7 }, // R2
   block: { key: 'Mouse2', pad: 4 }, // L1
@@ -89,7 +91,8 @@ export class Input {
     const pad = this.pad;
     for (const name of NAMES) {
       const { key, pad: index } = BUTTONS[name];
-      const held = this.keys.has(key) || this.tapped.has(key) || (pad?.buttons[index]?.pressed ?? false);
+      const onKeys = key !== undefined && (this.keys.has(key) || this.tapped.has(key));
+      const held = onKeys || (index !== undefined && (pad?.buttons[index]?.pressed ?? false));
       const button = this.buttons[name];
       button.changed = held !== button.held;
       button.held = held;

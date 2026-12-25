@@ -4,8 +4,9 @@ import type { Input } from '../core/input.ts';
 import type { Action, Fighter, Intent } from './fighter.ts';
 
 function chooseAction(input: Input): Action | undefined {
-  // Dodge fires on release: until then it may still turn into a sprint.
-  if (input.released('dodge') && input.heldFor('dodge') < CONTROLS.tapTime) return 'dodge';
+  if (input.pressed('dodge')) return 'dodge';
+  // The shared gamepad button can only dodge on release: until then it may still become a sprint.
+  if (input.released('dodgeOrSprint') && input.heldFor('dodgeOrSprint') < CONTROLS.tapTime) return 'dodge';
   if (input.pressed('light')) return 'light';
   if (input.pressed('strong')) return 'strong';
   if (input.pressed('parry')) return 'parry';
@@ -19,7 +20,7 @@ export function readPlayer(input: Input, view: FollowCamera, player: Fighter, ta
   return {
     move: view.toWorld(stick.x, stick.y),
     face: target?.character.position.clone().sub(player.character.position).setY(0),
-    sprint: input.isHeld('dodge') && input.heldFor('dodge') >= CONTROLS.tapTime,
+    sprint: input.isHeld('sprint') || (input.isHeld('dodgeOrSprint') && input.heldFor('dodgeOrSprint') >= CONTROLS.tapTime),
     block: input.isHeld('block'),
     charge: input.isHeld('strong'),
     action: chooseAction(input),

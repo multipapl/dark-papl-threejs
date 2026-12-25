@@ -92,7 +92,7 @@ export const LOCK_ON = { range: 16, breakRange: 20, viewAngle: 1, cameraRate: 8,
 export const IMPACT = { hitStop: 0.07, slow: 0.05, shake: 0.06 };
 
 export const CONTROLS = {
-  tapTime: 0.22, // the dodge button: shorter is a roll, longer is a sprint
+  tapTime: 0.3, // circle on the gamepad: shorter is a roll, longer is a sprint
 };
 
 export const CAMERA = {

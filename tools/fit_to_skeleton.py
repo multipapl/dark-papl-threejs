@@ -1,0 +1,175 @@
+"""Put a Tripo body (rigged with spec "unreal") onto the exact UE5 mannequin skeleton and attach clips.
+
+blender --background --factory-startup --python fit_to_skeleton.py -- body.fbx skeleton_clip.FBX out.blend name=clip.FBX ...
+
+Tripo gives the UE5 bone names, but its own rest pose, axes and proportions. Here the body is bent and
+stretched until its joints sit on the mannequin's joints, so every clip made for that skeleton just plays.
+"""
+import bpy, sys
+from mathutils import Matrix, Quaternion, Vector
+
+body_path, skeleton_path, out_path, *clip_args = sys.argv[sys.argv.index('--') + 1:]
+SKIP = ('ik_', 'interaction', 'center_of_mass')
+
+def load(path):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    return next(o for o in new if o.type == 'ARMATURE'), [o for o in new if o.type == 'MESH']
+
+def remove(arm):
+    data = arm.data; bpy.data.objects.remove(arm); bpy.data.armatures.remove(data)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.fps = 60
+src, meshes = load(body_path)
+mesh = meshes[0]
+ref, _ = load(skeleton_path)
+
+# --- the skeleton: the mannequin's rest pose in metres, with a real root bone, without helper bones
+keep = [b.name for b in ref.data.bones if (b.name in src.data.bones or b.name.startswith('weapon_')) and not b.name.startswith(SKIP)]
+rest = {n: (ref.matrix_world @ ref.data.bones[n].matrix_local, ref.data.bones[n].length * ref.matrix_world.median_scale) for n in keep}
+up = {n: (ref.data.bones[n].parent.name if ref.data.bones[n].parent else 'root') for n in keep}
+arm = bpy.data.objects.new('Skeleton', bpy.data.armatures.new('Skeleton'))
+scene.collection.objects.link(arm); bpy.context.view_layer.objects.active = arm
+bpy.ops.object.mode_set(mode='EDIT')
+root = arm.data.edit_bones.new('root'); root.head = (0, 0, 0); root.tail = (0, .2, 0)
+for n in keep:
+    b = arm.data.edit_bones.new(n); m, length = rest[n]
+    b.head = m.translation; b.tail = m.translation + m.to_3x3().normalized().col[1] * max(length, .01)
+    b.align_roll(m.to_3x3().normalized().col[2])
+for n in keep: arm.data.edit_bones[n].parent = arm.data.edit_bones[up[n]]
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# --- the body: Tripo faces +X and is 1 m tall, the mannequin faces -Y
+new_head = {n: rest[n][0].translation for n in keep}
+raw = {b.name: src.matrix_world @ b.head_local for b in src.data.bones}
+size = new_head['head'].z / raw['head'].z
+base = Matrix.Scale(size, 4) @ Matrix.Rotation(-1.5707963, 4, 'Z')
+old_head = {n: base @ p for n, p in raw.items()}
+
+NEXT = {'pelvis': 'spine_01', 'spine_01': 'spine_02', 'spine_02': 'spine_03', 'spine_03': 'spine_04', 'spine_04': 'spine_05', 'spine_05': 'neck_01', 'neck_01': 'neck_02', 'neck_02': 'head'}
+for s in 'lr':
+    NEXT |= {f'clavicle_{s}': f'upperarm_{s}', f'upperarm_{s}': f'lowerarm_{s}', f'lowerarm_{s}': f'hand_{s}', f'thigh_{s}': f'calf_{s}', f'calf_{s}': f'foot_{s}'}
+    for f in ('index', 'middle', 'ring', 'pinky'): NEXT |= {f'{f}_metacarpal_{s}': f'{f}_01_{s}', f'{f}_01_{s}': f'{f}_02_{s}', f'{f}_02_{s}': f'{f}_03_{s}'}
+    NEXT |= {f'thumb_01_{s}': f'thumb_02_{s}', f'thumb_02_{s}': f'thumb_03_{s}'}
+
+def palm(heads, s):
+    along = (heads[f'middle_01_{s}'] - heads[f'hand_{s}']).normalized()
+    across = heads[f'index_01_{s}'] - heads[f'pinky_01_{s}']
+    across = (across - along * across.dot(along)).normalized()
+    return Matrix((along, across, along.cross(across))).transposed()
+
+rot, move, twist = {}, {}, {}
+for bone in arm.data.bones:   # parents come first
+    n = bone.name
+    if n == 'root' or n not in old_head: continue
+    parent = rot.get(bone.parent.name, Quaternion())
+    stretch = Matrix.Identity(4); side = n[-1]
+    if n in ('foot_l', 'foot_r', 'ball_l', 'ball_r'):
+        d0 = old_head[f'ball_{side}'] - old_head[f'foot_{side}']; d1 = new_head[f'ball_{side}'] - new_head[f'foot_{side}']
+        d0.z = d1.z = 0; q = d0.rotation_difference(d1)
+        # the sole must stay on the floor whatever the height of the ankle
+        z0, z1 = old_head[n].z, new_head[n].z
+        stretch = Matrix.Scale(z1 / z0, 4, (0, 0, 1))
+    elif n == 'head': q = Quaternion()
+    elif n in ('hand_l', 'hand_r'): q = (palm(new_head, side) @ palm(old_head, side).transposed()).to_quaternion()
+    elif n in NEXT:
+        d0 = old_head[NEXT[n]] - old_head[n]; d1 = new_head[NEXT[n]] - new_head[n]
+        q = (parent @ d0).rotation_difference(d1) @ parent
+        stretch = Matrix.Scale(d1.length / d0.length, 4, d0.normalized())
+    else:
+        q = parent
+        if 'twist' in n: move[n] = move[bone.parent.name]; rot[n] = q; continue
+    rot[n] = q
+    move[n] = Matrix.Translation(new_head[n]) @ q.to_matrix().to_4x4() @ stretch @ Matrix.Translation(-old_head[n])
+for s in 'lr':   # the forearm turns gradually from the elbow to the wrist
+    axis = (new_head[f'hand_{s}'] - new_head[f'lowerarm_{s}']).normalized()
+    q = rot[f'hand_{s}'] @ rot[f'lowerarm_{s}'].inverted()
+    if q.w < 0: q.negate()
+    twist[s] = (axis, 2 * __import__('math').atan2(Vector((q.x, q.y, q.z)).dot(axis), q.w))
+    print('FOREARM TWIST', s, round(twist[s][1] * 57.3))
+
+names = {g.index: g.name for g in mesh.vertex_groups}
+world = mesh.matrix_world.copy(); points = []; loose = 0
+for v in mesh.data.vertices:
+    p = base @ world @ v.co; total = Vector(); weight = 0
+    for g in v.groups:
+        n = names[g.group]
+        if n not in move or g.weight == 0: continue
+        q = move[n] @ p
+        if n.startswith('lowerarm'):
+            s = n[-1]; axis, angle = twist[s]; a = new_head[f'lowerarm_{s}']; length = (new_head[f'hand_{s}'] - a).length
+            t = min(1, max(0, (q - a).dot(axis) / length)); q = a + Quaternion(axis, angle * t) @ (q - a)
+        total += q * g.weight; weight += g.weight
+    if weight == 0: loose += 1; points.append(p)
+    else: points.append(total / weight)
+print('LOOSE VERTICES', loose, 'WEIGHTED TO', sorted({names[g.group] for v in mesh.data.vertices for g in v.groups if g.weight > .01} - set(keep)))
+mesh.parent = None; mesh.matrix_world = Matrix.Identity(4)
+for v, p in zip(mesh.data.vertices, points): v.co = (p.x, p.y, max(p.z, 0))   # flat soles on the floor
+if mesh.data.shape_keys: raise SystemExit('unexpected shape keys')
+if mesh.data.has_custom_normals:
+    bpy.context.view_layer.objects.active = mesh; bpy.ops.mesh.customdata_custom_splitnormals_clear()
+for f in mesh.data.polygons: f.use_smooth = False
+mesh.modifiers.clear(); mesh.name = mesh.data.name = 'Body'
+mod = mesh.modifiers.new('Skeleton', 'ARMATURE'); mod.object = arm; mesh.parent = arm
+zs = [v.co.z for v in mesh.data.vertices]; print('BODY', len(mesh.data.vertices), 'z', round(min(zs), 3), round(max(zs), 3))
+remove(src); remove(ref)
+
+# --- clips: copy world rotations, plus the position of the pelvis and of the root
+arm.animation_data_create()
+for text in clip_args:
+    name, path = text.split('=', 1)
+    clip, extra = load(path)
+    for o in extra: bpy.data.objects.remove(o)
+    # Blender's importer turns Unreal's root bone into the armature object
+    first, last = clip.animation_data.action.frame_range
+    old_fps = scene.render.fps / scene.render.fps_base
+    action = bpy.data.actions.new(name); action.use_fake_user = True; arm.animation_data.action = action
+    scene.frame_set(int(first)); start = clip.matrix_world.copy()
+    count = round((last - first) / old_fps * 30); start_yaw = start.to_quaternion()
+    for i in range(count + 1):
+        f = first + (last - first) * i / count
+        scene.frame_set(int(f), subframe=f - int(f))
+        t = 1 + i
+        r = arm.pose.bones['root']; r.rotation_mode = 'QUATERNION'
+        w = Matrix.Translation(clip.matrix_world.translation - start.translation) @ (clip.matrix_world.to_quaternion() @ start_yaw.inverted()).to_matrix().to_4x4()
+        r.matrix = w @ arm.data.bones['root'].matrix_local
+        r.keyframe_insert('location', frame=t); r.keyframe_insert('rotation_quaternion', frame=t)
+        pose = {'root': r.matrix.copy()}
+        shift = Matrix.Translation(-start.translation)
+        for bone in arm.data.bones:
+            n = bone.name
+            if n == 'root': continue
+            pb = arm.pose.bones[n]; pb.rotation_mode = 'QUATERNION'
+            place = pose[bone.parent.name] @ bone.parent.matrix_local.inverted() @ bone.matrix_local
+            if n in clip.pose.bones:
+                m = shift @ clip.matrix_world @ clip.pose.bones[n].matrix
+                at = m.translation if n == 'pelvis' else place.translation
+                goal = Matrix.Translation(at) @ m.to_quaternion().to_matrix().to_4x4()
+            else: goal = place
+            basis = place.inverted() @ goal; pose[n] = goal
+            q = basis.to_quaternion()
+            if i and q.dot(pb.rotation_quaternion) < 0: q.negate()
+            pb.rotation_quaternion = q; pb.keyframe_insert('rotation_quaternion', frame=t)
+            if n == 'pelvis': pb.location = basis.translation; pb.keyframe_insert('location', frame=t)
+    print('CLIP', name, 'seconds', round((last - first) / old_fps, 2), 'root moves', round((clip.matrix_world.translation - start.translation).length, 2))
+    remove(clip)
+    scene.render.fps = 30; scene.render.fps_base = 1
+for a in list(bpy.data.actions):
+    if not a.use_fake_user: bpy.data.actions.remove(a)
+
+scene.render.engine = 'CYCLES'; scene.cycles.device = 'GPU'; scene.cycles.preview_denoiser = 'OPENIMAGEDENOISE'
+for view in ('ACES 2.0', 'ACES 2.0 SDR'):
+    try: scene.view_settings.view_transform = view; break
+    except TypeError: pass
+print('VIEW', scene.view_settings.view_transform)
+unit = scene.unit_settings; unit.system = 'METRIC'; unit.length_unit = 'CENTIMETERS'; unit.scale_length = 1
+arm.animation_data.action = bpy.data.actions[clip_args[0].split('=')[0]]
+arm.show_in_front = False; arm.data.display_type = 'WIRE'
+scene.frame_start, scene.frame_end = 1, int(arm.animation_data.action.frame_range[1])
+bpy.ops.file.pack_all()
+bpy.context.preferences.filepaths.save_version = 0
+bpy.ops.wm.save_as_mainfile(filepath=out_path)
+print('SAVED', len(arm.data.bones), 'bones')

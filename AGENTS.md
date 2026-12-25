@@ -139,6 +139,8 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/combat/`: `Fighter` (health, stamina, state machine), lock-on, enemy AI, player control, projectiles.
 - `src/characters/`: `Character` (the moving body) and `Mannequin` (the placeholder look).
 - `src/ui/`: the HUD, plain HTML and CSS.
+- `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
+  onto the exact UE5 skeleton and attaches the clips, so every clip plays on every character.
 
 How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
 the rules, `Mannequin` only reads the state and poses the body. A real model replaces `Mannequin`

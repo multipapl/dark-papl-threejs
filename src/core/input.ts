@@ -1,4 +1,4 @@
-export type Button = 'dodge' | 'sprint' | 'dodgeOrSprint' | 'light' | 'strong' | 'block' | 'parry' | 'lockOn' | 'item' | 'interact';
+export type Button = 'dodge' | 'sprint' | 'dodgeOrSprint' | 'light' | 'strong' | 'block' | 'parry' | 'lockOn' | 'item' | 'interact' | 'up' | 'down' | 'back';
 
 // Both devices drive the same actions. Pad numbers follow the "standard" browser layout.
 const BUTTONS: Record<Button, { key?: string; pad?: number }> = {
@@ -12,6 +12,9 @@ const BUTTONS: Record<Button, { key?: string; pad?: number }> = {
   lockOn: { key: 'KeyQ', pad: 11 }, // R3
   item: { key: 'KeyR', pad: 2 }, // square
   interact: { key: 'KeyE', pad: 0 }, // cross
+  up: { key: 'ArrowUp', pad: 12 },
+  down: { key: 'ArrowDown', pad: 13 },
+  back: { key: 'Backspace', pad: 1 },
 };
 const NAMES = Object.keys(BUTTONS) as Button[];
 const MOVE_KEYS = { left: 'KeyA', right: 'KeyD', forward: 'KeyW', back: 'KeyS' };
@@ -19,7 +22,7 @@ const DEADZONE = 0.15;
 const FLICK = 0.7;
 
 type Stick = { x: number; y: number };
-type ButtonState = { held: boolean; changed: boolean; time: number };
+type ButtonState = { held: boolean; changed: boolean; time: number; muted: boolean };
 
 /** Ignores small stick drift, then rescales so the speed still starts from zero. */
 export function applyDeadzone(x: number, y: number): Stick {
@@ -33,11 +36,13 @@ export function applyDeadzone(x: number, y: number): Stick {
 export class Input {
   private keys = new Set<string>();
   private tapped = new Set<string>(); // pressed since the last update, even if already released
-  private buttons = Object.fromEntries(NAMES.map((n) => [n, { held: false, changed: false, time: 0 }])) as Record<Button, ButtonState>;
+  private buttons = Object.fromEntries(NAMES.map((n) => [n, { held: false, changed: false, time: 0, muted: false }])) as Record<Button, ButtonState>;
   private mouse = { x: 0, y: 0 };
   private wheel = 0;
   private flickReady = true;
   private flick = 0;
+  private stepReady = true;
+  private step = 0;
   private canvas: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -92,8 +97,10 @@ export class Input {
     for (const name of NAMES) {
       const { key, pad: index } = BUTTONS[name];
       const onKeys = key !== undefined && (this.keys.has(key) || this.tapped.has(key));
-      const held = onKeys || (index !== undefined && (pad?.buttons[index]?.pressed ?? false));
+      const down = onKeys || (index !== undefined && (pad?.buttons[index]?.pressed ?? false));
       const button = this.buttons[name];
+      button.muted &&= down;
+      const held = down && !button.muted;
       button.changed = held !== button.held;
       button.held = held;
       // On release the time stays, so the length of the press can still be read.
@@ -110,6 +117,29 @@ export class Input {
     } else if (Math.abs(x) < FLICK / 2) {
       this.flickReady = true;
     }
+
+    const y = this.move().y;
+    this.step = Number(this.pressed('down')) - Number(this.pressed('up'));
+    if (this.stepReady && Math.abs(y) > FLICK) {
+      this.step = -Math.sign(y);
+      this.stepReady = false;
+    } else if (Math.abs(y) < FLICK / 2) {
+      this.stepReady = true;
+    }
+  }
+
+  /** Ignores everything held now until it is let go, so closing a menu does not also roll. */
+  mute(): void {
+    for (const name of NAMES) {
+      const button = this.buttons[name];
+      button.muted = button.held;
+      button.held = button.changed = false;
+    }
+  }
+
+  /** One step in a menu: -1 up, 1 down. D-pad, arrows, left stick or W/S. */
+  menuStep(): number {
+    return this.step;
   }
 
   isHeld(button: Button): boolean {

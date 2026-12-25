@@ -49,8 +49,18 @@ export class Character {
     return this.airTime < 0.15;
   }
 
+  /** Touching the ground right now. */
+  get onGround(): boolean {
+    return this.airTime === 0;
+  }
+
   get forward(): Vector3 {
     return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+  }
+
+  /** Stops dead, so nothing moves on screen while the game is paused. */
+  halt(): void {
+    this.teleport(this.position.toArray(), this.yaw);
   }
 
   teleport(position: Vector3Tuple, yaw = 0): void {

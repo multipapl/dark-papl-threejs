@@ -25,15 +25,27 @@ export type FighterStats = {
   damage: number; // multiplier
   windup: number; // multiplier, above 1 = easier to read and dodge
   tonics: number; // healing charges
+  motes: number; // currency the player gets for killing it
 };
 
 export const FIGHTERS = {
-  player: { health: 100, stamina: 100, poise: 0, moveSpeed: 4, sprintSpeed: 6.5, damage: 1, windup: 1, tonics: 4 },
-  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0 },
-  dummy: { health: 400, stamina: 100, poise: 1000, moveSpeed: 0, sprintSpeed: 0, damage: 0, windup: 1, tonics: 0 },
+  player: { health: 100, stamina: 100, poise: 0, moveSpeed: 4, sprintSpeed: 6.5, damage: 1, windup: 1, tonics: 4, motes: 0 },
+  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0, motes: 40 },
+  dummy: { health: 400, stamina: 100, poise: 1000, moveSpeed: 0, sprintSpeed: 0, damage: 0, windup: 1, tonics: 0, motes: 5 },
 } satisfies Record<string, FighterStats>;
 
 export type FighterKind = keyof typeof FIGHTERS;
+
+export const ATTRIBUTES = ['body', 'breath', 'force'] as const;
+export type Attribute = (typeof ATTRIBUTES)[number];
+
+export const PROGRESS = {
+  healthPerLevel: 12, // body
+  staminaPerLevel: 6, // breath
+  damagePerLevel: 0.07, // force
+  baseCost: 60, // motes for the first level
+  costGrowth: 1.15, // each next level costs this many times more
+};
 
 export const STAMINA = {
   regen: 42, // per second
@@ -63,6 +75,8 @@ export const ATTACKS = {
   light1: { windup: 0.25, active: 0.12, recovery: 0.45, cancel: 0.15, damage: 22, poise: 14, stamina: 18, range: 1.9, arc: 2.4, lunge: 0.6, next: 'light2' },
   light2: { windup: 0.22, active: 0.12, recovery: 0.5, cancel: 0.2, damage: 24, poise: 14, stamina: 18, range: 1.9, arc: 2.4, lunge: 0.6, next: 'light1' },
   strong: { windup: 0.45, active: 0.12, recovery: 0.65, cancel: 0.35, damage: 42, poise: 35, stamina: 30, range: 2.1, arc: 1.2, lunge: 0.9, next: 'light1' },
+  running: { windup: 0.28, active: 0.14, recovery: 0.55, cancel: 0.3, damage: 30, poise: 24, stamina: 24, range: 2, arc: 1.6, lunge: 1.4, next: 'light2' },
+  rolling: { windup: 0.16, active: 0.12, recovery: 0.45, cancel: 0.2, damage: 20, poise: 12, stamina: 18, range: 1.9, arc: 1.6, lunge: 0.9, next: 'light2' },
 } satisfies Record<string, Attack>;
 
 export type AttackName = keyof typeof ATTACKS;
@@ -75,7 +89,10 @@ export const COMBAT = {
   aimPart: 0.7, // of the windup, after that the swing direction is fixed and can be sidestepped
   blockCost: 0.9, // stamina per point of blocked damage
   blockSpeed: 0.55, // movement multiplier
-  criticalDamage: 3, // multiplier against a parried or guard-broken target
+  criticalDamage: 3, // multiplier against a parried or guard-broken target, or for a backstab
+  backstabAngle: 0.7, // how far from exactly behind still counts
+  backstabRange: 1.4,
+  rollFollowUp: 0.2, // a light attack this soon after a roll is a rolling attack
   stagger: 0.45,
   guardBreak: 1.4,
   parried: 1.8,
@@ -117,7 +134,7 @@ export const SUN = {
 export const RULES = {
   killHeight: -20, // falling below this is death
   respawnDelay: 2.5,
-  beaconRange: 2,
+  interactRange: 2,
 };
 
 /** Debug switches. Defaults are the normal game. */

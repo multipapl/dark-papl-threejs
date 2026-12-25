@@ -23,6 +23,36 @@ function createBar(parent: HTMLElement, className: string): (value: number, max:
   };
 }
 
+function createMenuView(parent: HTMLElement, game: Game): () => void {
+  const box = element(parent, { id: 'menu' });
+  let shown: Game['menu'];
+  let refresh = () => {};
+  return () => {
+    const { menu } = game;
+    box.hidden = !menu;
+    if (menu && menu !== shown) {
+      box.replaceChildren();
+      const title = element(box, { className: 'title' });
+      const rows = menu.items.map((item) => {
+        const row = element(box, { className: 'row' });
+        element(row, { text: item.label });
+        return { item, row, detail: element(row, { className: 'detail' }) };
+      });
+      element(box, { className: 'help', text: '✕ / E  choose     ○ / Backspace  leave' });
+      refresh = () => {
+        title.textContent = menu.title();
+        rows.forEach(({ item, row, detail }, i) => {
+          detail.textContent = item.detail?.() ?? '';
+          row.classList.toggle('chosen', i === menu.index);
+          row.classList.toggle('off', !(item.enabled?.() ?? true));
+        });
+      };
+    }
+    shown = menu;
+    if (menu) refresh();
+  };
+}
+
 /** Everything drawn over the game: health, stamina, tonics, enemy bars, prompts. */
 export function createHud(game: Game, camera: PerspectiveCamera): () => void {
   const root = element(document.body, { id: 'hud' });
@@ -30,7 +60,9 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
   const tonics = element(vitals, { id: 'tonics' });
   const setHealth = createBar(vitals, 'health');
   const setStamina = createBar(vitals, 'stamina');
-  const prompt = element(root, { id: 'prompt', text: 'Rest  ·  ✕ / E' });
+  const prompt = element(root, { id: 'prompt' });
+  const motes = element(root, { id: 'motes' });
+  const updateMenu = createMenuView(root, game);
   const fallen = element(root, { id: 'fallen', text: 'You have fallen' });
 
   const enemies = game.enemies.map(({ fighter }) => {
@@ -52,7 +84,10 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
     setStamina(player.stamina, player.stats.stamina);
     while (tonics.childElementCount < player.stats.tonics) element(tonics, { tag: 'i' });
     [...tonics.children].forEach((el, i) => el.classList.toggle('full', i < player.tonics));
-    prompt.hidden = !game.nearBeacon;
+    prompt.hidden = !game.interaction || !!game.menu;
+    prompt.textContent = `${game.interaction === 'remnant' ? 'Recover your motes' : 'Rest'}  ·  ✕ / E`;
+    motes.textContent = String(game.progress.motes);
+    updateMenu();
     fallen.classList.toggle('shown', !player.alive);
 
     for (const { fighter, box, setHealth, mark } of enemies) {

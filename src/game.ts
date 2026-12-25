@@ -1,50 +1,75 @@
-import type RAPIER from '@dimforge/rapier3d-compat';
-import type { Scene, Vector3Tuple } from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { Group, Scene, Vector3, Vector3Tuple } from 'three';
 import { EnemyBrain } from './combat/enemy-brain.ts';
 import { Fighter, type HitResult } from './combat/fighter.ts';
 import { findTarget, switchTarget } from './combat/lock-on.ts';
 import { readPlayer } from './combat/player-control.ts';
-import { CHARACTER, CHEATS, IMPACT, LOCK_ON, RULES } from './config.ts';
+import { ATTRIBUTES, CHARACTER, CHEATS, IMPACT, LOCK_ON, RULES, type Attribute } from './config.ts';
 import type { FollowCamera } from './core/follow-camera.ts';
 import type { Input } from './core/input.ts';
-import { createLevel, type Level } from './world/level.ts';
+import { Menu } from './core/menu.ts';
+import type { Progress } from './progress.ts';
+import { createLevel, createRemnant, type Level } from './world/level.ts';
 
-type Enemy = { fighter: Fighter; brain: EnemyBrain; spawn: Vector3Tuple };
+type Enemy = { fighter: Fighter; brain: EnemyBrain; spawn: Vector3Tuple; paid: boolean };
 
-/** The rules: who fights whom, lock-on, checkpoints, death. */
+const ATTRIBUTE_TEXT: Record<Attribute, { label: string; stat: 'health' | 'stamina' | 'damage' }> = {
+  body: { label: 'Body', stat: 'health' },
+  breath: { label: 'Breath', stat: 'stamina' },
+  force: { label: 'Force', stat: 'damage' },
+};
+
+/** The rules: who fights whom, lock-on, checkpoints, motes, death. */
 export class Game {
   readonly player: Fighter;
   readonly enemies: Enemy[];
   target?: Fighter;
-  nearBeacon = false;
+  interaction?: 'remnant' | 'beacon';
+  menu?: Menu;
+  readonly progress: Progress;
+  private save: () => void;
   private level: Level;
-  private respawnPoint: Vector3Tuple;
+  private remnant: Group;
+  private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
+  private fallen = false;
   private hitStop = 0;
   private physics: RAPIER.World;
   private input: Input;
   private view: FollowCamera;
 
-  constructor(scene: Scene, physics: RAPIER.World, input: Input, view: FollowCamera) {
+  constructor(scene: Scene, physics: RAPIER.World, input: Input, view: FollowCamera, progress: Progress, save: () => void) {
+    this.progress = progress;
+    this.save = save;
     this.physics = physics;
     this.input = input;
     this.view = view;
     this.level = createLevel(scene, physics);
-    this.respawnPoint = this.level.spawn;
-    this.player = new Fighter(physics, 'player', this.level.spawn);
+    this.remnant = createRemnant(scene);
+    this.lastGround = this.respawnPoint;
+    this.player = new Fighter(physics, 'player', this.respawnPoint);
+    this.player.readStats = () => progress.stats();
+    this.player.restore();
     this.enemies = this.level.enemies.map(({ kind, position }) => {
       const fighter = new Fighter(physics, kind, position);
       fighter.reset(position, Math.PI); // towards the player
-      return { fighter, brain: new EnemyBrain(fighter), spawn: position };
+      return { fighter, brain: new EnemyBrain(fighter), spawn: position, paid: false };
     });
     for (const fighter of this.fighters) scene.add(fighter.character.object);
+    this.placeRemnant();
   }
 
   get fighters(): Fighter[] {
     return [this.player, ...this.enemies.map((enemy) => enemy.fighter)];
   }
 
+  private get respawnPoint(): Vector3Tuple {
+    return this.level.beacons[this.progress.beacon ?? -1]?.spawn ?? this.level.spawn;
+  }
+
   step(realDt: number): void {
     this.input.update(realDt);
+    if (this.menu) return this.menu.step(this.input); // the world waits
+
     // A hit almost freezes everyone for a moment, which is what makes it feel heavy.
     this.hitStop -= realDt;
     const dt = realDt * CHEATS.timeScale * (this.hitStop > 0 ? IMPACT.slow : 1);
@@ -59,7 +84,8 @@ export class Game {
     for (const fighter of this.fighters) {
       if (fighter.alive && fighter.character.position.y < RULES.killHeight) fighter.die();
     }
-    this.updateBeacons();
+    this.updateDeaths();
+    this.updateInteraction();
     if (!this.player.alive && this.player.time > RULES.respawnDelay) this.restart();
   }
 
@@ -91,17 +117,91 @@ export class Game {
     if (this.target && side) this.target = switchTarget(this.view.yaw, position, candidates, this.target, side);
   }
 
-  private updateBeacons(): void {
+  private updateDeaths(): void {
+    for (const enemy of this.enemies) {
+      if (enemy.fighter.alive || enemy.paid) continue;
+      enemy.paid = true;
+      this.progress.motes += enemy.fighter.stats.motes;
+      this.save();
+    }
+
+    const { character, alive } = this.player;
+    if (alive && character.onGround && this.hasFloorUnder(character.position)) this.lastGround = character.position.toArray();
+    if (!alive && !this.fallen) {
+      this.fallen = true;
+      this.progress.drop(this.lastGround);
+      this.placeRemnant();
+      this.save();
+    }
+  }
+
+  /** False on an edge, where the round body still rests but its centre is already in the air. */
+  private hasFloorUnder({ x, y, z }: Vector3): boolean {
+    const ray = new RAPIER.Ray({ x, y: y + 0.2, z }, { x: 0, y: -1, z: 0 });
+    return this.physics.castRay(ray, 0.4, true, RAPIER.QueryFilterFlags.ONLY_FIXED) !== null;
+  }
+
+  private placeRemnant(): void {
+    const { remnant } = this.progress;
+    this.remnant.visible = remnant !== undefined;
+    if (remnant) this.remnant.position.set(...remnant.position);
+  }
+
+  private updateInteraction(): void {
     const { position } = this.player.character;
-    const beacon = this.level.beacons.find(([x, y, z]) => Math.hypot(x - position.x, y - position.y, z - position.z) < RULES.beaconRange);
-    this.nearBeacon = beacon !== undefined && this.player.state === 'free';
-    if (!this.nearBeacon || !this.input.pressed('interact')) return;
-    this.respawnPoint = position.toArray();
+    const near = ([x, y, z]: Vector3Tuple) => Math.hypot(x - position.x, y - position.y, z - position.z) < RULES.interactRange;
+    const beacon = this.level.beacons.findIndex((item) => near(item.position));
+
+    this.interaction = undefined;
+    if (this.player.state !== 'free') return;
+    if (this.progress.remnant && near(this.progress.remnant.position)) this.interaction = 'remnant';
+    else if (beacon >= 0) this.interaction = 'beacon';
+
+    if (!this.interaction || !this.input.pressed('interact')) return;
+    if (this.interaction === 'remnant') {
+      this.progress.recover();
+      this.placeRemnant();
+      this.save();
+    } else {
+      this.rest(beacon);
+    }
+  }
+
+  private rest(beacon: number): void {
+    this.progress.beacon = beacon;
+    this.save();
     this.player.restore();
+    this.player.character.halt();
     this.resetEnemies();
+    this.openBeaconMenu();
+  }
+
+  private openBeaconMenu(): void {
+    const { progress } = this;
+    const close = () => {
+      this.menu = undefined;
+      this.input.mute();
+    };
+    const attributes = ATTRIBUTES.map((name) => {
+      const { label, stat } = ATTRIBUTE_TEXT[name];
+      const show = (value: number) => (stat === 'damage' ? `${Math.round(value * 100)}%` : String(value));
+      return {
+        label,
+        detail: () => `${progress.levels[name]}   ${stat} ${show(progress.stats()[stat])} → ${show(progress.stats(name)[stat])}`,
+        enabled: () => progress.motes >= progress.cost,
+        act: () => {
+          if (!progress.raise(name)) return;
+          this.player.restore();
+          this.save();
+        },
+      };
+    });
+    const title = () => `Level ${progress.level}  ·  next costs ${progress.cost}, you have ${progress.motes}`;
+    this.menu = new Menu(title, [...attributes, { label: 'Leave', act: close }], close);
   }
 
   private restart(): void {
+    this.fallen = false;
     this.player.reset(this.respawnPoint);
     this.view.recenter(this.player.character.forward);
     this.resetEnemies();
@@ -109,9 +209,10 @@ export class Game {
 
   private resetEnemies(): void {
     this.target = undefined;
-    for (const { fighter, brain, spawn } of this.enemies) {
-      fighter.reset(spawn, Math.PI);
-      brain.reset();
+    for (const enemy of this.enemies) {
+      enemy.fighter.reset(enemy.spawn, Math.PI);
+      enemy.brain.reset();
+      enemy.paid = false;
     }
   }
 }

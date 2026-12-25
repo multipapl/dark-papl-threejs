@@ -13,6 +13,15 @@
 .enemy .bar { height: 5px; }
 .enemy .mark { position: absolute; left: 50%; top: 62px; width: 7px; height: 7px; margin-left: -4px; rotate: 45deg; background: #efece6; box-shadow: 0 0 8px #000; }
 #prompt { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); padding: 6px 14px; background: #0a0a09b3; border-radius: 6px; }
+#motes { position: absolute; right: 32px; bottom: 28px; min-width: 90px; padding: 5px 14px; text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; background: #0a0a09b3; border-radius: 6px; }
+#motes::before { content: ''; float: left; width: 9px; height: 9px; margin-top: 8px; border: 2px solid #ffb45a; border-radius: 50%; }
+#menu { position: absolute; left: 50%; top: 50%; width: 420px; transform: translate(-50%, -50%); padding: 20px 22px; background: #14130fe6; border: 1px solid #ffffff1a; border-radius: 8px; }
+#menu .title { margin-bottom: 14px; color: #b9b6b0; font-variant-numeric: tabular-nums; }
+#menu .row { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 5px; font-size: 16px; }
+#menu .row.chosen { background: #ffffff1f; }
+#menu .row.off { color: #77736b; }
+#menu .detail { white-space: pre; font-variant-numeric: tabular-nums; }
+#menu .help { margin-top: 14px; font-size: 12px; color: #8f8b83; white-space: pre; }
 #fallen { position: absolute; inset: 0; display: grid; place-items: center; background: #0a0a09; opacity: 0; transition: opacity 0.4s; font-size: 30px; letter-spacing: 0.08em; }
 #fallen.shown { opacity: 0.85; transition: opacity 1.8s 0.4s; }
 #hud [hidden] { display: none; }

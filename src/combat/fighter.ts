@@ -39,8 +39,12 @@ export class Fighter {
   charge = 0; // 0..1
   blocking = false;
   sinceHit = Infinity;
+  /** Where the numbers come from. The player's grow with levels. */
+  readStats: () => FighterStats = () => FIGHTERS[this.kind];
   private poiseDamage = 0;
   private sinceStaminaUse = 0;
+  private sprinting = false;
+  private sinceRoll = Infinity;
   private exhausted = false; // sprinted to zero, the button has to be released first
   private direction = new Vector3(); // of the current dodge
   private alreadyHit = new Set<Fighter>();
@@ -53,7 +57,7 @@ export class Fighter {
   }
 
   get stats(): FighterStats {
-    return FIGHTERS[this.kind];
+    return this.readStats();
   }
 
   get alive(): boolean {
@@ -78,7 +82,8 @@ export class Fighter {
     this.restore();
     this.enter('free');
     this.queued = undefined;
-    this.sinceHit = Infinity;
+    this.sinceHit = this.sinceRoll = Infinity;
+    this.sprinting = false;
   }
 
   restore(): void {
@@ -95,6 +100,7 @@ export class Fighter {
 
   step(dt: number, intent: Intent): void {
     this.sinceHit += dt;
+    this.sinceRoll += dt;
     if (this.sinceHit > COMBAT.poiseReset) this.poiseDamage = 0;
 
     if (intent.action) this.queued = { action: intent.action, age: 0 };
@@ -104,9 +110,9 @@ export class Fighter {
     if (this.queued && this.canAct() && this.start(this.queued.action, intent)) this.queued = undefined;
 
     this.blocking = this.state === 'free' && !!intent.block && this.stamina > 0;
-    const sprinting = this.updateSprint(dt, intent);
+    this.updateSprint(dt, intent);
     this.regenerate(dt);
-    this.move(dt, intent, sprinting);
+    this.move(dt, intent);
   }
 
   /** Checks this fighter's swing against a target. One swing hits a target once. */
@@ -138,7 +144,7 @@ export class Fighter {
       return 'blocked';
     }
 
-    const critical = this.state === 'parried' || this.state === 'guardBreak';
+    const critical = this.state === 'parried' || this.state === 'guardBreak' || this.backstabbedBy(attacker);
     this.sinceHit = 0;
     this.health -= critical ? damage * COMBAT.criticalDamage : damage;
     this.poiseDamage += poise;
@@ -149,6 +155,11 @@ export class Fighter {
       this.enter('stagger');
     }
     return critical ? 'critical' : 'hit';
+  }
+
+  private backstabbedBy(attacker: Fighter): boolean {
+    const distance = attacker.character.position.distanceTo(this.character.position);
+    return this.state === 'free' && distance < COMBAT.backstabRange && this.angleTo(attacker) > Math.PI - COMBAT.backstabAngle;
   }
 
   private get untouchable(): boolean {
@@ -167,6 +178,7 @@ export class Fighter {
   }
 
   private enter(state: StateName): void {
+    if (this.state === 'roll') this.sinceRoll = 0;
     this.state = state;
     this.time = 0;
     this.charge = 0;
@@ -241,12 +253,18 @@ export class Fighter {
       this.enter('parry');
       this.useStamina(PARRY.stamina);
     } else {
-      const combo = this.state === 'attack' ? ATTACKS[this.attack].next : 'light1';
+      const light = this.chooseLight();
       this.enter('attack');
-      this.attack = action === 'strong' ? 'strong' : combo;
+      this.attack = action === 'strong' ? 'strong' : light;
       this.useStamina(ATTACKS[this.attack].stamina);
     }
     return true;
+  }
+
+  private chooseLight(): AttackName {
+    if (this.state === 'attack') return ATTACKS[this.attack].next;
+    if (this.sprinting) return 'running';
+    return this.sinceRoll < COMBAT.rollFollowUp ? 'rolling' : 'light1';
   }
 
   private useStamina(amount: number): void {
@@ -254,14 +272,13 @@ export class Fighter {
     this.sinceStaminaUse = 0;
   }
 
-  private updateSprint(dt: number, intent: Intent): boolean {
+  private updateSprint(dt: number, intent: Intent): void {
     if (!intent.sprint) this.exhausted = false;
-    const sprinting = this.state === 'free' && !!intent.sprint && !this.exhausted && intent.move.lengthSq() > 0;
-    if (sprinting) {
+    this.sprinting = this.state === 'free' && !!intent.sprint && !this.exhausted && intent.move.lengthSq() > 0;
+    if (this.sprinting) {
       this.useStamina(STAMINA.sprintCost * dt);
       this.exhausted = this.stamina <= 0;
     }
-    return sprinting;
   }
 
   private regenerate(dt: number): void {
@@ -271,16 +288,16 @@ export class Fighter {
     this.stamina = Math.min(this.stamina + rate * dt, this.stats.stamina);
   }
 
-  private move(dt: number, intent: Intent, sprinting: boolean): void {
+  private move(dt: number, intent: Intent): void {
     const { moveSpeed, sprintSpeed } = this.stats;
     const { character } = this;
 
     if (this.state === 'free' || this.state === 'tonic') {
-      let speed = sprinting ? sprintSpeed : moveSpeed;
+      let speed = this.sprinting ? sprintSpeed : moveSpeed;
       if (this.blocking) speed *= COMBAT.blockSpeed;
       if (this.state === 'tonic') speed *= TONIC.speed;
       const velocity = intent.move.clone().multiplyScalar(speed);
-      character.step(dt, velocity, { face: sprinting ? undefined : intent.face });
+      character.step(dt, velocity, { face: this.sprinting ? undefined : intent.face });
     } else if (this.state === 'roll' || this.state === 'backstep') {
       const { distance, duration } = this.state === 'roll' ? ROLL : BACKSTEP;
       // Starts fast and slows down, and still covers exactly `distance`.

@@ -1,10 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BoxGeometry, GridHelper, Mesh, MeshStandardMaterial, OctahedronGeometry, PointLight, type Scene, type Vector3Tuple } from 'three';
+import { BoxGeometry, GridHelper, Group, Mesh, MeshStandardMaterial, OctahedronGeometry, PointLight, TorusGeometry, type Scene, type Vector3Tuple } from 'three';
 import type { FighterKind } from '../config.ts';
 
 export type Level = {
   spawn: Vector3Tuple;
-  beacons: Vector3Tuple[];
+  beacons: { position: Vector3Tuple; spawn: Vector3Tuple }[];
   enemies: { kind: FighterKind; position: Vector3Tuple }[];
 };
 
@@ -37,6 +37,18 @@ function addBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector3Tuple)
   scene.add(crystal, light);
 }
 
+/** What a dead player leaves behind: a ring of light with the lost motes. */
+export function createRemnant(scene: Scene): Group {
+  const ring = new Mesh(new TorusGeometry(0.38, 0.03, 8, 40), new MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa63d, emissiveIntensity: 4 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.45;
+  const light = new PointLight(0xffb45a, 6, 6);
+  light.position.y = 0.6;
+  const remnant = new Group().add(ring, light);
+  scene.add(remnant);
+  return remnant;
+}
+
 /** Test ground, 40 m wide with its top at y = 0. Blender levels will replace it and return the same data. */
 export function createLevel(scene: Scene, physics: RAPIER.World): Level {
   const size = 40;
@@ -52,8 +64,11 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
   addBox(scene, physics, [10, 1.2, 5], [0, 0.6, 17], block); // raised platform and the steps to it
   for (let i = 0; i < 3; i++) addBox(scene, physics, [4, 0.3 * (i + 1), 0.5], [0, 0.15 * (i + 1), 13.25 + i * 0.5], block);
 
-  const beacons: Vector3Tuple[] = [[-2.5, 0, -13]];
-  for (const beacon of beacons) addBeacon(scene, physics, beacon);
+  const beacons: Level['beacons'] = [
+    { position: [-2.5, 0, -13], spawn: [-1, 0.1, -13] },
+    { position: [-15, 0, 12], spawn: [-13.5, 0.1, 12] },
+  ];
+  for (const { position } of beacons) addBeacon(scene, physics, position);
 
   return {
     spawn: [0, 0.1, -13],

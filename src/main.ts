@@ -7,6 +7,7 @@ import { createLoop } from './core/loop.ts';
 import { createPhysics } from './core/physics.ts';
 import { createDebugMenu } from './debug/menu.ts';
 import { Game } from './game.ts';
+import { Progress } from './progress.ts';
 import { createHud } from './ui/hud.ts';
 import { Environment } from './world/environment.ts';
 
@@ -21,10 +22,16 @@ const scene = new Scene();
 new Environment(scene, renderer);
 const input = new Input(renderer.domElement);
 const view = new FollowCamera(physics);
-const game = new Game(scene, physics, input, view);
+const SAVE_KEY = 'save';
+const progress = Progress.restore(localStorage.getItem(SAVE_KEY));
+const save = () => localStorage.setItem(SAVE_KEY, progress.serialize());
+const game = new Game(scene, physics, input, view, progress, save);
 const mannequins = game.fighters.map((fighter) => new Mannequin(fighter));
 const updateHud = createHud(game, view.camera);
-const updateDebug = createDebugMenu(game);
+const updateDebug = createDebugMenu(game, () => {
+  localStorage.removeItem(SAVE_KEY);
+  location.reload();
+});
 const hint = document.querySelector<HTMLElement>('#hint')!;
 
 function resize() {

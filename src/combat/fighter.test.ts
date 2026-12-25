@@ -156,3 +156,19 @@ test('a human reaction is enough to roll away from a whole combo, in any directi
     }
   }
 });
+
+test('a hit from behind is a backstab, a light attack changes after a roll or a sprint', () => {
+  const back = duel();
+  back.enemy.reset([0, 0.05, 1.2]); // looks away
+  back.run(0.4, once('light'));
+  assert.deepEqual(back.results, ['critical']);
+
+  const forward = new Vector3(0, 0, 1);
+  const rolling = duel();
+  rolling.run(ROLL.duration + 0.1, (i) => ({ move: forward, action: i === 0 ? 'dodge' : i === 30 ? 'light' : undefined }));
+  assert.equal(rolling.player.attack, 'rolling');
+
+  const running = duel();
+  running.run(0.3, (i) => ({ move: forward, sprint: true, action: i === 12 ? 'light' : undefined }));
+  assert.equal(running.player.attack, 'running');
+});

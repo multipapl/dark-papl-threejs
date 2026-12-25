@@ -18,13 +18,12 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 
 ## Current state
 
-The combat skeleton works on a test ground made of boxes: stamina, roll and backstep with safe
-frames, light combo, chargeable strong attack, block, guard break, parry, critical hits, poise,
-healing tonics, lock-on, enemies that notice, circle, attack and go home, a beacon (checkpoint) that
-heals and brings enemies back, death and respawn. Bodies are mannequins posed by code.
+Playable on a test ground made of boxes: full melee combat, enemies, and the loop around it (earn
+motes, die, go back for them, level up at a beacon, saved between visits). Bodies are mannequins
+posed by code. No items, real animation, sound or level yet.
 
-Not there yet: real models and animation, sound, currency and levelling, inventory, running and
-rolling attacks, two-handing, backstab, saving, bosses.
+`docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
+up to date when a mechanic is finished.
 
 ## Working with the owner
 
@@ -79,7 +78,8 @@ rolling attacks, two-handing, backstab, saving, bosses.
 | Block | L1 | Right button | done |
 | Parry | L2 | C | done |
 | Use item (tonic) | Square | R | done |
-| Interact | Cross | E | done |
+| Interact, choose in a menu | Cross | E | done |
+| Move in a menu / leave it | D-pad or left stick / Circle | Arrows or W S / Backspace | done |
 | Two-hand the weapon | Triangle | | |
 | Switch spell, item, left or right hand | D-pad | | |
 | Menu | Options | | |
@@ -121,9 +121,10 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 ## Code layout
 
 - `src/main.ts`: creates everything and wires it together. No game logic here.
-- `src/game.ts`: the rules: who hits whom, lock-on, checkpoints, death.
+- `src/game.ts`: the rules: who hits whom, lock-on, beacons, motes, death.
+- `src/progress.ts`: what outlives a death or a reload, and the save format (in `localStorage`).
 - `src/config.ts`: every tunable number.
-- `src/core/`: not tied to this game's content: loop, input, physics, camera.
+- `src/core/`: not tied to this game's content: loop, input, physics, camera, menu logic.
 - `src/world/`: sky, light, levels.
 - `src/debug/`: the debug panel.
 - `src/combat/`: `Fighter` (health, stamina, state machine), lock-on, enemy AI, player control.

@@ -12,6 +12,8 @@ const SWINGS: Record<AttackName, { from: [number, number]; to: [number, number] 
   light1: { from: [-1.9, -1.4], to: [1, -1.1] },
   light2: { from: [1.1, -1.3], to: [-1.6, -1.3] },
   strong: { from: [0, -3.1], to: [0.1, -0.7] },
+  running: { from: [-1.2, -2.4], to: [0.9, -0.6] },
+  rolling: { from: [-1.2, -0.6], to: [0.7, -1.5] },
 };
 
 /**

@@ -6,7 +6,7 @@ import { createPanel } from './panel.ts';
  * What is on the debug panel right now. Meant to change all the time: add what is being tuned,
  * delete what is not. One folder per config object, with the same name.
  */
-export function createDebugMenu(game: Game) {
+export function createDebugMenu(game: Game, eraseSave: () => void) {
   const stats = { fps: 0, state: '', speed: 0, stamina: 0 };
 
   createPanel((gui) => {
@@ -20,6 +20,8 @@ export function createDebugMenu(game: Game) {
     cheats.add(CHEATS, 'invincible');
     cheats.add(CHEATS, 'passiveEnemies');
     cheats.add(CHEATS, 'showSafeFrames');
+    cheats.add({ give: () => (game.progress.motes += 500) }, 'give').name('+500 motes');
+    cheats.add({ erase: eraseSave }, 'erase').name('Erase save');
     cheats.add(CHEATS, 'timeScale', 0.05, 1.5, 0.05);
 
     // Now tuning: is an enemy attack readable, and does the roll save you.

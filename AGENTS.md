@@ -23,7 +23,8 @@ motes, die, go back for them, level up at a beacon, saved between visits). Bodie
 posed by code. No items, real animation, sound or level yet.
 
 `docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
-up to date when a mechanic is finished.
+up to date when a mechanic is finished. `docs/glossary.md` lists every invented name: all are
+placeholders, add each new one there.
 
 ## Working with the owner
 

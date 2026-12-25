@@ -2,8 +2,7 @@
 
 The rules of the genre, in the order we build them. Names, world and content are our own.
 
-Our words: **motes** are the currency, a **beacon** is the checkpoint, a **remnant** is the ring of
-light left where the player died, a **tonic** heals.
+Invented words such as motes and beacon are explained in `glossary.md`.
 
 ## Done
 

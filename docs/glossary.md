@@ -1,0 +1,18 @@
+# Glossary
+
+Every name we made up. **All of them are placeholders** until the owner picks the final ones.
+Add a row with each new invented name. To rename one, change it here, in the code and in the UI text.
+
+| Name | What it is | On screen | In code |
+| --- | --- | --- | --- |
+| Dark Papl | The game | Page title | `index.html` |
+| Motes | Currency, from killed enemies, spent on levels | Counter, "Recover your motes" | `progress.motes` |
+| Beacon | Checkpoint: rest, level up, respawn | "Rest" | `level.beacons` |
+| Remnant | Ring of light with the motes lost on death | "Recover your motes" | `progress.remnant` |
+| Tonic | Healing item, refilled at a beacon | Diamonds over the health bar | `fighter.tonics` |
+| Body | Attribute: health | Beacon menu | `levels.body` |
+| Breath | Attribute: stamina | Beacon menu | `levels.breath` |
+| Force | Attribute: damage | Beacon menu | `levels.force` |
+| Sentry | The basic enemy, red | | `FIGHTERS.sentry` |
+| Dummy | Training target that does not fight, yellow | | `FIGHTERS.dummy` |
+| "You have fallen" | Death message | Death screen | `src/ui/hud.ts` |

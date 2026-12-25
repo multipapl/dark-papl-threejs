@@ -6,13 +6,17 @@ import { CLIP_NAMES } from './moves.ts';
 export const BODY_IDS = ['mannequin', 'hood', 'charcoal', 'paper'] as const;
 export type BodyId = (typeof BODY_IDS)[number];
 
-/** Rotations by bone name, and the only bone that also moves. */
-export type Clip = { duration: number; turns: Map<string, Interpolant>; pelvis: Interpolant };
+/** By bone name: rotations of every bone, positions of the few that also move. */
+export type Clip = { duration: number; turns: Map<string, Interpolant>; places: Map<string, Interpolant> };
+
+/** Where a thing is held: an empty on a bone in clips.blend. */
+export type Socket = { bone: string; at: Object3D };
 
 export type Models = {
   bodies: Record<BodyId, Object3D>;
   weapons: Record<WeaponId | 'shield', Object3D>;
   clips: Map<string, Clip>;
+  sockets: Record<'weapon' | 'shield', Socket>;
 };
 
 /** Loads everything from `public/assets`, which is not in git: see assets-src/README.md. All bodies share one skeleton, so the clips are one file. */
@@ -22,7 +26,7 @@ export async function loadModels(): Promise<Models> {
   const loadAll = async <T extends string>(folder: string, names: readonly T[]) =>
     Object.fromEntries(await Promise.all(names.map(async (name) => [name, (await load(`${folder}/${name}`)).scene]))) as Record<T, Object3D>;
 
-  const [bodies, weapons, { animations }] = await Promise.all([
+  const [bodies, weapons, { animations, scene }] = await Promise.all([
     loadAll('characters', BODY_IDS),
     loadAll('weapons', [...WEAPON_IDS, 'shield'] as const),
     load('characters/clips'),
@@ -30,26 +34,33 @@ export async function loadModels(): Promise<Models> {
   const clips = new Map(animations.map((animation) => [animation.name, readClip(animation)]));
   const missing = CLIP_NAMES.filter((name) => !clips.has(name));
   if (missing.length) throw new Error(`clips.glb has no ${missing.join(', ')}`);
+  const socket = (name: string): Socket => {
+    const at = scene.getObjectByName(name);
+    if (!at?.parent) throw new Error(`clips.glb has no ${name}`);
+    return { bone: at.parent.name, at };
+  };
+  const sockets = { weapon: socket('socket_weapon'), shield: socket('socket_shield') };
   for (const model of [...Object.values(bodies), ...Object.values(weapons)]) {
     model.traverse((part) => {
       part.castShadow = part.receiveShadow = true;
       part.frustumCulled = false; // the bounds of a skinned mesh do not follow its pose
     });
   }
-  return { bodies, weapons, clips };
+  return { bodies, weapons, clips, sockets };
 }
+
+const MOVING = new Set(['pelvis', 'weapon_l', 'weapon_r']);
 
 /** The motion of the root is left out: `Fighter` decides how far a move goes. */
 function readClip({ duration, tracks }: AnimationClip): Clip {
   const turns = new Map<string, Interpolant>();
-  let pelvis: Interpolant | undefined;
+  const places = new Map<string, Interpolant>();
   for (const track of tracks) {
     const [bone, property] = track.name.split('.');
     // three.js has createInterpolant on every track, its types do not.
     const read = () => (track as unknown as { createInterpolant(): Interpolant }).createInterpolant();
     if (property === 'quaternion' && bone !== 'root') turns.set(bone, read());
-    if (property === 'position' && bone === 'pelvis') pelvis = read();
+    if (property === 'position' && MOVING.has(bone)) places.set(bone, read());
   }
-  if (!pelvis) throw new Error('A clip without a pelvis');
-  return { duration, turns, pelvis };
+  return { duration, turns, places };
 }

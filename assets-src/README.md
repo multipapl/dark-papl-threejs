@@ -11,10 +11,17 @@ One asset is one folder: `assets-src/<category>/<asset-name>/`
 
 The exported file goes to `public/assets/<category>/<asset-name>.glb`.
 
-Characters, clips and weapons are rebuilt from `raw/` and exported by the scripts in `tools/`. Do not edit
-their .blend files by hand: the next rebuild overwrites them. All characters share one skeleton, so all
-animations are one asset, `characters/clips`. Add a clip in `tools/build-clips.sh` and say when it plays in
-`src/characters/moves.ts`.
+Characters and weapons are rebuilt from `raw/` and exported by the scripts in `tools/`. Do not edit their
+.blend files by hand: the next rebuild overwrites them.
+
+`characters/clips/clips.blend` is the opposite, a working file edited by hand. All characters share one
+skeleton, so all animations are there.
+
+- N panel, Clips tab: choose an animation and a weapon, "Save and send to the game" exports it.
+- How a thing is held everywhere: move the empties `socket_weapon` and `socket_shield`.
+- How it is held in one animation: key the bone `weapon_r` or `weapon_l` there. The raised shield is made so.
+- A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
+- Old copies are in `.old/`.
 
 Rules:
 

@@ -65,6 +65,9 @@ placeholders, add each new one there.
   comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
   reference for hand keys in Blender. The clips we have now are placeholders, and `Fighter` still decides
   how far they move.
+- **3D work happens in Blender, not in the game.** Clips, poses and the way things are held are edited in
+  `clips.blend`, which is the owner's working file. The game plays what is there: do not add offsets or poses
+  in code. A pose that needs two clips mixed gets baked into a clip of its own.
 - **One skeleton for every humanoid: the Unreal Engine 5 mannequin.** Most ready combat clips already use
   it, and Tripo can rig to it. Clips made for another skeleton are retargeted to it in Blender.
   Placeholder clips came from an Unreal course; check their licences before anything is published.
@@ -142,7 +145,8 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
   `Mannequin` (boxes, shown when the models are not on the disk).
 - `src/ui/`: the HUD, plain HTML and CSS.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
-  onto the exact UE5 skeleton, so every clip plays on every character. `build-clips.sh` and `build-weapons.sh` do the rest.
+  onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` does the weapons, `add-clip.sh`
+  adds an animation to `clips.blend`, `clips_panel.py` is the Clips tab inside that file.
 
 How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
 the rules, `Body` only reads the state and shows it. The fight sets the timing: the windup, cut and recovery

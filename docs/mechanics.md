@@ -41,7 +41,8 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 
 Done with placeholders: models, rig and clips for every state. Left:
 
-- Clips we do not have: a step back (now it is running backwards), a throw (now it is the parry), a sprint
+- Clips we do not have: a step back (now it is running backwards), a throw (now it is the parry), a sprint,
+  a two-handed block, steps made for a raised shield
 - Clips of our own instead of the placeholders, moving as far as the clip itself does
 - Hits from the real blade
 

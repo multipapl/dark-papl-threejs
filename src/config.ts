@@ -17,13 +17,13 @@ export const CHARACTER = {
 };
 
 /**
- * How things are held. Metres and degrees, along the axes of the thing itself.
- * Weapon: x to the flat side, y to the tip, z to the edge. Shield: x to the front, y to the top, z to the fingers.
+ * How things are held. Metres along the axes of the hand, then degrees around the axes of the thing itself:
+ * a weapon has y to the tip and z to the edge, a shield has x to the front and y to the top.
  */
 export const SOCKETS = {
-  weapon: { x: 0.03, y: 0, z: 0.08, turnX: 0, turnY: 0, turnZ: 0 },
-  shield: { x: -0.04, y: 0.01, z: -0.08, turnX: 30, turnY: 0, turnZ: 0 }, // raised: block, parry, attack
-  shieldDown: { x: 0, y: 0, z: -0.02, turnX: -90, turnY: 0, turnZ: 0 }, // standing and moving
+  weapon: { x: 0.045, y: -0.025, z: 0.08, turnX: 33, turnY: 10, turnZ: -84 },
+  shield: { x: 0.05, y: -0.131, z: -0.035, turnX: -23, turnY: 1, turnZ: 56 }, // raised: block and parry
+  shieldDown: { x: -0.09, y: 0, z: -0.02, turnX: -154, turnY: 7, turnZ: -43 }, // the rest of the time
 };
 
 export type FighterStats = {

@@ -1,8 +1,8 @@
 import type { Fighter, StateName } from '../combat/fighter.ts';
 import type { AttackName } from '../config.ts';
 
-/** One clip in a blend: at a moment in seconds, or at a part of its loop (0..1, any number). */
-export type Sample = { clip: string; weight: number } & ({ at: number } | { loop: number });
+/** One clip in a blend: at a moment in seconds, or at a part of its loop (0..1, any number). `turn` rotates the hips. */
+export type Sample = { clip: string; weight: number; turn?: number } & ({ at: number } | { loop: number });
 
 export type Pose = {
   key: string; // a new key means a cut, which the body smooths over `fade` seconds
@@ -43,6 +43,7 @@ type Steps = { metres: number; perClip: number; offset: Record<'f' | 'b' | 'l' |
 const WALK: Steps = { metres: 1.85, perClip: 1, offset: { f: 0, b: 0, l: 0, r: 0 } };
 const RUN: Steps = { metres: 2.1, perClip: 2, offset: { f: 0.37, b: 0.41, l: 0.32, r: 0.48 } };
 const RUN_2H: Steps = { metres: 4.2, perClip: 1, offset: { f: 0.41, b: 0.47, l: 0.95, r: 0.52 } };
+const GUARD_TURN = -0.96; // in the block clip the hips look this far to the right, the shield side is in front
 const WALK_SPEED = 1.7;
 const RUN_SPEED = 3.2;
 
@@ -62,9 +63,13 @@ export function stepRate({ character, twoHanded }: Fighter): number {
 }
 
 /** Standing, walking and running in any direction. `steps` counts the steps made, `clock` is seconds. */
-function locomotion({ character, twoHanded }: Fighter, steps: number, clock: number): { lower: Sample[]; upper: Sample[] } {
+function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, clock: number): { lower: Sample[]; upper: Sample[] } {
   const { idle, walk, run } = gait(character.speed);
-  const { ahead, left } = character.drift;
+  const { drift } = character;
+  // Behind a shield the hips stay turned, so the legs step in the direction seen from there.
+  const turn = blocking ? GUARD_TURN : 0;
+  const ahead = drift.ahead * Math.cos(turn) + drift.left * Math.sin(turn);
+  const left = drift.left * Math.cos(turn) - drift.ahead * Math.sin(turn);
   const length = Math.hypot(ahead, left) || 1;
   const parts = { f: Math.max(ahead, 0), b: Math.max(-ahead, 0), l: Math.max(left, 0), r: Math.max(-left, 0) };
   const go = (name: string, { offset, perClip }: Steps, weight: number): Sample[] =>
@@ -72,14 +77,15 @@ function locomotion({ character, twoHanded }: Fighter, steps: number, clock: num
       clip: `${name}_${side}`,
       weight: weight * (parts[side] / length) ** 2, // squares of a sine and a cosine, so they add up to one
       loop: (steps + offset[side]) / perClip,
+      turn,
     }));
-  const rest = { clip: twoHanded ? 'idle_2h' : 'idle', at: clock };
-  const running = twoHanded ? go('run_2h', RUN_2H, run) : go('run', RUN, run);
+  const rest = blocking ? { clip: 'block', at: 0.5 } : { clip: twoHanded ? 'idle_2h' : 'idle', at: clock };
+  const running = twoHanded && !blocking ? go('run_2h', RUN_2H, run) : go('run', RUN, run);
   const walking = go('walk', WALK, walk);
   return {
     lower: [{ ...rest, weight: idle }, ...walking, ...running],
-    // There is no walk with a weapon on the shoulder: the legs walk, the arms stand.
-    upper: twoHanded ? [{ ...rest, weight: idle + walk }, ...running] : [{ ...rest, weight: idle }, ...walking, ...running],
+    // There is no walk with a shield up or a weapon on the shoulder: the legs walk, the arms stand.
+    upper: blocking ? [{ ...rest, weight: 1 }] : twoHanded ? [{ ...rest, weight: idle + walk }, ...running] : [{ ...rest, weight: idle }, ...walking, ...running],
   };
 }
 
@@ -99,10 +105,7 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
   const key = [state, state === 'attack' && attack, twoHanded, blocking].join();
   const fade = FADE[state] ?? 0.1;
 
-  if (state === 'free') {
-    const guard: Sample = { clip: 'block', weight: 1, at: 0.5 };
-    return { key, fade: blocking ? 0.12 : fade, lower: moving.lower, upper: blocking ? [guard] : moving.upper };
-  }
+  if (state === 'free') return { key, fade: blocking ? 0.15 : fade, ...moving };
   if (state === 'attack') {
     const swing: Sample = { clip: SWINGS[attack][twoHanded ? 'two' : 'one'].clip, weight: 1, at: swingTime(fighter) };
     return { key, fade, lower: [swing], upper: [swing] };
@@ -110,8 +113,7 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
   const { clip, from, to } = WHOLE[state];
   const at = duration === Infinity ? Math.min(from + time, to) : from + ((to - from) * time) / duration;
   const whole: Sample = { clip, weight: 1, at };
-  const legsFree = state === 'tonic' || state === 'throw';
-  return { key, fade, lower: legsFree ? moving.lower : [whole], upper: [whole] };
+  return { key, fade, lower: state === 'tonic' ? moving.lower : [whole], upper: [whole] };
 }
 
 /** Every clip the game can ask for. */

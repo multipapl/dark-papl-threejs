@@ -23,10 +23,10 @@ test('a swing never plays backwards and cuts exactly while the hit is active', (
 
 test('the weights of every pose add up to one, in any direction', () => {
   const fighter = new Fighter(physics, 'player', [0, 0, 0]);
-  for (const twoHanded of [false, true]) {
+  for (const [twoHanded, blocking] of [[false, false], [true, false], [false, true], [true, true]]) {
     for (const speed of [0, 0.5, 2, 4, 6.5]) {
       for (let angle = 0; angle < 6.3; angle += 0.4) {
-        fighter.twoHanded = twoHanded;
+        Object.assign(fighter, { twoHanded, blocking });
         const velocity = new Vector3(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(speed);
         fighter.character.step(PHYSICS.step, velocity, { snap: true, face: new Vector3() });
         const pose = choosePose(fighter, 0.3, 1);

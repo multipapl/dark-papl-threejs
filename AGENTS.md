@@ -54,6 +54,9 @@ rolling attacks, two-handing, backstab, saving, bosses.
 - **One combat system for everyone**, the useful idea of Unreal's Gameplay Ability System without its
   machinery. The player and enemies are the same `Fighter`; attacks and stats are data in
   `config.ts`. Add effects or tags only when a real mechanic needs them.
+- **Real animations with root motion**, not poses made by code: the movement of a roll or a swing
+  comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
+  reference for hand keys in Blender. The mannequin's poses are temporary.
 - **Look matters as much as feel**, but it comes after the base mechanics.
 
 ## Controls
@@ -95,7 +98,12 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 
 ## Open questions
 
-- Visual style. The plan is a separate session of local image generation to find it.
+- Visual style. Wanted: the quiet, lonely mood of the first Dark Souls in a world of our own, and a
+  strong stylisation that is neither cartoon nor low-poly. First round of five directions is in
+  `assets-src/concepts/style-01/` (fresco, engraving, carved, oil, planes), waiting for the owner.
+- Enemy attacks are too fast to react to: about 0.43 s against 0.35 s of human reaction plus the
+  button release. Lengthen the windup, stop tracking before the strike, leave a gap in the combo,
+  and show the safe frames of the roll. Then cut the debug panel down to a few controls.
 
 ## Stack
 

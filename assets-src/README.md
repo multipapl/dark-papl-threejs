@@ -15,7 +15,7 @@ The exported file goes to the same path under `public/assets/`:
 
 Rules:
 
-- Categories: `characters`, `weapons`, `props`, `environment`, `audio`, `ui`. Create the folder with
+- Categories: `characters`, `weapons`, `props`, `environment`, `audio`, `ui`, `concepts`. Create the folder with
   its first asset. Add a new category only when nothing fits, and list it here.
 - Names are `kebab-case`. No `final`, `new`, `v2`: overwrite, or keep old versions in `raw/`.
 - The game never loads anything from `assets-src/`.

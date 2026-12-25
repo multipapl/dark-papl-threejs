@@ -64,6 +64,9 @@ placeholders, add each new one there.
 - **Real animations with root motion**, not poses made by code: the movement of a roll or a swing
   comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
   reference for hand keys in Blender. The mannequin's poses are temporary.
+- **One skeleton for every humanoid: the Unreal Engine 5 mannequin.** Most ready combat clips already use
+  it, and Tripo can rig to it. Clips made for another skeleton are retargeted to it in Blender.
+  Placeholder clips came from an Unreal course; check their licences before anything is published.
 - **Look matters as much as feel**, but it comes after the base mechanics.
 
 ## Controls

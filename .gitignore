@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# 3D, textures and audio stay out of git: see assets-src/README.md
+/assets-src/*
+!/assets-src/README.md
+/public/assets/

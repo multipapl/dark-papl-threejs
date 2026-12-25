@@ -11,7 +11,7 @@ const HIT_COLOR = 0xff5533;
 const SAFE_COLOR = 0x2f8cff;
 const LEGS = /^(pelvis|thigh|calf|foot|ball)/;
 
-const UP = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 0, 1); // bones keep the axes of Blender, where Z is up
 const turn = new Quaternion();
 const hips = new Quaternion();
 const facing = new Quaternion();

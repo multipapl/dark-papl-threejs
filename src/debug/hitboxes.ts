@@ -13,7 +13,8 @@ const BODY = paint(0x5aa9ff, 0.25);
 const SAFE = paint(0x4dff88, 0.45); // nothing can hit
 const PARRY = paint(0xffe14d, 0.5); // a swing from the front is parried
 const HIT = paint(0xff3030, 0.6);
-const TRAIL = paint(0xff3030, 0.07); // where the blade was earlier in this swing, stays until the swing ends
+const TRAIL = paint(0xff3030, 0.2); // where the blade was earlier in this swing, stays until the swing ends
+const TRAIL_STEP = 0.5; // metres the blade moves between two drawn capsules, the rules check much more often
 
 const UP = new Vector3(0, 1, 0);
 
@@ -28,7 +29,7 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
   const shapes = game.fighters.map((fighter) => {
     const body = new Mesh(capsule, BODY);
     fighter.character.object.add(body);
-    return { fighter, body, seen: fighter.cut, trail: [] as Mesh[] };
+    return { fighter, body, blade: undefined as Mesh | undefined, last: undefined as Line3 | undefined, trail: [] as Mesh[] };
   });
 
   function bladeShape(weapon: WeaponId): CapsuleGeometry {
@@ -41,8 +42,8 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
     return shape;
   }
 
-  function drawBlade(line: Line3, weapon: WeaponId): Mesh {
-    const mesh = new Mesh(bladeShape(weapon), TRAIL);
+  function drawBlade(line: Line3, weapon: WeaponId, look: MeshBasicMaterial): Mesh {
+    const mesh = new Mesh(bladeShape(weapon), look);
     line.getCenter(mesh.position);
     mesh.quaternion.setFromUnitVectors(UP, line.delta(new Vector3()).normalize());
     scene.add(mesh);
@@ -52,16 +53,22 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
   function drawSwing(shape: (typeof shapes)[number], on: boolean): void {
     const { fighter, trail } = shape;
     const phase = fighter.attackPhase;
+    shape.blade?.removeFromParent();
+    shape.blade = undefined;
     if (!on || !phase || phase === 'windup') {
       for (const mesh of trail) mesh.removeFromParent();
       trail.length = 0;
+      shape.last = undefined;
+      return;
     }
-    if (!on) return;
-    if (fighter.cut !== shape.seen) {
-      shape.seen = fighter.cut;
-      trail.push(...fighter.cut.map((line) => drawBlade(line, fighter.weapon)));
+    for (const line of fighter.cut) {
+      const { last } = shape;
+      if (last && Math.max(last.start.distanceTo(line.start), last.end.distanceTo(line.end)) < TRAIL_STEP) continue;
+      trail.push(drawBlade(line, fighter.weapon, TRAIL));
+      shape.last = line;
     }
-    trail.forEach((mesh, i) => (mesh.material = i === trail.length - 1 && fighter.cut.length ? HIT : TRAIL));
+    const now = fighter.cut.at(-1);
+    if (now) shape.blade = drawBlade(now, fighter.weapon, HIT);
   }
 
   const bodyPaint = (fighter: Fighter) => (fighter.inSafeFrames ? SAFE : fighter.parrying ? PARRY : BODY);

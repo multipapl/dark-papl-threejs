@@ -7,3 +7,4 @@ dist/
 /assets-src/*
 !/assets-src/README.md
 /public/assets/
+__pycache__/

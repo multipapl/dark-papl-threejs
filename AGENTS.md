@@ -147,8 +147,9 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` does the weapons, `add-clip.sh`
   adds an animation to `clips.blend`.
-- `tools/blender/dark_papl/`: our Blender add-on, the "Dark Papl" tab. Everything we add to Blender's interface goes
-  here, one module for each panel, never into scripts inside a .blend.
+- `F:/repositories/addons/dark-papl-tools`: our Blender add-on, the "Dark Papl" tab, a git repo of its own. Everything we
+  add to Blender's interface goes there, one module for each panel, never into scripts inside a .blend. It uses
+  `tools/marks.py` and `tools/export_character.py` from here.
 
 How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
 the rules, `Body` only reads the state and shows it. The timing of a move (windup, hit, parry window, safe

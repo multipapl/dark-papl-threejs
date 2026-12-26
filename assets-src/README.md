@@ -21,16 +21,14 @@ skeleton, so all animations are there.
 - How a thing is held everywhere: move the empties `socket_weapon` and `socket_shield`.
 - How it is held in one animation: key the bone `weapon_r` or `weapon_l` there. The raised shield is made so.
 - When a move works: its markers, in the Dark Papl tab or under the keys in the Action Editor. A swing has `start`, `hit`,
-  `hit_end`, `next` (the following move may begin) and `end`; `tools/blender/dark_papl/marks.py` lists the rest. "Speed in the game"
+  `hit_end`, `next` (the following move may begin) and `end`; `tools/marks.py` lists the rest. "Speed in the game"
   makes the whole move faster, and Blender plays it at that speed too.
 - A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
 - The `_twist_` bones of the arms turn by themselves (`tools/twist.py`), so shoulders and wrists do not wring.
   Do not key them.
 - Old copies are in `.old/`.
 
-The tab is our add-on. To install it on a computer: Preferences, Get Extensions, Repositories, +, Add Local Repository,
-Custom Directory `tools/blender` of this project; then switch on "Dark Papl Tools" in Add-ons. Blender runs it straight
-from the project, so a change needs only a restart of Blender. Do not press Uninstall: that deletes the files here.
+The tab is our add-on "Dark Papl Tools", `F:/repositories/addons/dark-papl-tools`.
 
 Rules:
 

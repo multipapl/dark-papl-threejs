@@ -1,7 +1,7 @@
 """Export an open character .blend for the game: `-- body out.glb` (mesh and skeleton) or `-- clips out.glb marks.json` (skeleton, sockets,
 animations and the moments marked in them)."""
 import bpy, os, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blender', 'dark_papl'))   # the add-on uses the same marks.py
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import marks
 
 kind, out, *marks_file = sys.argv[sys.argv.index('--') + 1:]

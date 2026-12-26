@@ -161,6 +161,8 @@ Add a folder when there is real code for it, not before.
   Never move game objects in `render`, or speed will depend on the display.
 - Game code asks `Input` for actions ("dodge"), never for keys or button numbers.
 - Imports use the `.ts` extension, because Node runs the tests directly from source.
+- No `.blend1` files: set `bpy.context.preferences.filepaths.save_version = 0` before a script saves a .blend.
+  Real backups go to the `.old` folder next to the file.
 - A known limit gets a comment: `shortcut: <the limit>, <when to upgrade>`.
 - All code, comments and documentation are in English.
 

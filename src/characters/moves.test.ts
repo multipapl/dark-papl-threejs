@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { Fighter } from '../combat/fighter.ts';
 import { ATTACKS, PHYSICS, type AttackName } from '../config.ts';
 import { createPhysics } from '../core/physics.ts';
+import bodyPaths from '../body-paths.json' with { type: 'json' };
 import { choosePose, CLIP_NAMES, swingTime } from './moves.ts';
 
 const physics = await createPhysics();
@@ -46,4 +47,8 @@ test('moving to the left plays the step to the left', () => {
   fighter.character.step(PHYSICS.step, left.multiplyScalar(4), { snap: true, face: new Vector3() });
   const main = choosePose(fighter, 0, 0).lower.reduce((a, b) => (b.weight > a.weight ? b : a));
   assert.equal(main.clip, 'run_l');
+});
+
+test('the rules know where the body is in every clip', () => {
+  for (const clip of CLIP_NAMES) assert.ok(clip in bodyPaths, clip);
 });

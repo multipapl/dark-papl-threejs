@@ -1,0 +1,34 @@
+"""Where the weapon and the body are in the clips. The rules of the game move their hitboxes along these paths, so they see
+the same as the player without any models."""
+import bpy, json, os
+from mathutils import Matrix
+from marks import NEEDED, SWING
+
+BODY_STEP = 3   # frames, a body is much slower than a blade
+
+def write(folder):
+    scene = bpy.context.scene; arm = bpy.data.objects['Skeleton']; socket = bpy.data.objects['socket_weapon']
+    for o in bpy.data.objects:
+        if o.type == 'MESH': o.hide_viewport = True   # bending the body would only cost time
+    bones = arm.pose.bones; blades = {}; bodies = {}
+    # The game leaves out where the root bone goes, but not how it turns. It has Y up instead of Z.
+    still = lambda: Matrix.Translation(-bones['root'].matrix.translation)
+    for action in bpy.data.actions:
+        if not action.slots: continue
+        name = action.name; arm.animation_data.action = action; arm.animation_data.action_slot = action.slots[0]
+        # The body: the middle between the feet, the pelvis and the base of the head, one after another.
+        bodies[name] = []
+        for frame in range(1, round(action.frame_range[1]) + BODY_STEP, BODY_STEP):
+            scene.frame_set(frame); m = still()
+            feet = (bones['foot_l'].head + bones['foot_r'].head) / 2
+            bodies[name].append([round(v, 3) + 0 for p in (feet, bones['pelvis'].head, bones['head'].head) for x, y, z in [m @ p] for v in (x, z, -y)])
+        # The weapon: the place and the rotation of the hand in every frame between "hit" and "hit_end".
+        if NEEDED.get(name) != SWING: continue
+        frames = {m.name: m.frame for m in action.pose_markers}; blades[name] = []
+        for frame in range(frames['hit'], frames['hit_end'] + 1):
+            scene.frame_set(frame); m = still() @ arm.matrix_world.inverted() @ socket.matrix_world
+            (x, y, z), q = m.translation, m.to_quaternion()
+            blades[name].append([round(v, 4) for v in (x, z, -y, q.x, q.z, -q.y, q.w)])
+    for file, paths in (('blade-paths.json', blades), ('body-paths.json', bodies)):
+        with open(os.path.join(folder, file), 'w', encoding='utf-8', newline='\n') as out:
+            out.write('{\n' + ',\n'.join(f'  {json.dumps(n)}: {json.dumps(paths[n], separators=(",", ":"))}' for n in sorted(paths)) + '\n}\n')

@@ -18,17 +18,20 @@ const TRAIL_STEP = 0.5; // metres the blade moves between two drawn capsules, th
 
 const UP = new Vector3(0, 1, 0);
 
+function along(mesh: Mesh, line: Line3): void {
+  line.getCenter(mesh.position);
+  mesh.quaternion.setFromUnitVectors(UP, line.delta(new Vector3()).normalize());
+}
+
 /** Shows exactly what the rules check: the blade of every step against the bodies. */
 export function createHitboxes(scene: Scene, game: Game): () => void {
-  const { radius, height } = CHARACTER;
-  const capsule = new CapsuleGeometry(radius, height - radius * 2, 4, 16).translate(0, height / 2, 0);
   const ball = new SphereGeometry(SHARD_SIZE);
   const blades = new Map<WeaponId, CapsuleGeometry>();
   const shards: Mesh[] = [];
 
   const shapes = game.fighters.map((fighter) => {
-    const body = new Mesh(capsule, BODY);
-    fighter.character.object.add(body);
+    const body = fighter.hurtbox.lines.map(() => new Mesh(new CapsuleGeometry(), BODY));
+    scene.add(...body);
     return { fighter, body, blade: undefined as Mesh | undefined, last: undefined as Line3 | undefined, trail: [] as Mesh[] };
   });
 
@@ -44,8 +47,7 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
 
   function drawBlade(line: Line3, weapon: WeaponId, look: MeshBasicMaterial): Mesh {
     const mesh = new Mesh(bladeShape(weapon), look);
-    line.getCenter(mesh.position);
-    mesh.quaternion.setFromUnitVectors(UP, line.delta(new Vector3()).normalize());
+    along(mesh, line);
     scene.add(mesh);
     return mesh;
   }
@@ -76,8 +78,15 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
   return () => {
     const on = CHEATS.showHitboxes;
     for (const shape of shapes) {
-      shape.body.visible = on && shape.fighter.alive;
-      shape.body.material = bodyPaint(shape.fighter);
+      shape.body.forEach((mesh, i) => {
+        mesh.visible = on && shape.fighter.alive;
+        if (!mesh.visible) return;
+        const line = shape.fighter.hurtbox.lines[i];
+        mesh.material = bodyPaint(shape.fighter);
+        mesh.geometry.dispose();
+        mesh.geometry = new CapsuleGeometry(CHARACTER.hurtRadius, line.distance(), 4, 16); // its length changes with the pose
+        along(mesh, line);
+      });
       drawSwing(shape, on);
     }
     const flying = on ? game.projectiles.positions : [];

@@ -5,6 +5,8 @@ import type { Fighter, HitResult } from './fighter.ts';
 
 export const SHARD_SIZE = 0.1; // radius, metres
 
+const nearest = new Vector3();
+
 type Projectile = { owner: Fighter; mesh: Mesh; position: Vector3; previous: Vector3; velocity: Vector3; age: number };
 
 /** Anything that flies and hurts. Bows and spells can use the same thing. */
@@ -55,8 +57,8 @@ export class Projectiles {
 
       let done = wall !== null || item.age > SHARD.life;
       for (const target of done ? [] : targetsOf(item.owner)) {
-        const { x, y, z } = item.position.clone().sub(target.character.position);
-        if (!target.alive || y < 0 || y > CHARACTER.height || Math.hypot(x, z) > CHARACTER.radius + SHARD_SIZE) continue;
+        const near = target.hurtbox.lines.some((line) => line.closestPointToPoint(item.position, true, nearest).distanceTo(item.position) < CHARACTER.hurtRadius + SHARD_SIZE);
+        if (!target.alive || !near) continue;
         const result = target.receive(item.owner, SHARD.damage * item.owner.stats.damage, SHARD.poise);
         if (result === 'missed') continue; // rolled through it
         results.push(result);

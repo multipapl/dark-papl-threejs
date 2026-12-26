@@ -94,15 +94,18 @@ test('block spends stamina instead of health, and breaks without stamina', () =>
 });
 
 test('a parry stuns the attacker and opens a critical hit', () => {
-  const { player, enemy, results, run } = duel();
-  const hitStep = Math.round((ATTACKS.light1.windup * FIGHTERS.sentry.windup) / PHYSICS.step);
-  const parryStep = hitStep - Math.round((PARRY.from + PARRY.to) / 2 / PHYSICS.step);
-  run(1.1, (i) => ({ ...IDLE, action: i === parryStep ? 'parry' : undefined }), once('light'));
-  assert.deepEqual(results, ['parried']);
-  assert.equal(enemy.state, 'parried');
-  run(0.4, once('light'));
-  assert.deepEqual(results, ['parried', 'critical']);
-  assert.equal(player.health, FIGHTERS.player.health);
+  for (const weapon of WEAPON_IDS) {
+    const { player, enemy, results, run } = duel();
+    player.weapon = weapon;
+    const hitStep = Math.round((ATTACKS.light1.windup * FIGHTERS.sentry.windup) / PHYSICS.step);
+    const parryStep = hitStep - Math.round((PARRY.from + PARRY.to) / 2 / PHYSICS.step);
+    run(1.1, (i) => ({ ...IDLE, action: i === parryStep ? 'parry' : undefined }), once('light'));
+    assert.deepEqual(results, ['parried']);
+    assert.equal(enemy.state, 'parried');
+    run(0.6, once('light'));
+    assert.deepEqual(results, ['parried', 'critical']);
+    assert.equal(player.health, FIGHTERS.player.health);
+  }
 });
 
 test('no action without stamina, tonics heal and run out, death is final', () => {
@@ -187,4 +190,16 @@ test('the blade itself has to touch: an overhead chop misses to the side, a long
   assert.deepEqual(swingAt(0, 2.8, 'glaive', false, 'light'), ['hit']);
   assert.deepEqual(swingAt(0, 2.8, 'thorn', false, 'light'), []);
   for (const weapon of WEAPON_IDS) assert.deepEqual(swingAt(0, 0.75, weapon, false, 'light'), ['hit'], `${weapon} up close`);
+});
+
+test('the body that can be hit leans together with the animation', () => {
+  const { player, run } = duel();
+  const head = () => player.hurtbox.lines[1].end.clone().sub(player.character.position);
+  const upright = head();
+  assert.ok(Math.hypot(upright.x, upright.z) < 0.2 && upright.y > 1.4, `stands at ${upright.toArray()}`);
+  run(ATTACKS.strong.windup + ATTACKS.strong.active, once('strong'));
+  const leaning = head();
+  assert.ok(Math.hypot(leaning.x, leaning.z) > 0.7, `leans only to ${leaning.toArray()}`);
+  run(2);
+  assert.ok(head().distanceTo(upright) < 0.1);
 });

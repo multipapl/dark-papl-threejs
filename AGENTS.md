@@ -159,8 +159,9 @@ such times into `config.ts`. A slow weapon or enemy only stretches the windup an
 
 How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).
 It exists between the marks `hit` and `hit_end` and follows the hand through the clip (`src/blade-paths.json`).
-`src/combat/blade.ts` checks everything it passes between two steps against the body capsules. Blender writes both files, do
-not edit them. "showHitboxes" on the debug panel shows it.
+`src/combat/blade.ts` checks everything it passes between two steps against the body: two capsules, along the legs and along
+the back, which follow the pose (`src/combat/hurtbox.ts`, `src/body-paths.json`). The upright capsule of `Character` is only
+for walls and pushing. Blender writes these files, do not edit them. "showHitboxes" on the debug panel shows it.
 
 Add a folder when there is real code for it, not before.
 

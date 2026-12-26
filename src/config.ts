@@ -11,7 +11,8 @@ export const PHYSICS = {
 
 /** The moving body, shared by everyone. */
 export const CHARACTER = {
-  radius: 0.35,
+  radius: 0.35, // for walls and pushing
+  hurtRadius: 0.32, // of the capsules that weapons hit; below 0.3 a sword passes by an enemy that stands too close
   height: 1.8,
   acceleration: 12, // damping rate, higher = snappier
   turnRate: 12, // damping rate, higher = snappier
@@ -92,6 +93,8 @@ export const COMBAT = {
   blockSpeed: 0.55, // movement multiplier
   criticalDamage: 3, // multiplier against a parried or guard-broken target, or for a backstab
   backstabAngle: 0.7, // how far from exactly behind still counts
+  finishRange: 1.4, // an open enemy this close in front is always hit
+  finishAngle: 0.7,
   backstabRange: 1.4,
   rollFollowUp: 0.2, // a light attack this soon after a roll is a rolling attack
   stagger: 0.45,

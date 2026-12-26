@@ -8,6 +8,7 @@ import {
 import { MARKS, swing, swingClip } from '../marks.ts';
 import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
 import { sweep, touches } from './blade.ts';
+import { Hurtbox } from './hurtbox.ts';
 
 export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
 
@@ -50,6 +51,7 @@ export class Fighter {
   /** Where the numbers come from. The player's grow with levels. */
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
+  readonly hurtbox = new Hurtbox();
   private poiseDamage = 0;
   private sinceStaminaUse = 0;
   private sprinting = false;
@@ -103,6 +105,7 @@ export class Fighter {
     this.queued = undefined;
     this.sinceHit = this.sinceRoll = Infinity;
     this.sprinting = false;
+    this.hurtbox.update(this, Infinity, this.place);
   }
 
   restore(): void {
@@ -136,6 +139,7 @@ export class Fighter {
     this.regenerate(dt);
     this.move(dt, intent);
     this.cut = this.swingBlade(before);
+    this.hurtbox.update(this, dt, this.place);
   }
 
   /** Follows the blade through the part of this step between the marks "hit" and "hit_end". */
@@ -147,15 +151,19 @@ export class Fighter {
     if (to <= from) return [];
     const clip = swingClip(this.attack, this.twoHanded);
     const { hit, speed } = MARKS[clip];
+    return sweep(clip, hit + from * speed, hit + to * speed, this.weapon, this.place);
+  }
+
+  /** From the space of the character into the world. */
+  private get place(): Matrix4 {
     const { position, forward } = this.character;
-    const body = new Matrix4().makeRotationY(Math.atan2(forward.x, forward.z)).setPosition(position);
-    return sweep(clip, hit + from * speed, hit + to * speed, this.weapon, body);
+    return new Matrix4().makeRotationY(Math.atan2(forward.x, forward.z)).setPosition(position);
   }
 
   /** Checks this fighter's swing against a target. One swing hits a target once. */
   tryHit(target: Fighter): HitResult {
     if (!target.alive || this.alreadyHit.has(target)) return 'missed';
-    if (!this.cut.some((blade) => touches(blade, this.weapon, target.character.position))) return 'missed';
+    if (!this.finishes(target) && !this.cut.some((blade) => touches(blade, this.weapon, target.hurtbox.lines))) return 'missed';
 
     const { damage, poise } = this.timing;
     const power = MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
@@ -178,7 +186,7 @@ export class Fighter {
       return 'blocked';
     }
 
-    const exposed = this.state === 'parried' || this.state === 'guardBreak' || this.backstabbedBy(attacker);
+    const exposed = this.open || this.backstabbedBy(attacker);
     this.sinceHit = 0;
     this.health -= exposed ? damage * COMBAT.criticalDamage * critical : damage;
     this.poiseDamage += poise;
@@ -189,6 +197,17 @@ export class Fighter {
       this.enter('stagger');
     }
     return exposed ? 'critical' : 'hit';
+  }
+
+  /** Cannot defend: parried or out of stamina behind the shield. */
+  private get open(): boolean {
+    return this.state === 'parried' || this.state === 'guardBreak';
+  }
+
+  /** The reward for a parry never misses: an open enemy right in front is hit even if the blade passes by. */
+  private finishes(target: Fighter): boolean {
+    const distance = target.character.position.distanceTo(this.character.position);
+    return this.cut.length > 0 && target.open && distance < COMBAT.finishRange && this.angleTo(target) < COMBAT.finishAngle;
   }
 
   private backstabbedBy(attacker: Fighter): boolean {

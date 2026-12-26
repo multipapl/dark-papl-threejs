@@ -43,12 +43,7 @@ export function sweep(clip: SwingClip, from: number, to: number, weapon: WeaponI
   return Array.from({ length: checks }, (_, i) => bladeAt(clip, from + ((to - from) * (i + 1)) / checks, weapon).applyMatrix4(body));
 }
 
-const spine = new Line3();
-
-/** Does the blade touch the capsule of a body that stands here. */
-export function touches(blade: Line3, weapon: WeaponId, feet: Vector3): boolean {
-  const { radius, height } = CHARACTER;
-  spine.start.copy(feet).y += radius;
-  spine.end.copy(feet).y += height - radius;
-  return blade.distanceSqToLine3(spine) < (radius + HITBOXES[weapon].radius) ** 2;
+/** Does the blade touch a body, given as the middle lines of its capsules. */
+export function touches(blade: Line3, weapon: WeaponId, body: Line3[]): boolean {
+  return body.some((line) => blade.distanceSqToLine3(line) < (CHARACTER.hurtRadius + HITBOXES[weapon].radius) ** 2);
 }

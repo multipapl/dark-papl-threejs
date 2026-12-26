@@ -5,6 +5,7 @@ import {
   ATTACKS, BACKSTEP, CHARACTER, CHEATS, COMBAT, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
 } from '../config.ts';
+import { swing } from '../marks.ts';
 import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
 
 export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
@@ -79,7 +80,7 @@ export class Fighter {
 
   /** The current attack with the weapon, the grip and the fighter's own windup applied. */
   get timing(): Attack {
-    const attack = ATTACKS[this.attack];
+    const attack = { ...ATTACKS[this.attack], ...swing(this.attack, this.twoHanded) };
     const weapon = WEAPONS[this.weapon];
     const grip = this.twoHanded ? TWO_HANDED : { damage: 1, poise: 1 };
     return {

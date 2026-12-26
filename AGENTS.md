@@ -136,7 +136,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/items.ts`: every weapon and consumable, as data. A weapon multiplies the numbers of `ATTACKS`.
 - `src/game-menus.ts`: what the beacon and equipment menus contain.
 - `src/progress.ts`: what outlives a death or a reload, and the save format (in `localStorage`).
-- `src/config.ts`: every tunable number.
+- `src/config.ts`: every tunable number, except the timing of moves (`src/marks.json`, made by Blender).
 - `src/core/`: not tied to this game's content: loop, input, physics, camera, menu logic.
 - `src/world/`: sky, light, levels.
 - `src/debug/`: the debug panel.
@@ -149,8 +149,10 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
   adds an animation to `clips.blend`, `clips_panel.py` is the Clips tab inside that file.
 
 How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
-the rules, `Body` only reads the state and shows it. The fight sets the timing: the windup, cut and recovery
-of a clip are stretched to the numbers in `ATTACKS`, never the other way round.
+the rules, `Body` only reads the state and shows it. The timing of a move (windup, hit, parry window, safe
+part of a roll) comes from the markers in `clips.blend`, which the owner moves by feel. The export writes them to
+`src/marks.json`, `src/marks.ts` turns them into seconds, and both the rules and the picture use them. Do not put
+such times into `config.ts`. A slow weapon or enemy only stretches the windup and recovery.
 
 Add a folder when there is real code for it, not before.
 

@@ -33,8 +33,6 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
 
     const roll = gui.addFolder('ROLL');
     roll.add(ROLL, 'distance', 1, 8, 0.1);
-    roll.add(ROLL, 'duration', 0.3, 1.2, 0.02);
-    roll.add(ROLL, 'safeTo', 0, 1, 0.02).name('safe until');
   });
 
   let time = 0;

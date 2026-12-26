@@ -20,6 +20,9 @@ skeleton, so all animations are there.
 - N panel, Clips tab: choose an animation and a weapon, "Save and send to the game" exports it.
 - How a thing is held everywhere: move the empties `socket_weapon` and `socket_shield`.
 - How it is held in one animation: key the bone `weapon_r` or `weapon_l` there. The raised shield is made so.
+- When a move works: its markers, in the Clips tab or under the keys in the Action Editor. A swing has `start`, `hit`,
+  `hit_end`, `next` (the following move may begin) and `end`; `tools/marks.py` lists the rest. "Speed in the game"
+  makes the whole move faster, and Blender plays it at that speed too.
 - A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
 - The `_twist_` bones of the arms turn by themselves (`tools/twist.py`), so shoulders and wrists do not wring.
   Do not key them.

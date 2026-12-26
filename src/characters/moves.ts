@@ -1,5 +1,5 @@
 import type { Fighter, StateName } from '../combat/fighter.ts';
-import type { AttackName } from '../config.ts';
+import { MARKS, swingClip } from '../marks.ts';
 
 /** One clip in a blend: at a moment in seconds, or at a part of its loop (0..1, any number). */
 export type Sample = { clip: string; weight: number } & ({ at: number } | { loop: number });
@@ -11,25 +11,17 @@ export type Pose = {
   upper: Sample[];
 };
 
-// All times are seconds inside the clip. Clips are placeholders from an Unreal course.
-type Part = { clip: string; from: number; to: number };
-type Swing = Part & { hit: [number, number] }; // when the blade is fast enough to cut
+type Part = { clip: string; from: number; to: number }; // seconds inside the clip
 
-const SWINGS: Record<AttackName, { one: Swing; two: Swing }> = {
-  light1: { one: { clip: 'light1', from: 0, hit: [0.33, 0.48], to: 1.1 }, two: { clip: 'light1_2h', from: 0.05, hit: [0.4, 0.57], to: 1 } },
-  light2: { one: { clip: 'light2', from: 0.08, hit: [0.35, 0.5], to: 1.05 }, two: { clip: 'light2_2h', from: 0.15, hit: [0.5, 0.67], to: 1.25 } },
-  strong: { one: { clip: 'strong', from: 0.35, hit: [0.83, 1.05], to: 1.7 }, two: { clip: 'strong_2h', from: 0.05, hit: [0.57, 0.7], to: 1.4 } },
-  running: { one: { clip: 'running', from: 0.15, hit: [0.53, 0.73], to: 1.2 }, two: { clip: 'light2_2h', from: 0.15, hit: [0.5, 0.67], to: 1.25 } },
-  rolling: { one: { clip: 'light3', from: 0.35, hit: [0.53, 0.77], to: 1.3 }, two: { clip: 'light3_2h', from: 0.35, hit: [0.6, 0.75], to: 1.2 } },
-};
+const marked = (clip: 'roll' | 'step_back' | 'parry' | 'throw' | 'drink'): Part => ({ clip, from: MARKS[clip].start, to: MARKS[clip].end });
 
 /** Played over the whole length of the state, whatever that length is. */
 const WHOLE: Record<Exclude<StateName, 'free' | 'attack'>, Part> = {
-  roll: { clip: 'roll', from: 0, to: 0.77 },
-  backstep: { clip: 'run_b', from: 0.15, to: 0.7 }, // missing: a real step back
-  parry: { clip: 'parry', from: 0.2, to: 1 },
-  throw: { clip: 'parry', from: 0.2, to: 0.9 }, // missing: a throw
-  tonic: { clip: 'drink', from: 1.1, to: 3 },
+  roll: marked('roll'),
+  backstep: marked('step_back'),
+  parry: marked('parry'),
+  throw: marked('throw'),
+  tonic: marked('drink'),
   stagger: { clip: 'hit_front', from: 0, to: 0.6 },
   guardBreak: { clip: 'hit_front', from: 0, to: 1 },
   parried: { clip: 'parried', from: 0, to: 1.43 },
@@ -80,14 +72,14 @@ function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, 
     : [{ clip: 'idle', at: clock, weight: idle }, ...go('walk', WALK, walk), ...go('run', RUN, run)];
 }
 
-/** Where the clip of the current swing is: its windup, cut and recovery are stretched to the ones of the fight. */
+/** Where the clip of the current swing is: a slow weapon or enemy stretches its windup and recovery. */
 export function swingTime({ attack, twoHanded, time, timing }: Pick<Fighter, 'attack' | 'twoHanded' | 'time' | 'timing'>): number {
-  const { from, hit, to } = SWINGS[attack][twoHanded ? 'two' : 'one'];
+  const { start, hit, hit_end, end } = MARKS[swingClip(attack, twoHanded)];
   const { windup, active, recovery } = timing;
   const between = (a: number, b: number, t: number) => a + (b - a) * Math.min(t, 1);
-  if (time < windup) return between(from, hit[0], time / windup);
-  if (time < windup + active) return between(hit[0], hit[1], (time - windup) / active);
-  return between(hit[1], to, (time - windup - active) / recovery);
+  if (time < windup) return between(start, hit, time / windup);
+  if (time < windup + active) return between(hit, hit_end, (time - windup) / active);
+  return between(hit_end, end, (time - windup - active) / recovery);
 }
 
 export function choosePose(fighter: Fighter, steps: number, clock: number): Pose {
@@ -98,7 +90,7 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
 
   if (state === 'free') return { key, fade: blocking ? 0.15 : fade, lower: moving, upper: moving };
   if (state === 'attack') {
-    const swing: Sample = { clip: SWINGS[attack][twoHanded ? 'two' : 'one'].clip, weight: 1, at: swingTime(fighter) };
+    const swing: Sample = { clip: swingClip(attack, twoHanded), weight: 1, at: swingTime(fighter) };
     return { key, fade, lower: [swing], upper: [swing] };
   }
   const { clip, from, to } = WHOLE[state];
@@ -112,7 +104,7 @@ export const CLIP_NAMES: string[] = [
   ...new Set([
     'idle', 'idle_2h', 'block',
     ...['walk', 'run', 'walk_2h', 'run_2h', 'guard_walk'].flatMap((name) => ['f', 'b', 'l', 'r'].map((side) => `${name}_${side}`)),
-    ...Object.values(SWINGS).flatMap(({ one, two }) => [one.clip, two.clip]),
+    ...Object.keys(MARKS),
     ...Object.values(WHOLE).map(({ clip }) => clip),
   ]),
 ];

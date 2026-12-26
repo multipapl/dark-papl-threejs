@@ -7,4 +7,4 @@ here="$project/assets-src/characters/clips"
 mkdir -p "$here/.old"; n=$(ls "$here/.old" | wc -l)
 cp "$here/clips.blend" "$here/.old/clips_backup_$(printf %03d $((n + 1))).blend" || exit 1
 blender "$here/clips.blend" --python tools/add_clip.py -- "$name" "$(cygpath -m "$file" 2>/dev/null || echo "$file")" &&
-blender "$here/clips.blend" --python tools/export_character.py -- clips "$project/public/assets/characters/clips.glb"
+blender "$here/clips.blend" --python tools/export_character.py -- clips "$project/public/assets/characters/clips.glb" "$project/src/marks.json"

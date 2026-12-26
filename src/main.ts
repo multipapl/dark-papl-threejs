@@ -7,6 +7,7 @@ import { FollowCamera } from './core/follow-camera.ts';
 import { Input } from './core/input.ts';
 import { createLoop } from './core/loop.ts';
 import { createPhysics } from './core/physics.ts';
+import { createHitboxes } from './debug/hitboxes.ts';
 import { createDebugMenu } from './debug/menu.ts';
 import { Game } from './game.ts';
 import { Progress } from './progress.ts';
@@ -32,6 +33,7 @@ const models = await loadModels().catch((error) => console.warn('No models, show
 const bodies = [{ fighter: game.player, body: 'mannequin' as const }, ...game.enemies].map(({ fighter, body }) =>
   models ? new Body(fighter, models, body) : new Mannequin(fighter),
 );
+const updateHitboxes = createHitboxes(scene, game);
 const updateHud = createHud(game, view.camera);
 const updateDebug = createDebugMenu(game, () => {
   renderer.setAnimationLoop(null); // or the running game would save itself again
@@ -61,6 +63,7 @@ function render(alpha: number, frameTime: number) {
   view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
   view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this
   game.projectiles.render(alpha);
+  updateHitboxes();
   updateHud();
   updateDebug(frameTime);
   hint.hidden = input.active;

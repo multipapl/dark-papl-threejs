@@ -157,7 +157,7 @@ export class Fighter {
     if (this.untouchable) return 'missed';
     const inFront = this.angleTo(attacker) < Math.PI / 2;
 
-    if (inFront && this.state === 'parry' && this.time >= PARRY.from && this.time <= PARRY.to) return 'parried';
+    if (inFront && this.parrying) return 'parried';
 
     if (inFront && this.blocking) {
       this.useStamina(damage * COMBAT.blockCost * (this.twoHanded ? TWO_HANDED.blockCost : 1));
@@ -191,6 +191,11 @@ export class Fighter {
   get inSafeFrames(): boolean {
     const dodge = this.state === 'roll' ? ROLL : this.state === 'backstep' ? BACKSTEP : undefined;
     return dodge !== undefined && this.time >= dodge.safeFrom && this.time <= dodge.safeTo;
+  }
+
+  /** The part of a parry when it works. */
+  get parrying(): boolean {
+    return this.state === 'parry' && this.time >= PARRY.from && this.time <= PARRY.to;
   }
 
   private angleTo(other: Fighter): number {

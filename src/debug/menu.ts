@@ -21,6 +21,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     cheats.add(CHEATS, 'invincible');
     cheats.add(CHEATS, 'passiveEnemies');
     cheats.add(CHEATS, 'showSafeFrames');
+    cheats.add(CHEATS, 'showHitboxes');
     cheats.add({ give: () => (game.progress.motes += 500) }, 'give').name('+500 motes');
     cheats.add({ give: () => WEAPON_IDS.forEach((weapon) => game.progress.take({ weapon })) }, 'give').name('All weapons');
     cheats.add({ erase: eraseSave }, 'erase').name('Erase save');

@@ -148,4 +148,4 @@ export const RULES = {
 };
 
 /** Debug switches. Defaults are the normal game. */
-export const CHEATS = { invincible: false, passiveEnemies: false, showSafeFrames: true, timeScale: 1 };
+export const CHEATS = { invincible: false, passiveEnemies: false, showSafeFrames: true, showHitboxes: false, timeScale: 1 };

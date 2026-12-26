@@ -3,6 +3,8 @@ import { Mesh, MeshStandardMaterial, OctahedronGeometry, Vector3, type Scene } f
 import { CHARACTER, SHARD } from '../config.ts';
 import type { Fighter, HitResult } from './fighter.ts';
 
+export const SHARD_SIZE = 0.1; // radius, metres
+
 type Projectile = { owner: Fighter; mesh: Mesh; position: Vector3; previous: Vector3; velocity: Vector3; age: number };
 
 /** Anything that flies and hurts. Bows and spells can use the same thing. */
@@ -16,6 +18,11 @@ export class Projectiles {
   constructor(scene: Scene, physics: RAPIER.World) {
     this.scene = scene;
     this.physics = physics;
+  }
+
+  /** Where everything is on the screen now. */
+  get positions(): Vector3[] {
+    return this.list.map(({ mesh }) => mesh.position);
   }
 
   throw(owner: Fighter, target?: Fighter): void {
@@ -49,7 +56,7 @@ export class Projectiles {
       let done = wall !== null || item.age > SHARD.life;
       for (const target of done ? [] : targetsOf(item.owner)) {
         const { x, y, z } = item.position.clone().sub(target.character.position);
-        if (!target.alive || y < 0 || y > CHARACTER.height || Math.hypot(x, z) > CHARACTER.radius + 0.1) continue;
+        if (!target.alive || y < 0 || y > CHARACTER.height || Math.hypot(x, z) > CHARACTER.radius + SHARD_SIZE) continue;
         const result = target.receive(item.owner, SHARD.damage * item.owner.stats.damage, SHARD.poise);
         if (result === 'missed') continue; // rolled through it
         results.push(result);

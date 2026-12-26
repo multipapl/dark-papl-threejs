@@ -8,3 +8,5 @@ dist/
 !/assets-src/README.md
 /public/assets/
 __pycache__/
+# Blender writes these into the folder of its add-ons
+/tools/blender/.*/

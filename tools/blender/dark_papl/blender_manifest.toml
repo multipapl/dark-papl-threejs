@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "dark_papl"
+version = "1.0.0"
+name = "Dark Papl Tools"
+tagline = "Clips, moments of moves and export for the Dark Papl game"
+maintainer = "multipapl"
+type = "add-on"
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Animation", "Game Engine"]
+
+[permissions]
+files = "Write the exported clips into the project of the game"

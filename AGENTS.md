@@ -146,7 +146,9 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/ui/`: the HUD, plain HTML and CSS.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` does the weapons, `add-clip.sh`
-  adds an animation to `clips.blend`, `clips_panel.py` is the Clips tab inside that file.
+  adds an animation to `clips.blend`.
+- `tools/blender/dark_papl/`: our Blender add-on, the "Dark Papl" tab. Everything we add to Blender's interface goes
+  here, one module for each panel, never into scripts inside a .blend.
 
 How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
 the rules, `Body` only reads the state and shows it. The timing of a move (windup, hit, parry window, safe

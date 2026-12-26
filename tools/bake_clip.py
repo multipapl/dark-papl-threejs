@@ -1,7 +1,8 @@
-"""Copy an animation from an FBX made for the UE5 mannequin onto our copy of its skeleton, as an action at 30 fps."""
+"""Copy an animation from an FBX made for the UE5 mannequin onto our copy of its skeleton, as an action."""
 import bpy
 from mathutils import Matrix
 
+FPS = 60   # a fast swing turns the hand by 145 degrees in 1/30 s, half of its arc would be lost
 MOVING = ('pelvis', 'weapon_l', 'weapon_r')   # the bones that also change their place, the others only turn
 
 def load(path):
@@ -24,11 +25,10 @@ def bake(arm, name, path):
     old_fps = scene.render.fps / scene.render.fps_base
     action = bpy.data.actions.new(name); action.use_fake_user = True; arm.animation_data.action = action
     scene.frame_set(int(first)); start = clip.matrix_world.copy()
-    count = round((last - first) / old_fps * 30); start_yaw = start.to_quaternion()
-    for i in range(count + 1):
-        f = first + (last - first) * i / count
-        scene.frame_set(int(f), subframe=f - int(f))
-        t = 1 + i
+    start_yaw = start.to_quaternion(); before = {}   # the bones cannot be asked: they show the frame of the timeline
+    for i in range(round(last - first) + 1):   # the frames that were recorded, a smooth curve fills the rest
+        scene.frame_set(round(first) + i)
+        t = 1 + i * FPS / old_fps
         r = arm.pose.bones['root']; r.rotation_mode = 'QUATERNION'
         w = Matrix.Translation(clip.matrix_world.translation - start.translation) @ (clip.matrix_world.to_quaternion() @ start_yaw.inverted()).to_matrix().to_4x4()
         at_root = w @ arm.data.bones['root'].matrix_local   # r.matrix cannot be read back: it is still the last evaluated one
@@ -48,12 +48,16 @@ def bake(arm, name, path):
             else: goal = place
             basis = place.inverted() @ goal; pose[n] = goal
             q = basis.to_quaternion()
-            if i and q.dot(pb.rotation_quaternion) < 0: q.negate()
+            if i and q.dot(before[n][0]) < 0: q.negate()
             pb.rotation_quaternion = q; pb.keyframe_insert('rotation_quaternion', frame=t)
             if n in MOVING:
-                if i and (basis.translation - pb.location).length > .5: raise SystemExit(f'{name}: the body jumps at frame {t}')
+                if i and (basis.translation - before[n][1]).length > .5: raise SystemExit(f'{name}: the body jumps at frame {t}')
                 pb.location = basis.translation; pb.keyframe_insert('location', frame=t)
+            before[n] = q, basis.translation.copy()
+    if old_fps != FPS:   # a key on every whole frame, whatever the recording had
+        end = round(1 + (last - first) * FPS / old_fps)
+        for curve in action.layers[0].strips[0].channelbags[0].fcurves: curve.bake(1, end, step=1, remove='ALL')
     print('CLIP', name, 'seconds', round((last - first) / old_fps, 2), 'root moves', round((clip.matrix_world.translation - start.translation).length, 2))
     source = clip.animation_data.action; remove(clip); bpy.data.actions.remove(source)
-    scene.render.fps = 30; scene.render.fps_base = 1
+    scene.render.fps = FPS; scene.render.fps_base = 1
     return action

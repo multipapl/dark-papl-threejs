@@ -9,6 +9,7 @@
   "running_2h": {"speed": 1.25, "start": 0.1333, "hit": 0.4833, "hit_end": 0.65, "next": 1.0333, "end": 1.35},
   "rolling": {"speed": 1.1458, "start": 0.3333, "hit": 0.6, "hit_end": 0.7167, "next": 0.8833, "end": 1.1667},
   "rolling_2h": {"speed": 1.5625, "start": 0.3333, "hit": 0.5833, "hit_end": 0.7667, "next": 1.0833, "end": 1.4667},
+  "strong_video": {"speed": 1.0, "start": 0.0167, "hit": 0.6833, "hit_end": 0.8167, "next": 1.0333, "end": 1.4},
   "roll": {"speed": 1.2222, "start": 0.0167, "safe": 0.05, "safe_end": 0.45, "end": 0.75},
   "step_back": {"speed": 1.3095, "start": 0.1333, "safe": 0.1667, "safe_end": 0.4, "end": 0.6833},
   "parry": {"speed": 1.3333, "start": 0.1833, "parry": 0.25, "parry_end": 0.55, "end": 0.9833},

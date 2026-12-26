@@ -5,8 +5,12 @@ import data from './marks.json' with { type: 'json' };
 
 type Swing = 'light1' | 'light2' | 'strong' | 'running' | 'rolling';
 
+/** On trial: the one-handed strong attack made from a generated video, instead of the old one. */
+export const TRIAL = { videoStrong: false };
+
 /** The clip of a swing, and the name of its marks. */
 export function swingClip(attack: Swing, twoHanded: boolean) {
+  if (TRIAL.videoStrong && attack === 'strong' && !twoHanded) return 'strong_video';
   return twoHanded ? (`${attack}_2h` as const) : attack;
 }
 

@@ -7,6 +7,7 @@ SWING = ('start', 'hit', 'hit_end', 'next', 'end')   # next: from here the follo
 DODGE = ('start', 'safe', 'safe_end', 'end')
 NEEDED = {
     **{name + grip: SWING for name in ('light1', 'light2', 'strong', 'running', 'rolling') for grip in ('', '_2h')},
+    'strong_video': SWING,   # the strong attack made from a generated video, on trial
     'roll': DODGE, 'step_back': DODGE,
     'parry': ('start', 'parry', 'parry_end', 'end'),
     'throw': ('start', 'use', 'end'), 'drink': ('start', 'use', 'end'),

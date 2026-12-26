@@ -21,6 +21,8 @@ skeleton, so all animations are there.
 - How a thing is held everywhere: move the empties `socket_weapon` and `socket_shield`.
 - How it is held in one animation: key the bone `weapon_r` or `weapon_l` there. The raised shield is made so.
 - A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
+- The `_twist_` bones of the arms turn by themselves (`tools/twist.py`), so shoulders and wrists do not wring.
+  Do not key them.
 - Old copies are in `.old/`.
 
 Rules:

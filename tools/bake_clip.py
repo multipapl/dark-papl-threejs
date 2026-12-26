@@ -38,7 +38,7 @@ def bake(arm, name, path):
         shift = Matrix.Translation(-start.translation)
         for bone in arm.data.bones:
             n = bone.name
-            if n == 'root': continue
+            if n == 'root' or '_twist_' in n: continue   # the helper bones follow the arm, see twist.py
             pb = arm.pose.bones[n]; pb.rotation_mode = 'QUATERNION'
             place = pose[bone.parent.name] @ bone.parent.matrix_local.inverted() @ bone.matrix_local
             if n in clip.pose.bones:

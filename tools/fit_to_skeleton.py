@@ -12,6 +12,7 @@ import bpy, bmesh, os, sys
 from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake_clip import bake, load, remove
+from twist import drive, spread
 
 body_path, skeleton_path, out_path, *clip_args = sys.argv[sys.argv.index('--') + 1:]
 RIGID_HEAD = next((float(a.split('=')[1]) for a in clip_args if a.startswith('--rigid-head=')), None)
@@ -144,6 +145,8 @@ if RIGID_HEAD:
         for g in list(v.groups): mesh.vertex_groups[g.group].add([v.index], g.weight * (1 - t), 'REPLACE')
         old = next((g.weight for g in v.groups if mesh.vertex_groups[g.group].name == 'head'), 0)
         mesh.vertex_groups['head'].add([v.index], old + t, 'REPLACE')
+
+spread(mesh, arm.data.bones); drive(arm)
 
 zs = [v.co.z for v in mesh.data.vertices]; print('BODY', len(mesh.data.vertices), 'z', round(min(zs), 3), round(max(zs), 3))
 remove(src); remove(ref)

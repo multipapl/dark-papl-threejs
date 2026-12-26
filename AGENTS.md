@@ -136,16 +136,16 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/items.ts`: every weapon and consumable, as data. A weapon multiplies the numbers of `ATTACKS`.
 - `src/game-menus.ts`: what the beacon and equipment menus contain.
 - `src/progress.ts`: what outlives a death or a reload, and the save format (in `localStorage`).
-- `src/config.ts`: every tunable number, except the timing of moves (`src/marks.json`, made by Blender).
+- `src/config.ts`: every tunable number, except the timing of moves and the hitboxes (made by Blender).
 - `src/core/`: not tied to this game's content: loop, input, physics, camera, menu logic.
 - `src/world/`: sky, light, levels.
 - `src/debug/`: the debug panel.
-- `src/combat/`: `Fighter` (health, stamina, state machine), lock-on, enemy AI, player control, projectiles.
+- `src/combat/`: `Fighter` (health, stamina, state machine), the blade, lock-on, enemy AI, player control, projectiles.
 - `src/characters/`: `Character` (the moving body), `Body` (the animated look), `moves.ts` (which clip plays when),
   `Mannequin` (boxes, shown when the models are not on the disk).
 - `src/ui/`: the HUD, plain HTML and CSS.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
-  onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` does the weapons, `add-clip.sh`
+  onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` makes a weapon from its raw file once, then its .blend is edited by hand, `add-clip.sh`
   adds an animation to `clips.blend`.
 - `F:/repositories/addons/dark-papl-tools`: our Blender add-on, the "Dark Papl" tab, a git repo of its own. Everything we
   add to Blender's interface goes there, one module for each panel, never into scripts inside a .blend. It uses
@@ -156,6 +156,11 @@ the rules, `Body` only reads the state and shows it. The timing of a move (windu
 part of a roll) comes from the markers in `clips.blend`, which the owner moves by feel. The export writes them to
 `src/marks.json`, `src/marks.ts` turns them into seconds, and both the rules and the picture use them. Do not put
 such times into `config.ts`. A slow weapon or enemy only stretches the windup and recovery.
+
+How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).
+It exists between the marks `hit` and `hit_end` and follows the hand through the clip (`src/blade-paths.json`).
+`src/combat/blade.ts` checks everything it passes between two steps against the body capsules. Blender writes both files, do
+not edit them. "showHitboxes" on the debug panel shows it.
 
 Add a folder when there is real code for it, not before.
 

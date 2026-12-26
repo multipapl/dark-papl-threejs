@@ -51,7 +51,7 @@ export async function loadModels(): Promise<Models> {
 
 const MOVING = new Set(['pelvis', 'weapon_l', 'weapon_r']);
 
-/** The motion of the root is left out: `Fighter` decides how far a move goes. */
+/** Where the root goes is left out: `Fighter` decides how far a move goes. How it turns stays: some swings spin the whole body. */
 function readClip({ duration, tracks }: AnimationClip): Clip {
   const turns = new Map<string, Interpolant>();
   const places = new Map<string, Interpolant>();
@@ -59,7 +59,7 @@ function readClip({ duration, tracks }: AnimationClip): Clip {
     const [bone, property] = track.name.split('.');
     // three.js has createInterpolant on every track, its types do not.
     const read = () => (track as unknown as { createInterpolant(): Interpolant }).createInterpolant();
-    if (property === 'quaternion' && bone !== 'root') turns.set(bone, read());
+    if (property === 'quaternion') turns.set(bone, read());
     if (property === 'position' && MOVING.has(bone)) places.set(bone, read());
   }
   return { duration, turns, places };

@@ -10,6 +10,8 @@ export function swingClip(attack: Swing, twoHanded: boolean) {
   return twoHanded ? (`${attack}_2h` as const) : attack;
 }
 
+export type SwingClip = ReturnType<typeof swingClip>;
+
 export const MARKS = data;
 
 /** How long the parts of a swing last in the game. */

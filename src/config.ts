@@ -68,18 +68,16 @@ export type Attack = {
   damage: number;
   poise: number;
   stamina: number;
-  range: number;
-  arc: number; // full angle in front
   lunge: number; // metres moved during the active phase
   next: 'light1' | 'light2'; // what a light attack continues into
 };
 
 export const ATTACKS = {
-  light1: { ...swing('light1'), damage: 22, poise: 14, stamina: 18, range: 1.9, arc: 2.4, lunge: 0.6, next: 'light2' },
-  light2: { ...swing('light2'), damage: 24, poise: 14, stamina: 18, range: 1.9, arc: 2.4, lunge: 0.6, next: 'light1' },
-  strong: { ...swing('strong'), damage: 42, poise: 35, stamina: 30, range: 2.1, arc: 1.2, lunge: 0.9, next: 'light1' },
-  running: { ...swing('running'), damage: 30, poise: 24, stamina: 24, range: 2, arc: 1.6, lunge: 1.4, next: 'light2' },
-  rolling: { ...swing('rolling'), damage: 20, poise: 12, stamina: 18, range: 1.9, arc: 1.6, lunge: 0.9, next: 'light2' },
+  light1: { ...swing('light1'), damage: 22, poise: 14, stamina: 18, lunge: 0.6, next: 'light2' },
+  light2: { ...swing('light2'), damage: 24, poise: 14, stamina: 18, lunge: 0.6, next: 'light1' },
+  strong: { ...swing('strong'), damage: 42, poise: 35, stamina: 30, lunge: 0.9, next: 'light1' },
+  running: { ...swing('running'), damage: 30, poise: 24, stamina: 24, lunge: 1.4, next: 'light2' },
+  rolling: { ...swing('rolling'), damage: 20, poise: 12, stamina: 18, lunge: 0.9, next: 'light2' },
 } satisfies Record<string, Attack>;
 
 export type AttackName = keyof typeof ATTACKS;
@@ -109,7 +107,7 @@ export const SHARD = { speed: 18, drop: 4, damage: 16, poise: 6, life: 3 };
 export const PARRY = { ...parry(), stamina: 10 };
 export const TONIC = { ...use('drink'), heal: 55, speed: 0.35 };
 
-export const ENEMY = { sight: 9, leash: 20, attackRange: 2, waitDistance: 2.8, minPause: 0.6, maxPause: 2, throwFrom: 4, strongChance: 0.3, comboChance: 0.4, guardChance: 0.35 };
+export const ENEMY = { sight: 9, leash: 20, armReach: 1, waitDistance: 2.8, minPause: 0.6, maxPause: 2, throwFrom: 4, strongChance: 0.3, comboChance: 0.4, guardChance: 0.35 };
 
 export const LOCK_ON = { range: 16, breakRange: 20, viewAngle: 1, cameraRate: 8, pitch: 0.45 };
 

@@ -11,8 +11,11 @@ One asset is one folder: `assets-src/<category>/<asset-name>/`
 
 The exported file goes to `public/assets/<category>/<asset-name>.glb`.
 
-Characters and weapons are rebuilt from `raw/` and exported by the scripts in `tools/`. Do not edit their
-.blend files by hand: the next rebuild overwrites them.
+Characters are rebuilt from `raw/` and exported by the scripts in `tools/`. Do not edit their .blend files by hand: the
+next rebuild overwrites them.
+
+A weapon is made from `raw/` once (`tools/build-weapons.sh`), then its .blend is a working file. Its hitbox is a capsule
+between the empties `hitbox_start` and `hitbox_end`. In the N panel, Dark Papl tab: its radius and "Save and send to the game".
 
 `characters/clips/clips.blend` is the opposite, a working file edited by hand. All characters share one
 skeleton, so all animations are there.

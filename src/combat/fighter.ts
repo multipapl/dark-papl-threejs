@@ -1,12 +1,13 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { MathUtils, Vector3, type Vector3Tuple } from 'three';
+import { MathUtils, Matrix4, Vector3, type Line3, type Vector3Tuple } from 'three';
 import { Character } from '../characters/character.ts';
 import {
-  ATTACKS, BACKSTEP, CHARACTER, CHEATS, COMBAT, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
+  ATTACKS, BACKSTEP, CHEATS, COMBAT, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
 } from '../config.ts';
-import { swing } from '../marks.ts';
+import { MARKS, swing, swingClip } from '../marks.ts';
 import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
+import { sweep, touches } from './blade.ts';
 
 export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
 
@@ -48,6 +49,7 @@ export class Fighter {
   sinceHit = Infinity;
   /** Where the numbers come from. The player's grow with levels. */
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
+  cut: Line3[] = []; // where the blade was during the last step, while it can hit
   private poiseDamage = 0;
   private sinceStaminaUse = 0;
   private sprinting = false;
@@ -91,7 +93,6 @@ export class Fighter {
       damage: attack.damage * weapon.damage * grip.damage,
       poise: attack.poise * weapon.poise * grip.poise,
       stamina: attack.stamina * weapon.stamina,
-      range: attack.range * weapon.range,
     };
   }
 
@@ -126,6 +127,7 @@ export class Fighter {
     if (intent.action) this.queued = { action: intent.action, age: 0 };
     else if (this.queued && (this.queued.age += dt) > COMBAT.buffer) this.queued = undefined;
 
+    const before = this.time;
     this.advance(dt, intent);
     if (this.queued && this.canAct() && this.start(this.queued.action, intent)) this.queued = undefined;
 
@@ -133,18 +135,29 @@ export class Fighter {
     this.updateSprint(dt, intent);
     this.regenerate(dt);
     this.move(dt, intent);
+    this.cut = this.swingBlade(before);
+  }
+
+  /** Follows the blade through the part of this step between the marks "hit" and "hit_end". */
+  private swingBlade(before: number): Line3[] {
+    if (this.state !== 'attack') return [];
+    const { windup, active } = this.timing;
+    const from = Math.max(before, windup) - windup;
+    const to = Math.min(this.time, windup + active) - windup;
+    if (to <= from) return [];
+    const clip = swingClip(this.attack, this.twoHanded);
+    const { hit, speed } = MARKS[clip];
+    const { position, forward } = this.character;
+    const body = new Matrix4().makeRotationY(Math.atan2(forward.x, forward.z)).setPosition(position);
+    return sweep(clip, hit + from * speed, hit + to * speed, this.weapon, body);
   }
 
   /** Checks this fighter's swing against a target. One swing hits a target once. */
   tryHit(target: Fighter): HitResult {
-    if (this.attackPhase !== 'active' || !target.alive || this.alreadyHit.has(target)) return 'missed';
-    // shortcut: a flat arc in front, not the real blade. Sweep the weapon once models have animations.
-    const { range, arc, damage, poise } = this.timing;
-    const to = target.character.position.clone().sub(this.character.position);
-    if (Math.abs(to.y) > CHARACTER.height) return 'missed';
-    if (Math.hypot(to.x, to.z) > range + CHARACTER.radius) return 'missed';
-    if (this.angleTo(target) > arc / 2) return 'missed';
+    if (!target.alive || this.alreadyHit.has(target)) return 'missed';
+    if (!this.cut.some((blade) => touches(blade, this.weapon, target.character.position))) return 'missed';
 
+    const { damage, poise } = this.timing;
     const power = MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
     const result = target.receive(this, damage * power * this.stats.damage, poise * power, WEAPONS[this.weapon].critical);
     if (result !== 'missed') this.alreadyHit.add(target);

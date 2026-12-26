@@ -33,6 +33,8 @@ def bake(arm, name, path):
         w = Matrix.Translation(clip.matrix_world.translation - start.translation) @ (clip.matrix_world.to_quaternion() @ start_yaw.inverted()).to_matrix().to_4x4()
         at_root = w @ arm.data.bones['root'].matrix_local   # r.matrix cannot be read back: it is still the last evaluated one
         r.matrix = at_root
+        if i and r.rotation_quaternion.dot(before['root']) < 0: r.rotation_quaternion.negate()
+        before['root'] = r.rotation_quaternion.copy()
         r.keyframe_insert('location', frame=t); r.keyframe_insert('rotation_quaternion', frame=t)
         pose = {'root': at_root}
         shift = Matrix.Translation(-start.translation)

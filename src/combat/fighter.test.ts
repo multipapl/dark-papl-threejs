@@ -4,6 +4,7 @@ import { MeshStandardMaterial, Scene, Vector3 } from 'three';
 import { ATTACKS, COMBAT, FIGHTERS, PARRY, PHYSICS, ROLL, TONIC } from '../config.ts';
 import { createPhysics } from '../core/physics.ts';
 import { separate } from '../game.ts';
+import { WEAPON_IDS, type WeaponId } from '../items.ts';
 import { addBox } from '../world/level.ts';
 import { Fighter, type HitResult, type Intent } from './fighter.ts';
 import { findTarget, switchTarget } from './lock-on.ts';
@@ -171,4 +172,19 @@ test('a hit from behind is a backstab, a light attack changes after a roll or a 
   const running = duel();
   running.run(0.3, (i) => ({ move: forward, sprint: true, action: i === 12 ? 'light' : undefined }));
   assert.equal(running.player.attack, 'running');
+});
+
+test('the blade itself has to touch: an overhead chop misses to the side, a long weapon reaches further', () => {
+  const swingAt = (x: number, z: number, weapon: WeaponId, twoHanded: boolean, action: 'light' | 'strong') => {
+    const { player, enemy, results, run } = duel();
+    enemy.reset([x, 0.05, z], Math.PI);
+    Object.assign(player, { weapon, twoHanded });
+    run(1.5, once(action));
+    return results;
+  };
+  assert.deepEqual(swingAt(0, 1.8, 'sword', true, 'strong'), ['hit']);
+  assert.deepEqual(swingAt(1.3, 1.3, 'sword', true, 'strong'), []);
+  assert.deepEqual(swingAt(0, 2.8, 'glaive', false, 'light'), ['hit']);
+  assert.deepEqual(swingAt(0, 2.8, 'thorn', false, 'light'), []);
+  for (const weapon of WEAPON_IDS) assert.deepEqual(swingAt(0, 0.75, weapon, false, 'light'), ['hit'], `${weapon} up close`);
 });

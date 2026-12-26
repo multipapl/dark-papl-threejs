@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { CHEATS, ENEMY } from '../config.ts';
-import { WEAPONS } from '../items.ts';
+import { reach } from './blade.ts';
 import type { Fighter, Intent } from './fighter.ts';
 
 /** Notices the player, comes closer, circles, attacks, throws, goes home when the player is gone. */
@@ -52,7 +52,7 @@ export class EnemyBrain {
         this.wait();
         return { move: new Vector3(), face, action: 'use' };
       }
-      if (distance > ENEMY.attackRange * WEAPONS[this.self.weapon].range) return { move: face.clone(), face };
+      if (distance > reach(this.self.weapon) + ENEMY.armReach) return { move: face.clone(), face };
       const strong = Math.random() < ENEMY.strongChance;
       this.combo = !strong && Math.random() < ENEMY.comboChance;
       this.wait();

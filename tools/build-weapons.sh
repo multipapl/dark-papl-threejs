@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild every weapon .blend from its raw file and export it for the game: sh tools/build-weapons.sh
+# Make a .blend for every weapon that has only a raw file, and export it for the game: sh tools/build-weapons.sh
 . "$(dirname "$0")/env.sh"
 # name:height in metres:where the hand holds it, as a part of the height:turn around the vertical axis, degrees
 blender --python tools/fit_weapon.py -- "$project" \

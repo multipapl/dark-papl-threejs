@@ -104,6 +104,7 @@ export const COMBAT = {
   guardBreak: 1.4,
   parried: 1.8,
   poiseReset: 3, // seconds without a hit
+  bounceHold: 0.06, // seconds a bounced blade stays on the shield before it goes back, or the contact is never seen. Only the picture
   heavyBlow: 20, // poise damage from which a blow looks and sounds heavy, on a body or on a shield. Only the picture
 };
 

@@ -166,14 +166,17 @@ each for one hand and for two), and weapons may share a set. Player and enemies 
 unless it is a strong attack, a recoil clip `<name>_recoil` (`tools/marks.py` lists both).
 
 A blow on a raised shield: the defender is in `guardHit`, and a light, running or rolling swing that met it `bounce`s, which
-ends the swing. A strong attack goes on, and so does a swing that breaks the guard. Both states are as long as the marks of their
+ends the swing. A strong attack goes on, and so does a swing that breaks the guard. A raised shield is a disk in front of the
+body (`src/combat/blade.ts`, its place in `src/body-paths.json`), a blade from the front meets it first. The recoil clip is the
+swing backwards from its `hit_end`, and `Fighter` enters it at the moment the blade was stopped. Both states are as long as the marks of their
 clips say; the defender is free first, and an open `bounce` is no critical. A hit that breaks the stance (`stagger`) plays a clip
 chosen by the side it came from and by its weight (`COMBAT.heavyBlow`, only the picture). For effects to come: `tryHit` returns
 what happened (`HitResult`), and the fighter that was met keeps `contact`, `hurtFrom` and `heavyBlow`.
 
 How a move carries the body: the export writes where the root bone goes in every clip that travels (`src/root-paths.json`),
 and `Fighter` moves the body by it at the same clip time the picture shows, so the feet do not skate. There is no push made
-by code: a clip made on the spot does not move anybody. Roll and backstep go in any direction for `distance` metres, the
+by code: a clip made on the spot does not move anybody. A swing or a hit is over at its mark `end`, and the rest of its clip
+(`Fighter.tail`) plays on for as long as the fighter does nothing, with its own steps, so a clip has to end in the idle stance. Roll and backstep go in any direction for `distance` metres, the
 clip only says how that is spread over time. `Body` leaves the root out of the pose.
 
 How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).

@@ -1,5 +1,7 @@
 import type { Fighter, Side, StateName } from '../combat/fighter.ts';
 import { grip, MARKS, swingClip } from '../marks.ts';
+import body from '../body-paths.json' with { type: 'json' };
+import { COMBAT } from '../config.ts';
 import roots from '../root-paths.json' with { type: 'json' };
 import strides from '../strides.json' with { type: 'json' };
 
@@ -38,7 +40,7 @@ const HURT: Record<'light' | 'heavy', Record<Side, Part>> = {
   heavy: { f: part('hit_front', 0, 0.6), b: part('hit_back', 0, 0.6), l: part('hit_left', 0, 0.6), r: part('hit_right', 0, 0.6) },
 };
 
-const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.06, stagger: 0.05, guardHit: 0.04, bounce: 0.04, dead: 0.1 };
+const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.06, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1 }; // a bounce starts in the very pose of the contact
 
 // Written by the export of clips.blend for every walk and run: how far a loop really goes, how many pairs of steps are in it,
 // and the part of a pair when the left foot is highest, so that blended clips keep the same foot up.
@@ -125,10 +127,13 @@ export function rootAt(clip: string, seconds: number): [x: number, z: number] {
   return [a[0] + (b[0] - a[0]) * (frame % 1), a[1] + (b[1] - a[1]) * (frame % 1)];
 }
 
-type Move = Pick<Fighter, 'state' | 'attack' | 'weapon' | 'twoHanded' | 'timing' | 'duration' | 'hurtFrom' | 'heavyBlow'>;
+type Move = Pick<Fighter, 'state' | 'attack' | 'weapon' | 'twoHanded' | 'timing' | 'duration' | 'hurtFrom' | 'heavyBlow' | 'bounceFrom'>;
+
+/** Where a clip is over, a frame or two early at worst: its body path has a place every third frame. */
+export const clipEnd = (clip: string): number => ((body as Record<string, number[][]>)[clip].length - 1) / 20 - FIRST;
 
 /** For any state but free and attack: the clip it plays and the part of it. */
-export function partOf({ state, attack, weapon, twoHanded, hurtFrom, heavyBlow }: Omit<Move, 'timing' | 'duration'>): Part {
+export function partOf({ state, attack, weapon, twoHanded, hurtFrom, heavyBlow }: Omit<Move, 'timing' | 'duration' | 'bounceFrom'>): Part {
   if (state === 'stagger') return HURT[heavyBlow ? 'heavy' : 'light'][hurtFrom];
   if (state === 'guardHit') return marked(heavyBlow ? 'guard_hit_heavy' : 'guard_hit_light');
   if (state === 'bounce') return marked(`${swingClip(attack, weapon, twoHanded)}_recoil`);
@@ -145,8 +150,10 @@ export function moveClip(fighter: Move, time: number): Part & { at: number } {
   }
   const whole = partOf(fighter);
   const { duration } = fighter;
-  const { from, to } = whole;
-  return { ...whole, at: duration === Infinity ? Math.min(from + time, to) : from + ((to - from) * time) / duration };
+  const offset = state === 'bounce' ? fighter.bounceFrom : 0; // the recoil starts where the shield stopped the swing
+  const [from, to] = [whole.from + offset, whole.to + offset];
+  if (state === 'bounce') return { ...whole, from, to, at: from + Math.max(time - COMBAT.bounceHold, 0) };
+  return { ...whole, from, to, at: duration === Infinity ? Math.min(from + time, to) : from + ((to - from) * time) / duration };
 }
 
 export function choosePose(fighter: Fighter, steps: number, clock: number): Pose {
@@ -155,6 +162,11 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
   const key = [state, state === 'attack' && attack, twoHanded, blocking, state === 'free' && hipsBack(fighter.character)].join();
   const fade = FADE[state] ?? 0.1;
 
+  const { tail } = fighter;
+  if (state === 'free' && tail) {
+    const rest: Sample[] = [{ clip: tail.clip, weight: 1, at: tail.at }];
+    return { key: ['tail', tail.clip, twoHanded].join(), fade: 0.1, lower: rest, upper: rest };
+  }
   if (state === 'free') return { key, fade: blocking ? 0.15 : fade, lower: moving, upper: moving };
   const { clip, at } = moveClip(fighter, time);
   const whole: Sample = { clip, weight: 1, at };

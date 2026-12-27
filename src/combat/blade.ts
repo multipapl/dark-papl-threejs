@@ -11,6 +11,8 @@ import { MARKS, type SwingClip } from '../marks.ts';
 export const HITBOXES: Record<WeaponId, { start: number[]; end: number[]; radius: number }> = data;
 
 const PATH_RATE = 60; // frames per second of the clips
+const SHIELD = { radius: 0.5, half: 0.1 }; // the disk that stops a blade: wider and thicker than the shield itself (0.37), or a side cut gets past its rim into the chest
+const ALONG = 24; // places of a blade that are tried against a shield
 const SPACING = 0.08; // metres the tip may move between two checks
 
 const [placeA, placeB] = [new Vector3(), new Vector3()];
@@ -46,4 +48,18 @@ export function sweep(clip: SwingClip, from: number, to: number, weapon: WeaponI
 /** Does the blade touch a body, given as the middle lines of its capsules. If it does, `at` gets the place on the blade. */
 export function touches(blade: Line3, weapon: WeaponId, body: Line3[], at?: Vector3): boolean {
   return body.some((line) => blade.distanceSqToLine3(line, at) < (CHARACTER.hurtRadius + HITBOXES[weapon].radius) ** 2);
+}
+
+/** Does the blade touch a raised shield. If it does, `at` gets the place on the blade. */
+export function onShield(blade: Line3, weapon: WeaponId, shield: { at: Vector3; normal: Vector3 }, at: Vector3): boolean {
+  const thick = HITBOXES[weapon].radius;
+  for (let i = 0; i <= ALONG; i++) {
+    blade.at(i / ALONG, placeA);
+    const off = placeB.copy(placeA).sub(shield.at);
+    const out = off.dot(shield.normal);
+    if (Math.abs(out) > SHIELD.half + thick || off.lengthSq() - out * out > (SHIELD.radius + thick) ** 2) continue;
+    at.copy(placeA);
+    return true;
+  }
+  return false;
 }

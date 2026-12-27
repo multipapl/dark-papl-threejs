@@ -8,7 +8,8 @@ import { WEAPON_IDS, type WeaponId } from '../items.ts';
 import { addBox } from '../world/level.ts';
 import { Fighter, type HitResult, type Intent } from './fighter.ts';
 import { findTarget, switchTarget } from './lock-on.ts';
-import { partOf } from '../characters/moves.ts';
+import { choosePose, moveClip, partOf } from '../characters/moves.ts';
+import { MARKS, swingClip } from '../marks.ts';
 
 const physics = await createPhysics();
 addBox(new Scene(), physics, [40, 1, 40], [0, -0.5, 0], new MeshStandardMaterial());
@@ -257,4 +258,53 @@ test('the chain is as long as the moves of the weapon', () => {
     }
     assert.deepEqual(seen, chain, weapon);
   }
+});
+
+test('a swing is over at the same moment as before, and its clip plays on while the fighter does nothing', () => {
+  const { player, run } = duel();
+  player.reset([8, 0.05, 0]);
+  run(1 / 60, once('light'));
+  const lasts = player.duration;
+  run(lasts + 0.02);
+  assert.equal(player.state, 'free');
+  assert.ok(player.tail, 'the rest of the clip');
+  const pose = choosePose(player, 0, 0);
+  assert.equal(pose.lower[0].clip, player.tail.clip);
+  const from = player.character.position.clone();
+  run(0.4);
+  assert.ok(player.character.position.distanceTo(from) > 0.1, 'the clip goes on stepping');
+  assert.ok(player.character.forward.z > 0.99, 'and does not turn the body around');
+  run(2);
+  assert.equal(player.tail, undefined);
+
+  // Any move, block or action leaves the tail at once.
+  for (const intent of [{ ...IDLE, move: new Vector3(1, 0, 0) }, { ...IDLE, block: true }]) {
+    run(1 / 60, once('light'));
+    run(lasts + 0.02);
+    assert.ok(player.tail);
+    run(1 / 60, () => intent);
+    assert.equal(player.tail, undefined);
+  }
+  run(1, undefined);
+  run(1 / 60, once('light'));
+  run(lasts + 0.02);
+  run(1 / 60, once('dodge'));
+  assert.deepEqual([player.state, player.tail], ['backstep', undefined]);
+});
+
+test('a raised shield stops the blade in front of the body, and the recoil starts where it stopped', () => {
+  const { player, enemy, results, run } = duel();
+  enemy.reset([0, 0.05, 1.7], Math.PI);
+  const block = () => ({ ...IDLE, block: true });
+  run(0.3, undefined, block);
+  assert.ok(enemy.hurtbox.shield, 'a raised shield is there to be hit');
+  for (let i = 0; i < 200 && !results.length; i++) run(PHYSICS.step, i === 0 ? once('light') : undefined, block);
+  assert.deepEqual([results, player.state], [['blocked'], 'bounce']);
+  assert.ok(enemy.character.position.z - enemy.contact.z > 0.3, `contact ${enemy.contact.toArray()} of ${enemy.character.position.z}`);
+  const swingEnd = MARKS[swingClip('light1', 'sword', false)].hit_end;
+  const start = moveClip(player, 0).at;
+  assert.ok(player.bounceFrom >= 0 && player.bounceFrom < swingEnd && Math.abs(start - player.bounceFrom - 1 / 60) < 1e-3);
+
+  run(1, undefined, () => IDLE);
+  assert.equal(enemy.hurtbox.shield, undefined);
 });

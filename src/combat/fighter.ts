@@ -1,14 +1,14 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, Matrix4, Vector3, type Line3, type Vector3Tuple } from 'three';
 import { Character } from '../characters/character.ts';
-import { moveClip, partOf, rootAt } from '../characters/moves.ts';
+import { clipEnd, moveClip, partOf, rootAt } from '../characters/moves.ts';
 import {
   ATTACKS, BACKSTEP, CHEATS, COMBAT, FALL, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
 } from '../config.ts';
 import { grip, MARKS, parry, react, swing, swingClip } from '../marks.ts';
 import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
-import { sweep, touches } from './blade.ts';
+import { onShield, sweep, touches } from './blade.ts';
 import { Hurtbox } from './hurtbox.ts';
 
 export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
@@ -29,6 +29,8 @@ export type StateName =
 
 export type HitResult = 'missed' | 'hit' | 'critical' | 'blocked' | 'parried';
 export type Side = 'f' | 'b' | 'l' | 'r';
+/** The rest of a clip, played after its move is over for as long as the fighter does nothing. */
+export type Tail = { clip: string; at: number; rate: number; end: number; weapon: WeaponId; twoHanded: boolean };
 
 const NOWHERE = new Vector3();
 
@@ -57,6 +59,9 @@ export class Fighter {
   /** Where the numbers come from. The player's grow with levels. */
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
+  private cutTimes = [0, 0]; // the moments of the clip it goes from and to
+  bounceFrom = 0; // where the recoil clip starts: the pose the blade had when the shield stopped it
+  tail?: Tail;
   readonly hurtbox = new Hurtbox();
   private poiseDamage = 0;
   private sinceStaminaUse = 0;
@@ -141,6 +146,9 @@ export class Fighter {
     if (this.queued && this.canAct() && this.start(this.queued.action, intent)) this.queued = undefined;
 
     this.blocking = (this.state === 'free' || this.state === 'guardHit') && !!intent.block && this.stamina > 0;
+    const { tail } = this;
+    const busy = intent.move.lengthSq() > 0 || this.blocking;
+    if (tail && (busy || tail.weapon !== this.weapon || tail.twoHanded !== this.twoHanded)) this.tail = undefined;
     this.updateSprint(dt, intent);
     this.regenerate(dt);
     this.move(dt, intent, Math.min(before, this.time)); // a new state starts at zero, a held charge stays
@@ -169,7 +177,8 @@ export class Fighter {
     if (to <= from) return [];
     const clip = swingClip(this.attack, this.weapon, this.twoHanded);
     const { hit, speed } = MARKS[clip];
-    return sweep(clip, hit + from * speed, hit + to * speed, this.weapon, this.place);
+    this.cutTimes = [hit + from * speed, hit + to * speed];
+    return sweep(clip, this.cutTimes[0], this.cutTimes[1], this.weapon, this.place);
   }
 
   /** From the space of the character into the world. */
@@ -182,7 +191,12 @@ export class Fighter {
   tryHit(target: Fighter): HitResult {
     if (!target.alive || this.alreadyHit.has(target)) return 'missed';
     const at = target.hurtbox.lines[1].start.clone(); // the middle of the body, if the blade does not touch it
-    if (!this.cut.some((blade) => touches(blade, this.weapon, target.hurtbox.lines, at)) && !this.finishes(target)) return 'missed';
+    // A raised shield stands in front of the body and meets the blade first.
+    const shield = target.angleTo(this) < Math.PI / 2 ? target.hurtbox.shield : undefined;
+    const touched = this.cut.findIndex(
+      (blade) => (shield && onShield(blade, this.weapon, shield, at)) || touches(blade, this.weapon, target.hurtbox.lines, at),
+    );
+    if (touched < 0 && !this.finishes(target)) return 'missed';
 
     const { damage, poise } = this.timing;
     const power = MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
@@ -190,7 +204,13 @@ export class Fighter {
     if (result !== 'missed') this.alreadyHit.add(target);
     if (result === 'parried') this.enter('parried');
     // A shield that holds throws the weapon back and ends the swing. A strong attack goes on.
-    if (result === 'blocked' && this.attack !== 'strong' && target.state !== 'guardBreak') this.enter('bounce');
+    if (result === 'blocked' && this.attack !== 'strong' && target.state !== 'guardBreak') {
+      const [from, to] = this.cutTimes;
+      const contact = from + ((to - from) * (touched + 1)) / this.cut.length;
+      // The recoil clip is the swing backwards, from its "hit_end".
+      this.bounceFrom = MARKS[swingClip(this.attack, this.weapon, this.twoHanded)].hit_end - contact;
+      this.enter('bounce');
+    }
     return result;
   }
 
@@ -282,6 +302,7 @@ export class Fighter {
     this.time = 0;
     this.charge = 0;
     this.blocking = false;
+    this.tail = undefined;
     this.alreadyHit.clear();
   }
 
@@ -333,7 +354,19 @@ export class Fighter {
       this.supplies.shard--;
       this.threw = true;
     }
-    if (this.time >= this.duration) this.enter('free');
+    if (this.time >= this.duration) {
+      const tail = this.rest(before);
+      this.enter('free');
+      this.tail = tail;
+    }
+  }
+
+  /** What is left of the clip of a swing or a hit, from where it stands `time` seconds into the state. */
+  private rest(time: number): Tail | undefined {
+    if (this.state !== 'attack' && this.state !== 'bounce' && this.state !== 'stagger') return undefined;
+    const { clip, at } = moveClip(this, time);
+    const rate = (moveClip(this, this.duration).at - moveClip(this, this.duration - 1 / 60).at) * 60;
+    return { clip, at, rate, end: clipEnd(clip), weapon: this.weapon, twoHanded: this.twoHanded };
   }
 
   private canAct(): boolean {
@@ -403,6 +436,13 @@ export class Fighter {
     this.stamina = Math.min(this.stamina + rate * dt, this.stats.stamina);
   }
 
+  /** The velocity that takes the body where the root of a clip went in one step. */
+  private carried(was: [number, number], is: [number, number], dt: number): Vector3 {
+    const [x, z] = [(is[0] - was[0]) / dt, (is[1] - was[1]) / dt];
+    const { forward } = this.character;
+    return new Vector3(forward.z * x + forward.x * z, 0, forward.z * z - forward.x * x);
+  }
+
   private move(dt: number, intent: Intent, since: number): void {
     const { moveSpeed, sprintSpeed } = this.stats;
     const { character, state } = this;
@@ -411,17 +451,22 @@ export class Fighter {
       let speed = this.sprinting ? sprintSpeed : moveSpeed;
       if (this.blocking) speed *= COMBAT.blockSpeed;
       if (state === 'tonic') speed *= TONIC.speed;
-      const velocity = intent.move.clone().multiplyScalar(speed);
-      character.step(dt, velocity, { face: this.sprinting ? undefined : intent.face });
+      const { tail } = this;
+      if (!tail) {
+        const velocity = intent.move.clone().multiplyScalar(speed);
+        character.step(dt, velocity, { face: this.sprinting ? undefined : intent.face });
+        return;
+      }
+      const was = rootAt(tail.clip, tail.at);
+      tail.at = Math.min(tail.at + tail.rate * dt, tail.end);
+      if (tail.at >= tail.end) this.tail = undefined;
+      character.step(dt, this.carried(was, rootAt(tail.clip, tail.at), dt), { face: intent.face ?? NOWHERE, snap: true });
       return;
     }
 
     // Every other state is a move with a clip: the body goes where the root of the clip goes, at the moment that plays.
     const { clip, from, to, at } = moveClip(this, this.time);
-    const [was, is] = [rootAt(clip, moveClip(this, since).at), rootAt(clip, at)];
-    const [x, z] = [(is[0] - was[0]) / dt, (is[1] - was[1]) / dt];
-    const { forward } = character;
-    let velocity = new Vector3(forward.z * x + forward.x * z, 0, forward.z * z - forward.x * x);
+    let velocity = this.carried(rootAt(clip, moveClip(this, since).at), rootAt(clip, at), dt);
     let face = NOWHERE;
     let turnRate: number | undefined;
 
@@ -429,7 +474,8 @@ export class Fighter {
       // A dodge goes in any direction and as far as the panel says: the clip only gives how that is spread over time.
       const [start, end] = [rootAt(clip, from), rootAt(clip, to)];
       const whole = [end[0] - start[0], end[1] - start[1]];
-      const part = (x * whole[0] + z * whole[1]) / (whole[0] ** 2 + whole[1] ** 2);
+      const [was, is] = [rootAt(clip, moveClip(this, since).at), rootAt(clip, at)];
+      const part = ((is[0] - was[0]) * whole[0] + (is[1] - was[1]) * whole[1]) / dt / (whole[0] ** 2 + whole[1] ** 2);
       velocity = this.direction.clone().multiplyScalar(part * (state === 'roll' ? ROLL : BACKSTEP).distance);
       if (state === 'roll') face = this.direction;
       turnRate = 30;

@@ -35,9 +35,9 @@ export function addBox(
   return mesh;
 }
 
-/** A checkpoint: a campfire beacon in a ring of slag stones. */
-export function addBeacon(scene: Scene, physics: RAPIER.World, position: Vector3Tuple): BeaconVisual {
-  return createBeacon(scene, physics, position);
+/** A checkpoint: a warm foundryman's brazier camp beacon. */
+export function addBeacon(scene: Scene, physics: RAPIER.World, position: Vector3Tuple, yaw = 0): BeaconVisual {
+  return createBeacon(scene, physics, position, yaw);
 }
 
 /** Test ground, 40 m wide with its top at y = 0. For tests, for trying things out, and when the real level is not on the disk. */

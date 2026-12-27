@@ -106,7 +106,7 @@ export class Body {
       this.weapon = fighter.weapon;
       this.hand.clear().add(this.models.weapons[this.weapon].clone());
     }
-    this.shield.visible = !fighter.twoHanded;
+    this.shield.visible = !fighter.twoHanded && fighter.state !== 'tonic'; // the left hand drinks, the shield would go through the head
 
     this.clock += dt;
     if (fighter.movingOut && !this.movingOut) this.steps = ROLL_OUT_STEPS;

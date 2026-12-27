@@ -87,6 +87,7 @@ placeholders, add each new one there.
 - **Few animations, each polished.** Three move sets for weapons and no more: balanced, slow and heavy, quick and light. A move
   set may have any number of weapons that look different. Variety comes from situations, enemies, levels and the world, not
   from the number of moves.
+- **Clips come from the bought pack first** (`raw/simple-sword-shield`): one author, so moves look of one piece. Another source only for what it does not have.
 - **The setting is realistic**, not stylised: materials, light, fire, proportions. What looks like a cartoon is a placeholder.
 - **A cold world with warm accents.** What the player should notice is warm.
 - **A pickup is seen from any distance.** If it should be hidden, the level hides it: a column, a wall, a corner.

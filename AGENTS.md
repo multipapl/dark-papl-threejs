@@ -78,9 +78,9 @@ placeholders, add each new one there.
   first, and only then throw out, add and change.
 - **A held strong attack is the same swing, heavier to lift**: its first part goes slower (`COMBAT.chargePart`, `chargeSlowest`), the rest at
   the usual speed. No pose of its own, no stop, no glow: the owner rejected those.
-- **No lore and no setting of our own yet.** Now we make a low-cost version of the classic: each thing does the plain job it has in the
-  genre and looks and sounds like what it is. "Bell Foundry", "motes" and the like are only working names: do not derive designs,
-  sounds or props from them, and do not put such ideas into briefs. Our own ideas come later, from the owner.
+- **No lore and no setting yet.** Now we make a low-cost version of the classic. "Bell Foundry", "motes" and the like are only working
+  names, not a theme to design from. Ideas are welcome: propose them to the owner in a line, and build on one only after they took it.
+  When they turn one down, everything that grew out of it goes too, also from the briefs of work already running.
 - **Few animations, each polished.** Three move sets for weapons and no more: balanced, slow and heavy, quick and light. A move
   set may have any number of weapons that look different. Variety comes from situations, enemies, levels and the world, not
   from the number of moves.

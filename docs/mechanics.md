@@ -21,15 +21,19 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Poise | A light hit does not always interrupt a sentry, the maul does |
 | Both hands on the weapon | More damage, blocking costs more stamina |
 | Lock-on | Lock, then flick the right stick to change the target |
-| Enemies | They notice at 9 m, circle, guard, and go home if you run far away |
-| Enemies with other gear | On the platform: the right one has a maul, the left one an axe and shards |
+| Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |
+| Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |
 | Beacon | Rest: heals, refills tonics, brings enemies back, opens levelling |
 | Motes and the remnant | Die, then return to the ring of light. Die again first and they are gone |
 | Levels | At a beacon: Body, Breath, Force |
-| Five weapons | Sword from the start, Thorn and Maul by the left pillar and on the platform, Hewer and Leaf Glaive by the right pillars. Or "All weapons" on the debug panel |
+| Five weapons | Sword from the start. Thorn: over the beacon. Hewer: under the upper floor of the workshop. Bell Maul: the undercroft. Leaf Glaive: under the bell. Or "All weapons" on the debug panel |
 | Two weapon slots, items | Switch with the D-pad, choose in the equipment menu |
-| Thrown shards | A light on the ground near the start gives 8, enemies sometimes drop 2 |
+| Thrown shards | A light on the ground near the start gives 4, enemies sometimes drop 2 |
 | Saving | Reload the page in a fight: same place, same health, but enemies are back |
+| Level from Blender | The Bell Foundry, a blockout. `?test` in the address is the old flat ground, with its own save |
+| Doors from one side | The orange door in the north-west of the yard, the gate next to the beacon |
+| Lift | From the terrace under the bell down to the beacon. After the first ride it can be called |
+| Falls | Up to 4.5 m is free, 13 m kills. Drop from the gallery on the crates, or through the hole over the beacon |
 
 ## 2. Depth for items
 
@@ -47,7 +51,7 @@ Done with placeholders: models, rig and clips for every state. Left:
 
 ## 4. World
 
-- Blender level pipeline, doors, levers, ladders, shortcuts, traps
+- Levers, ladders, traps, more than one zone
 - Plunging attack, kick
 - Characters to talk to
 

@@ -1,7 +1,8 @@
-import RAPIER from '@dimforge/rapier3d-compat';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { CAMERA, LOCK_ON } from '../config.ts';
 import { angleBetween, dampAngle } from './angles.ts';
+import { castBall } from './physics.ts';
 
 const UP = new Vector3(0, 1, 0);
 
@@ -51,8 +52,7 @@ export class FollowCamera {
 
     const target = feet.clone().addScaledVector(UP, CAMERA.targetHeight);
     const back = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - this.pitch, this.yaw);
-    const wall = this.physics.castRay(new RAPIER.Ray(target, back), CAMERA.distance, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
-    const distance = wall ? Math.max(wall.timeOfImpact - CAMERA.wallMargin, 0.3) : CAMERA.distance;
+    const distance = Math.max(castBall(this.physics, target, back, CAMERA.wallMargin, CAMERA.distance), 0.3);
     this.camera.position.copy(target).addScaledVector(back, distance);
     this.camera.lookAt(target);
 

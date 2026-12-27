@@ -19,6 +19,7 @@ Add a row with each new invented name. To rename one, change it here, in the cod
 | Body | Attribute: health | Beacon menu | `levels.body` |
 | Breath | Attribute: stamina | Beacon menu | `levels.breath` |
 | Force | Attribute: damage | Beacon menu | `levels.force` |
+| Bell Foundry | The first zone: keep, yard, workshop, gantry, tower, undercroft, high bridge, terrace | | `bell-foundry.blend` |
 | Sentry | The basic enemy | | `FIGHTERS.sentry` |
 | Dummy | Training target that does not fight, white | | `FIGHTERS.dummy` |
 | "You have fallen" | Death message | Death screen | `src/ui/hud.ts` |

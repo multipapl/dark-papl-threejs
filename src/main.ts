@@ -12,6 +12,7 @@ import { createDebugMenu } from './debug/menu.ts';
 import { Game } from './game.ts';
 import { Progress } from './progress.ts';
 import { createHud } from './ui/hud.ts';
+import { loadLevel } from './world/blender-level.ts';
 import { Environment } from './world/environment.ts';
 
 const renderer = new WebGLRenderer({ antialias: true });
@@ -22,13 +23,18 @@ document.body.append(renderer.domElement);
 
 const physics = await createPhysics();
 const scene = new Scene();
-new Environment(scene, renderer);
+const environment = new Environment(scene, renderer);
 const input = new Input(renderer.domElement);
 const view = new FollowCamera(physics);
-const SAVE_KEY = 'save';
+const onTestGround = new URLSearchParams(location.search).has('test'); // ?test in the address: the flat ground, with a save of its own
+const SAVE_KEY = onTestGround ? 'save-test' : 'save';
 const progress = Progress.restore(localStorage.getItem(SAVE_KEY));
 const save = () => localStorage.setItem(SAVE_KEY, progress.serialize());
-const game = new Game(scene, physics, input, view, progress, save);
+const level = onTestGround ? undefined : await loadLevel('bell-foundry', scene, physics).catch((error) => {
+  console.warn('No level, showing the test ground instead.', error);
+  return undefined;
+});
+const game = new Game(scene, physics, input, view, progress, save, level);
 const models = await loadModels().catch((error) => console.warn('No models, showing box mannequins instead.', error));
 const bodies = [{ fighter: game.player, body: 'mannequin' as const }, ...game.enemies].map(({ fighter, body }) =>
   models ? new Body(fighter, models, body) : new Mannequin(fighter),
@@ -58,11 +64,11 @@ function render(alpha: number, frameTime: number) {
     view.rotate(mouse.x * CAMERA.mouseSensitivity, mouse.y * CAMERA.mouseSensitivity);
     view.rotate(look.x * CAMERA.stickSpeed * frameTime, look.y * CAMERA.stickSpeed * frameTime);
   }
-  for (const fighter of game.fighters) fighter.character.render(alpha);
+  game.render(alpha);
   for (const body of bodies) body.update(frameTime);
   view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
   view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this
-  game.projectiles.render(alpha);
+  environment.follow(game.player.character.object.position);
   updateHitboxes();
   updateHud();
   updateDebug(frameTime);

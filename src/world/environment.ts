@@ -3,8 +3,8 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { SUN } from '../config.ts';
 
 const SUN_DISTANCE = 60;
-// shortcut: one fixed shadow box around the origin, make it follow the player once a level outgrows it
-const SHADOW_RANGE = 30;
+const SHADOW_RANGE = 45; // around the player
+const SHADOW_STEP = 8; // metres the player walks before the shadows follow, or their edges would crawl all the time
 
 /** Sky, sun and ambient light, all driven by one sun direction. */
 export class Environment {
@@ -28,8 +28,16 @@ export class Environment {
     shadow.right = shadow.top = SHADOW_RANGE;
     shadow.far = SUN_DISTANCE * 2;
 
-    scene.add(this.sky, this.sun);
+    scene.add(this.sky, this.sun, this.sun.target);
     this.update();
+  }
+
+  /** Keeps the shadows around the player. */
+  follow(position: Vector3): void {
+    const { target } = this.sun;
+    if (target.position.distanceTo(position) < SHADOW_STEP) return;
+    this.sun.position.sub(target.position).add(position);
+    target.position.copy(position);
   }
 
   /** Applies the SUN config. Call after changing it, but not every frame: it re-bakes the ambient light. */
@@ -40,7 +48,7 @@ export class Environment {
     const direction = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - SUN.elevation, SUN.azimuth);
     const { sunPosition, showSunDisc } = this.sky.material.uniforms;
     sunPosition.value.copy(direction);
-    this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE);
+    this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE).add(this.sun.target.position);
 
     // The disc is far too bright for the ambient bake and leaves blotches.
     showSunDisc.value = 0;

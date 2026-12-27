@@ -3,12 +3,17 @@ import { BoxGeometry, GridHelper, Group, Mesh, MeshStandardMaterial, OctahedronG
 import type { BodyId } from '../characters/models.ts';
 import type { FighterKind } from '../config.ts';
 import type { Loot, WeaponId } from '../items.ts';
+import type { Mover } from './mover.ts';
+
+/** Somewhere to stand, and where to look: 0 is +Z. */
+export type Spot = { position: Vector3Tuple; yaw: number };
 
 export type Level = {
-  spawn: Vector3Tuple;
-  beacons: { position: Vector3Tuple; spawn: Vector3Tuple }[];
-  enemies: { kind: FighterKind; body: BodyId; position: Vector3Tuple; weapon?: WeaponId; shards?: number }[];
+  spawn: Spot;
+  beacons: { position: Vector3Tuple; spawn: Spot }[];
+  enemies: { kind: FighterKind; body: BodyId; spot: Spot; weapon?: WeaponId; shards?: number }[];
   pickups: { id: string; loot: Loot; position: Vector3Tuple }[]; // `id` is saved, so never reuse one
+  movers: Mover[];
 };
 
 /** A static box you can see and stand on. `position` is its centre. */
@@ -30,7 +35,7 @@ export function addBox(
 }
 
 /** A checkpoint: a slab with a crystal floating above it. */
-function addBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector3Tuple): void {
+export function addBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector3Tuple): void {
   addBox(scene, physics, [0.7, 0.5, 0.7], [x, y + 0.25, z], new MeshStandardMaterial({ color: 0x3c4448, roughness: 0.9 }));
   const crystal = new Mesh(new OctahedronGeometry(0.22), new MeshStandardMaterial({ color: 0x9fe8d8, emissive: 0x3fd0b0, emissiveIntensity: 2 }));
   crystal.scale.y = 1.7;
@@ -60,7 +65,7 @@ export function createRemnant(scene: Scene): Group {
   return remnant;
 }
 
-/** Test ground, 40 m wide with its top at y = 0. Blender levels will replace it and return the same data. */
+/** Test ground, 40 m wide with its top at y = 0. For tests, for trying things out, and when the real level is not on the disk. */
 export function createLevel(scene: Scene, physics: RAPIER.World): Level {
   const size = 40;
   const floor = new MeshStandardMaterial({ color: 0x8a8a8a, roughness: 0.9 });
@@ -76,19 +81,20 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
   for (let i = 0; i < 3; i++) addBox(scene, physics, [4, 0.3 * (i + 1), 0.5], [0, 0.15 * (i + 1), 13.25 + i * 0.5], block);
 
   const beacons: Level['beacons'] = [
-    { position: [-2.5, 0, -13], spawn: [-1, 0.1, -13] },
-    { position: [-15, 0, 12], spawn: [-13.5, 0.1, 12] },
+    { position: [-2.5, 0, -13], spawn: { position: [-1, 0.1, -13], yaw: 0 } },
+    { position: [-15, 0, 12], spawn: { position: [-13.5, 0.1, 12], yaw: 0 } },
   ];
   for (const { position } of beacons) addBeacon(scene, physics, position);
 
   return {
-    spawn: [0, 0.1, -13],
+    spawn: { position: [0, 0.1, -13], yaw: 0 },
+    movers: [],
     beacons,
     enemies: [
-      { kind: 'dummy', body: 'paper', position: [5, 0.1, -9] },
-      { kind: 'sentry', body: 'hood', position: [0, 0.1, 5] },
-      { kind: 'sentry', body: 'charcoal', position: [-3, 1.3, 17], weapon: 'maul' },
-      { kind: 'sentry', body: 'hood', position: [3, 1.3, 17], weapon: 'axe', shards: 6 },
+      { kind: 'dummy', body: 'paper', spot: { position: [5, 0.1, -9], yaw: Math.PI } },
+      { kind: 'sentry', body: 'hood', spot: { position: [0, 0.1, 5], yaw: Math.PI } },
+      { kind: 'sentry', body: 'charcoal', spot: { position: [-3, 1.3, 17], yaw: Math.PI }, weapon: 'maul' },
+      { kind: 'sentry', body: 'hood', spot: { position: [3, 1.3, 17], yaw: Math.PI }, weapon: 'axe', shards: 6 },
     ],
     pickups: [
       { id: 'test-shards', loot: { consumable: 'shard', count: 8 }, position: [2.5, 0, -14] },

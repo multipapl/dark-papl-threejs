@@ -22,6 +22,9 @@ export class Character {
   private yaw = 0;
   private previousYaw = 0;
   private airTime = 0;
+  private peak = 0; // the highest point since it last stood on something
+  /** Metres it fell, only in the step when it lands. */
+  fall = 0;
   private body: RAPIER.RigidBody;
   private collider: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
@@ -77,8 +80,16 @@ export class Character {
     this.yaw = this.previousYaw = yaw;
     this.velocity.set(0, 0, 0);
     this.pushed.set(0, 0, 0);
-    this.airTime = 0;
+    this.airTime = this.fall = 0;
+    this.peak = this.position.y;
     this.body.setTranslation(this.position, true);
+  }
+
+  /** Goes along with the floor it stands on. Call between `step` and the step of the physics. */
+  carry(up: number): void {
+    this.position.y += up;
+    this.peak += up;
+    this.body.setNextKinematicTranslation(this.position);
   }
 
   /** Shifts the body during the next step. Walls still stop it. */
@@ -108,7 +119,11 @@ export class Character {
     this.body.setNextKinematicTranslation(this.position);
 
     // Gravity is added after the move, so a grounded character still presses down a little each step.
+    this.peak = Math.max(this.peak, this.position.y);
+    this.fall = 0;
     if (this.controller.computedGrounded()) {
+      this.fall = this.peak - this.position.y;
+      this.peak = this.position.y;
       this.velocity.y = 0;
       this.airTime = 0;
     } else {

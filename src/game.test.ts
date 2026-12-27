@@ -1,35 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Scene } from 'three';
-import { CHEATS, FIGHTERS, PHYSICS, RULES, SHARD, THROW } from './config.ts';
-import { FollowCamera } from './core/follow-camera.ts';
-import type { Button, Input } from './core/input.ts';
-import { createPhysics } from './core/physics.ts';
-import { Game } from './game.ts';
+import { CHEATS, FIGHTERS, RULES, SHARD, THROW } from './config.ts';
 import { Progress } from './progress.ts';
-
-/** The whole game without a screen. `press` holds a button for one step. */
-async function start(progress = new Progress()) {
-  const physics = await createPhysics();
-  const pressed = new Set<Button>();
-  const no = () => false;
-  const input = {
-    update() {}, mute() {}, pressed: (b: Button) => pressed.has(b), released: no, isHeld: no,
-    heldFor: () => 0, move: () => ({ x: 0, y: 0 }), sideFlick: () => 0, menuStep: () => 0,
-  } as unknown as Input;
-  let saved = '';
-  const game: Game = new Game(new Scene(), physics, input, new FollowCamera(physics), progress, () => (saved = progress.serialize()));
-  const wait = (seconds: number) => {
-    for (let i = 0; i < seconds / PHYSICS.step; i++) game.step(PHYSICS.step);
-  };
-  const press = (button: Button) => {
-    pressed.add(button);
-    game.step(PHYSICS.step);
-    pressed.clear();
-  };
-  wait(0.2);
-  return { game, progress, wait, press, saved: () => saved };
-}
+import { start } from './start-test-game.ts';
 
 test('a kill pays once', async () => {
   const { game, progress, wait } = await start();
@@ -107,15 +80,17 @@ test('equipping a weapon from the other slot swaps them, the first slot is never
 });
 
 test('a save from before the items still works', () => {
-  const old = Progress.restore('{"version":1,"motes":171,"levels":{"body":1,"breath":0,"force":1},"beacon":0}');
-  assert.equal(old.motes, 171);
+  const old = Progress.restore('{"version":1,"motes":171,"levels":{"body":1,"breath":0,"force":1},"beacon":0,"remnant":{"position":[1,0,2],"motes":29}}');
+  assert.equal(old.motes, 200); // with the ones that were lying on the test ground
+  assert.equal(old.remnant, undefined);
   assert.equal(old.weapon, 'sword');
 });
 
 test('an enemy at the end of its leash goes home instead of shaking between two wishes', async () => {
   const { game, wait } = await start();
   const { fighter, spawn } = game.enemies[2];
-  const toHome = () => Math.hypot(fighter.character.position.x - spawn[0], fighter.character.position.z - spawn[2]);
+  const [x, , z] = spawn.position;
+  const toHome = () => Math.hypot(fighter.character.position.x - x, fighter.character.position.z - z);
   CHEATS.invincible = true;
   game.player.character.teleport([-3, 0.05, -7]);
   fighter.character.teleport([-3, 0.05, -2.8]); // 19.8 m from home

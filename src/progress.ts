@@ -18,6 +18,7 @@ export class Progress {
   supplies: Supplies = { tonic: FIGHTERS.player.tonics, shard: 0 };
   activeItem: ConsumableId = 'tonic';
   taken: string[] = []; // ids of pickups that are gone
+  opened: string[] = []; // ids of doors that are open and lifts that work
 
   get level(): number {
     return 1 + ATTRIBUTES.reduce((sum, name) => sum + this.levels[name], 0);
@@ -92,15 +93,19 @@ export class Progress {
   }
 
   serialize(): string {
-    return JSON.stringify({ version: 2, ...this });
+    return JSON.stringify({ version: 3, ...this });
   }
 
   /** A missing or damaged save starts a new game. Fields an older save does not have keep their defaults. */
   static restore(text: string | null): Progress {
     try {
       const { version, ...data } = JSON.parse(text ?? '');
+      if (version < 3) { // made on the test ground: its places mean nothing in the level, the motes do
+        data.motes += data.remnant?.motes ?? 0;
+        for (const place of ['place', 'beacon', 'remnant']) delete data[place];
+      }
       const progress = Object.assign(new Progress(), data);
-      if ((version === 1 || version === 2) && isValid(progress)) return progress;
+      if ([1, 2, 3].includes(version) && isValid(progress)) return progress;
     } catch {
       // No save yet, or it is not readable.
     }
@@ -108,7 +113,7 @@ export class Progress {
   }
 }
 
-function isValid({ motes, levels, remnant, place, weapons, slots, activeSlot, supplies, activeItem, taken }: Progress): boolean {
+function isValid({ motes, levels, remnant, place, weapons, slots, activeSlot, supplies, activeItem, taken, opened }: Progress): boolean {
   const numbers = [motes, ...ATTRIBUTES.map((name) => levels[name]), ...CONSUMABLE_IDS.map((id) => supplies[id])];
   if (remnant) numbers.push(remnant.motes, ...remnant.position);
   if (place) numbers.push(place.yaw, place.health, ...place.position);
@@ -117,6 +122,7 @@ function isValid({ motes, levels, remnant, place, weapons, slots, activeSlot, su
     [...weapons, slots[0], ...(slots[1] ? [slots[1]] : [])].every((id) => id in WEAPONS) &&
     (activeSlot === 0 || activeSlot === 1) &&
     activeItem in CONSUMABLES &&
-    Array.isArray(taken)
+    Array.isArray(taken) &&
+    Array.isArray(opened)
   );
 }

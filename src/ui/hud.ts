@@ -7,7 +7,7 @@ import './hud.css';
 
 const ENEMY_BAR_TIME = 5; // seconds after a hit
 const MESSAGE_TIME = 3;
-const PROMPTS = { remnant: 'Recover your motes', pickup: 'Pick up', beacon: 'Rest' };
+const PROMPTS = { remnant: 'Recover your motes', pickup: 'Pick up', beacon: 'Rest', door: 'Open', lift: 'Call the lift' };
 
 function element(parent: HTMLElement, { id = '', className = '', tag = 'div', text = '' }): HTMLElement {
   const el = document.createElement(tag);

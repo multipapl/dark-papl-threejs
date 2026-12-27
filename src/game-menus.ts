@@ -23,7 +23,7 @@ const CONTROLS: [string, string][] = [
   ['Use the item', 'Square  /  R'],
   ['Next weapon', 'D-pad right  /  X'],
   ['Next item', 'D-pad down  /  V'],
-  ['Interact', 'Cross  /  E'],
+  ['Interact: rest, pick up, open, call the lift', 'Cross  /  E'],
 ];
 
 export function beaconMenu(game: Game): Menu {

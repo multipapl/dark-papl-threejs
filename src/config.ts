@@ -20,6 +20,8 @@ export const CHARACTER = {
   maxSlope: Math.PI / 4,
 };
 
+export const FALL = { safe: 4.5, deadly: 13 }; // metres, between them it takes a part of the full health
+
 export type FighterStats = {
   health: number;
   stamina: number;
@@ -110,9 +112,18 @@ export const SHARD = { speed: 18, drop: 4, damage: 16, poise: 6, life: 3 };
 export const PARRY = { ...parry(), stamina: 10 };
 export const TONIC = { ...use('drink'), heal: 55, speed: 0.35 };
 
-export const ENEMY = { sight: 9, leash: 20, armReach: 1, waitDistance: 2.8, minPause: 0.6, maxPause: 2, throwFrom: 4, strongChance: 0.3, comboChance: 0.4, guardChance: 0.35 };
+export const ENEMY = {
+  sight: 9, // in front of it, with nothing in between
+  hearing: 3.5, // all around
+  viewAngle: 1.3, // to each side
+  patience: 5, // seconds without seeing the player before it gives up
+  leash: 20, armReach: 1, waitDistance: 2.8, minPause: 0.6, maxPause: 2, throwFrom: 4, strongChance: 0.3, comboChance: 0.4, guardChance: 0.35,
+};
 
 export const LOCK_ON = { range: 16, breakRange: 20, viewAngle: 1, cameraRate: 8, pitch: 0.45 };
+
+export const DOOR_SPEED = 1.5; // metres per second
+export const LIFT = { speed: 3.5, delay: 0.6 };
 
 export const IMPACT = { hitStop: 0.07, slow: 0.05, shake: 0.06 };
 
@@ -143,6 +154,9 @@ export const RULES = {
   killHeight: -20, // falling below this is death
   respawnDelay: 2.5,
   interactRange: 2,
+  liftRange: 3, // to call it from outside
+  trailStep: 1, // metres between the points enemies follow the player by
+  trailLength: 60, // points
   shardChance: 0.6, // that a killed enemy leaves some
   shardCount: 2,
   saveEvery: 2, // seconds between saves of the position

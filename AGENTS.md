@@ -18,10 +18,10 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 
 ## Current state
 
-Playable on a test ground made of boxes: full melee combat, enemies, and the loop around it (earn
+Playable in the Bell Foundry, a level blocked out in Blender without art: full melee combat, enemies, and the loop around it (earn
 motes, die, go back for them, level up at a beacon, saved between visits), five weapons, thrown
 shards, pickups and an equipment menu. Low-poly characters and weapons with placeholder animations. No
-sound or level yet.
+sound yet.
 
 `docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
 up to date when a mechanic is finished, with a way to try it: the owner does not want to miss things
@@ -53,7 +53,7 @@ placeholders, add each new one there.
 - **Levels are made in Blender** and exported one way, Blender to game. Markers (spawn, enemy,
   checkpoint) are empties with custom properties, a workflow the owner knows from other projects.
   The markers are ready-made assets in the Asset Browser with the properties already filled in, not an
-  add-on. Nothing is built for this yet.
+  add-on. `assets-src/README.md` says how a level is made. There is one zone, so no `world.blend` yet.
 - **One combat system for everyone**, the useful idea of Unreal's Gameplay Ability System without its
   machinery. The player and enemies are the same `Fighter`; attacks and stats are data in
   `config.ts`. Add effects or tags only when a real mechanic needs them.
@@ -138,7 +138,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/progress.ts`: what outlives a death or a reload, and the save format (in `localStorage`).
 - `src/config.ts`: every tunable number, except the timing of moves and the hitboxes (made by Blender).
 - `src/core/`: not tied to this game's content: loop, input, physics, camera, menu logic.
-- `src/world/`: sky, light, levels.
+- `src/world/`: sky, light, the level from Blender, its doors and lift, and the flat test ground (`?test` in the address).
 - `src/debug/`: the debug panel.
 - `src/combat/`: `Fighter` (health, stamina, state machine), the blade, lock-on, enemy AI, player control, projectiles.
 - `src/characters/`: `Character` (the moving body), `Body` (the animated look), `moves.ts` (which clip plays when),
@@ -162,6 +162,10 @@ It exists between the marks `hit` and `hit_end` and follows the hand through the
 `src/combat/blade.ts` checks everything it passes between two steps against the body: two capsules, along the legs and along
 the back, which follow the pose (`src/combat/hurtbox.ts`, `src/body-paths.json`). The upright capsule of `Character` is only
 for walls and pushing. Blender writes these files, do not edit them. "showHitboxes" on the debug panel shows it.
+
+How an enemy finds its way: there is no navigation mesh. When it cannot walk straight to the player, it follows the points
+where the player walked (`trail` in `game.ts`), and its own steps back home. `isWalkable` in `src/core/physics.ts` answers
+what straight means.
 
 Add a folder when there is real code for it, not before.
 

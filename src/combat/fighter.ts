@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, Matrix4, Vector3, type Line3, type Vector3Tuple } from 'three';
 import { Character } from '../characters/character.ts';
 import {
-  ATTACKS, BACKSTEP, CHEATS, COMBAT, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
+  ATTACKS, BACKSTEP, CHEATS, COMBAT, FALL, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
 } from '../config.ts';
 import { MARKS, swing, swingClip } from '../marks.ts';
@@ -138,8 +138,18 @@ export class Fighter {
     this.updateSprint(dt, intent);
     this.regenerate(dt);
     this.move(dt, intent);
+    this.land(this.character.fall);
     this.cut = this.swingBlade(before);
     this.hurtbox.update(this, dt, this.place);
+  }
+
+  /** A long fall hurts, a very long one kills. */
+  private land(fall: number): void {
+    if (fall <= FALL.safe || !this.alive || (this.kind === 'player' && CHEATS.invincible)) return;
+    this.health -= (this.stats.health * (fall - FALL.safe)) / (FALL.deadly - FALL.safe);
+    this.sinceHit = 0;
+    if (this.health <= 0) this.die();
+    else this.enter('stagger');
   }
 
   /** Follows the blade through the part of this step between the marks "hit" and "hit_end". */

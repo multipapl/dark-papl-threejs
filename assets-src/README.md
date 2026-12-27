@@ -31,6 +31,19 @@ skeleton, so all animations are there.
   Do not key them.
 - Old copies are in `.old/`.
 
+`environment/<zone>/<zone>.blend` is a level, a working file edited by hand. Everything in the collection `LEVEL` goes to the
+game, by "Save and send to the game" in the Dark Papl tab or `sh tools/export-level.sh <zone>`.
+
+- A mesh is seen and solid. With the property `role` it is only one of them: `visual` or `collider`. Stairs are a `visual`
+  with a smooth ramp inside, a `collider`, so nobody shakes on the steps. Move the stairs and the ramp goes along.
+- Things of the game are markers, empties with the property `marker`: `spawn`, `beacon`, `enemy`, `pickup`, `door`, `lift`. The nose
+  of the figure (-Y) is the front. Copy one, or drag it from the Asset Browser, "Current File".
+- `enemy`: `kind` (sentry, dummy), `body` (hood, charcoal, paper), `weapon` (sword, thorn, maul, axe, glaive), `shards`.
+  `pickup`: `weapon`, or `consumable` and `count`.
+- `door` and `lift` move the meshes that are their children up by `rise` metres. A door opens only from its front.
+- `id` of a pickup, door or lift is in the save: every one has its own, and an old one is never used again.
+- Point lights go to the game as they are.
+
 The tab is our add-on "Dark Papl Tools", `F:/repositories/addons/dark-papl-tools`.
 
 Rules:

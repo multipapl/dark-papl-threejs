@@ -5,6 +5,21 @@ from mathutils import Matrix
 FPS = 60   # a fast swing turns the hand by 145 degrees in 1/30 s, half of its arc would be lost
 MOVING = ('pelvis', 'weapon_l', 'weapon_r')   # the bones that also change their place, the others only turn
 
+# How the pack "Simple Sword and Shield" holds things: the blade is -Y of weapon_r and cuts with -Z. In our weapons it is Z and -Y.
+# The shield is on the forearm, its front is Z of shield_l and its top is -X.
+HOLDS = {'weapon_r': ('weapon_r', 'socket_weapon', Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))),
+         'weapon_l': ('shield_l', 'socket_shield', Matrix(((0, 0, -1, 0), (0, 1, 0, 0), (1, 0, 0, 0), (0, 0, 0, 1))))}
+
+def holds(arm, clip):
+    """For the bones that carry things: the bone of the clip to follow, and the way from it to ours through our socket."""
+    if 'shield_l' not in clip.pose.bones: return {}
+    bpy.context.view_layer.update(); result = {}
+    for ours, (theirs, socket, turn) in HOLDS.items():
+        socket = bpy.data.objects[socket].matrix_world
+        held = (arm.matrix_world @ arm.pose.bones[ours].matrix).inverted() @ socket
+        result[ours] = theirs, turn @ held.inverted()
+    return result
+
 def load(path):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.fbx(filepath=path)
@@ -22,6 +37,7 @@ def bake(arm, name, path):
     for o in extra: bpy.data.objects.remove(o)
     # Blender's importer turns Unreal's root bone into the armature object
     first, last = clip.animation_data.action.frame_range
+    held = holds(arm, clip)
     old_fps = scene.render.fps / scene.render.fps_base
     action = bpy.data.actions.new(name); action.use_fake_user = True; arm.animation_data.action = action
     scene.frame_set(int(first)); start = clip.matrix_world.copy()
@@ -43,7 +59,10 @@ def bake(arm, name, path):
             if n == 'root' or '_twist_' in n: continue   # the helper bones follow the arm, see twist.py
             pb = arm.pose.bones[n]; pb.rotation_mode = 'QUATERNION'
             place = pose[bone.parent.name] @ bone.parent.matrix_local.inverted() @ bone.matrix_local
-            if n in clip.pose.bones:
+            if n in held:
+                m = shift @ clip.matrix_world @ clip.pose.bones[held[n][0]].matrix
+                goal = Matrix.Translation(m.translation) @ m.to_quaternion().to_matrix().to_4x4() @ held[n][1]
+            elif n in clip.pose.bones:
                 m = shift @ clip.matrix_world @ clip.pose.bones[n].matrix
                 at = m.translation if n == 'pelvis' else place.translation
                 goal = Matrix.Translation(at) @ m.to_quaternion().to_matrix().to_4x4()

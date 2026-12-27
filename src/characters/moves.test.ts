@@ -54,7 +54,6 @@ test('the feet go as fast as the body', () => {
   const ways = { ahead: 0, 'ahead and left': 0.5, left: Math.PI / 2, back: Math.PI, right: -Math.PI / 2 };
   for (const twoHanded of [false, true]) {
     for (const [way, angle] of Object.entries(ways)) {
-      if (twoHanded && (way !== 'ahead' && way !== 'back')) continue; // shortcut: these clips only shuffle, check them when there are better ones
       for (const speed of [0.5, 1.7, 2.5, 4]) {
         fighter.twoHanded = twoHanded;
         fighter.character.step(PHYSICS.step, new Vector3(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(speed), { snap: true, face: new Vector3() });

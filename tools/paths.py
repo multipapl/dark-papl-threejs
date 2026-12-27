@@ -4,8 +4,8 @@ import bpy, cmath, json, math, os, re
 from mathutils import Matrix
 from marks import NEEDED, SWING
 
-GAIT = re.compile(r'(walk|run|guard_walk|walk_2h|run_2h)_([fblr])$')
-FORWARD = {'f': (0, -1), 'b': (0, 1), 'l': (1, 0), 'r': (-1, 0)}   # the body looks along -Y
+GAIT = re.compile(r'(walk|run|sprint|guard_walk|walk_2h|run_2h|sprint_2h)_(f|b|l|r|bl|br)$')
+FORWARD = {'f': (0, -1), 'b': (0, 1), 'l': (1, 0), 'r': (-1, 0), 'bl': (1, 0), 'br': (-1, 0)}   # the body looks along -Y
 ON_GROUND = .025   # metres above the lowest place of the foot
 
 BODY_STEP = 3   # frames, a body is much slower than a blade

@@ -36,19 +36,22 @@ const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.06, stagge
 const STRIDES: Record<string, { seconds: number; metres: number; pairs: number; left: number }> = strides;
 const FASTEST = 1.7; // legs may go this many times faster than in the clip, above that the feet slide
 
-const WALK_SPEED = 1.7;
-const RUN_SPEED = 3.2;
+const WALK_SPEED = 1.5; // the speeds the clips were made for
+const RUN_SPEED = 4;
+const SPRINT_SPEED = 6.2;
+const part = (value: number, from: number, to: number) => Math.min(Math.max((value - from) / (to - from), 0), 1);
 
 /** How much of each gait is in the current speed. */
-function gait(speed: number): { idle: number; walk: number; run: number } {
-  const walking = Math.min(speed / WALK_SPEED, 1);
-  const run = Math.min(Math.max((speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0), 1);
-  return { idle: 1 - walking, walk: walking - run, run };
+function gait(speed: number): { idle: number; walk: number; run: number; sprint: number } {
+  const [walk, run, sprint] = [part(speed, 0, WALK_SPEED), part(speed, WALK_SPEED, RUN_SPEED), part(speed, RUN_SPEED, SPRINT_SPEED)];
+  return { idle: 1 - walk, walk: walk - run, run: run - sprint, sprint };
 }
+
+/** Steps to the side come in two kinds, with the hips turned forward or back. */
+const hipsBack = ({ drift, speed }: Fighter['character']) => drift.ahead < -0.35 * speed;
 
 /** Pairs of steps per second that keep the feet still on the ground, and how fast the ground then goes by, m/s. */
 export function footwork(fighter: Fighter): { rate: number; speed: number } {
-  // shortcut: a run between two directions still slides by a third, its blended steps are shorter. Clips made for diagonals would fix it.
   let metres = 0; // in a pair of steps. A blend with standing makes the steps shorter
   let limit = 0;
   let moving = 0;
@@ -65,21 +68,27 @@ export function footwork(fighter: Fighter): { rate: number; speed: number } {
 
 /** Standing, walking and running in any direction. `steps` counts the pairs of steps made, `clock` is seconds. */
 function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, clock: number): Sample[] {
-  const { idle, walk, run } = gait(character.speed);
+  const { idle, walk, run, sprint } = gait(character.speed);
   const { ahead, left } = character.drift;
   const length = Math.hypot(ahead, left) || 1;
   const parts = { f: Math.max(ahead, 0), b: Math.max(-ahead, 0), l: Math.max(left, 0), r: Math.max(-left, 0) };
-  const go = (name: string, weight: number): Sample[] =>
-    (['f', 'b', 'l', 'r'] as const).map((side) => {
-      const clip = `${name}_${side}`;
+  const back = hipsBack(character);
+  const go = (name: string, weight: number, sides: ('f' | 'b' | 'l' | 'r')[] = ['f', 'b', 'l', 'r']): Sample[] =>
+    sides.map((side) => {
+      const clip = `${name}_${back && (side === 'l' || side === 'r') ? 'b' : ''}${side}`;
       const { pairs, left } = STRIDES[clip];
       return { clip, weight: weight * (parts[side] / length) ** 2, loop: (steps + left) / pairs }; // squares of a sine and a cosine add up to one
     });
+  const free = (hands: '' | '_2h'): Sample[] => [
+    { clip: `idle${hands}`, at: clock, weight: idle },
+    ...go(`walk${hands}`, walk),
+    ...go(`run${hands}`, run),
+    ...go(`run${hands}`, sprint, ['b', 'l', 'r']), // a sprint goes only forward
+    ...go(`sprint${hands}`, sprint, ['f']),
+  ];
   // Nobody runs behind a shield, a faster walk is enough.
-  if (blocking) return [{ clip: 'block', at: 0.5, weight: idle }, ...go('guard_walk', walk + run)];
-  return twoHanded
-    ? [{ clip: 'idle_2h', at: clock, weight: idle }, ...go('walk_2h', walk), ...go('run_2h', run)]
-    : [{ clip: 'idle', at: clock, weight: idle }, ...go('walk', walk), ...go('run', run)];
+  if (blocking) return [{ clip: 'block', at: clock, weight: idle }, ...go('guard_walk', 1 - idle)];
+  return free(twoHanded ? '_2h' : '');
 }
 
 /** Where the clip of the current swing is: a slow weapon or enemy stretches its windup and recovery. */
@@ -95,7 +104,7 @@ export function swingTime({ attack, twoHanded, time, timing }: Pick<Fighter, 'at
 export function choosePose(fighter: Fighter, steps: number, clock: number): Pose {
   const { state, attack, twoHanded, blocking, time, duration } = fighter;
   const moving = locomotion(fighter, steps, clock);
-  const key = [state, state === 'attack' && attack, twoHanded, blocking].join();
+  const key = [state, state === 'attack' && attack, twoHanded, blocking, state === 'free' && hipsBack(fighter.character)].join();
   const fade = FADE[state] ?? 0.1;
 
   if (state === 'free') return { key, fade: blocking ? 0.15 : fade, lower: moving, upper: moving };
@@ -113,7 +122,7 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
 export const CLIP_NAMES: string[] = [
   ...new Set([
     'idle', 'idle_2h', 'block',
-    ...['walk', 'run', 'walk_2h', 'run_2h', 'guard_walk'].flatMap((name) => ['f', 'b', 'l', 'r'].map((side) => `${name}_${side}`)),
+    ...Object.keys(STRIDES),
     ...Object.keys(MARKS),
     ...Object.values(WHOLE).map(({ clip }) => clip),
   ]),

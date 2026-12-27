@@ -38,6 +38,7 @@ export class Body {
   private physics: RAPIER.World;
   private skeleton: Skeleton;
   private limp = false;
+  private drinking = false;
 
   constructor(fighter: Fighter, models: Models, id: BodyId, physics: RAPIER.World) {
     this.physics = physics;
@@ -106,7 +107,6 @@ export class Body {
       this.weapon = fighter.weapon;
       this.hand.clear().add(this.models.weapons[this.weapon].clone());
     }
-    this.shield.visible = !fighter.twoHanded && fighter.state !== 'tonic'; // the left hand drinks, the shield would go through the head
 
     this.clock += dt;
     if (fighter.movingOut && !this.movingOut) this.steps = ROLL_OUT_STEPS;
@@ -142,6 +142,11 @@ export class Body {
     this.lastTime = fighter.time;
     this.lastStep = dt;
     this.sinceCut += dt;
+
+    // The left hand drinks, the shield would go through the head. It is back when the hand is down, or at once for a block.
+    if (fighter.state === 'tonic') this.drinking = true;
+    else if (this.sinceCut >= pose.fade || fighter.blocking) this.drinking = false;
+    this.shield.visible = !fighter.twoHanded && !this.drinking;
 
     this.apply(pose.lower, true);
     this.apply(pose.upper, false);

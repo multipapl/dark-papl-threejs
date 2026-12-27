@@ -327,6 +327,8 @@ test('a roll out of a run flows back into it without a stop, and nothing else st
     while (player.state === 'roll') speeds.push(step());
     for (let i = 0; i < 6; i++) speeds.push(step());
     assert.ok(Math.min(...speeds) > pace - 0.3, `${sprint ? 'sprint' : 'run'} ${speeds.map((v) => v.toFixed(1))}`);
+    // One curve out of the run and back into it: no burst.
+    assert.ok(Math.max(...speeds) < 2 * pace && speeds.every((v, i) => i === 0 || Math.abs(v - speeds[i - 1]) < 1.2), speeds.map((v) => v.toFixed(1)).join(' '));
     assert.ok(Math.abs(speeds.length - 6 - ROLL.duration / PHYSICS.step) <= 2, 'the roll is as long as it was');
   }
 });

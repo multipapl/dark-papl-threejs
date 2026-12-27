@@ -170,9 +170,13 @@ such times into `config.ts`. A slow weapon or enemy only stretches the windup an
 
 One blow flows into the next by two optional marks of a swing. `chain`: a blow of the player that comes out of another blow
 or a roll starts here and not at `start` (enemies keep the whole windup, to be read). `move`: from here a held stick walks
-out of the swing. `next` sits where the pack's series hands over, just after `hit_end`, and `Body` carries only the
-difference between the two poses over the cut (`flows`), so the blade does not stop. A light attack may also begin at the
+out of the swing. `next` sits where the pack's series hands over, just after `hit_end`, and the blade does not stop
+there (see the passages below). A light attack may also begin at the
 mark `move` of a roll. Only the sword's clips are tuned this way so far.
+
+Every passage from one clip to another is made the same way, in `Body`: the pose at the cut goes on the way it was moving,
+slower and slower, while the new clip, playing from its first moment, takes over. How long that lasts is `FADE` in
+`src/characters/moves.ts`.
 
 Which clip an action plays is data: a weapon names a move set in `src/items.ts` (light chain, strong, running, rolling, parry,
 each for one hand and for two), and weapons may share a set. Player and enemies use the same. A new swing needs its marks and,
@@ -188,11 +192,14 @@ what happened (`HitResult`), and the fighter that was met keeps `contact`, `hurt
 
 How a move carries the body: the export writes where the root bone goes in every clip that travels (`src/root-paths.json`),
 and `Fighter` moves the body by it at the same clip time the picture shows, so the feet do not skate. There is no push made
-by code: a clip made on the spot does not move anybody. A swing or a hit is over at its mark `end`, and the rest of its clip
+by code: a clip made on the spot does not move anybody. A swing, a hit or a dodge is over at its mark `end`, and the rest of its clip
 (`Fighter.tail`) plays on for as long as the fighter does nothing, with its own steps, so a clip has to end in the idle stance. Roll and backstep go in any direction for `distance` metres, the
-clip only says how that is spread over time. With the stick held a roll never gets slower than the walk or run it
-asks for, and from the mark `move` the body is already running (`Fighter.movingOut`) while nothing else may start yet: the
-`distance` is that of a dodge with the stick let go. `Body` leaves the root out of the pose.
+clip only says how that is spread over time. Under a roll lies the speed it was started with, which goes over into what the
+stick asks for, and the faster of the two leads: it speeds up out of a run and comes back down to it. `distance` is that of
+a dodge from standing with the stick let go. With the stick held, from the mark `move` the body is already walking or
+running (`Fighter.movingOut`) while nothing else may start yet: the clip goes on getting up and the walk or run takes it
+over by the end of the dodge. A rolling attack keeps the speed of the roll for `COMBAT.rollMomentum`.
+`Body` leaves the root out of the pose.
 
 How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).
 It exists between the marks `hit` and `hit_end` and follows the hand through the clip (`src/blade-paths.json`).

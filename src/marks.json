@@ -35,7 +35,7 @@
   "running_2h_recoil": {"speed": 1.0, "start": 0.0167, "end": 0.5},
   "guard_hit_light": {"speed": 1.0, "start": 0.0167, "end": 0.2167},
   "guard_hit_heavy": {"speed": 1.0, "start": 0.0167, "end": 0.3833},
-  "dodge_roll": {"speed": 1.0833, "start": 0.1, "safe": 0.1333, "safe_end": 0.5, "move": 0.5333, "end": 0.75},
+  "dodge_roll": {"speed": 1.0, "start": 0.0167, "safe": 0.05, "safe_end": 0.4167, "move": 0.5167, "end": 0.75},
   "dodge_back": {"speed": 1.1905, "start": 0.0667, "safe": 0.1, "safe_end": 0.3167, "move": 0.4333, "end": 0.5667},
   "guard_parry": {"speed": 1.33, "start": 0.3, "parry": 0.3667, "parry_end": 0.6667, "end": 1.1},
   "parry": {"speed": 1.3333, "start": 0.1833, "parry": 0.25, "parry_end": 0.55, "end": 0.9833},

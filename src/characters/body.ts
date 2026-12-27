@@ -18,7 +18,9 @@ const place = new Vector3();
 export class Body {
   private fighter: Fighter;
   private models: Models;
-  private bones: { bone: Object3D; legs: boolean; from: Quaternion; placeFrom: Vector3 }[] = [];
+  // `from` and `spin`: the pose at the last cut and how it was moving, per frame of `step` seconds. `before`: a frame ago.
+  private bones: { bone: Object3D; legs: boolean; from: Quaternion; spin: Quaternion; before: Quaternion; placeFrom: Vector3; drift: Vector3; placeBefore: Vector3 }[] = [];
+  private step = 0;
   private material!: MeshStandardMaterial;
   private hand: Object3D;
   private shield: Object3D;
@@ -26,6 +28,7 @@ export class Body {
   private key = '';
   private lastTime = 0;
   private sinceCut = Infinity;
+  private lastStep = 0;
   private steps = 0;
   private movingOut = false;
   private clock = Math.random() * 4; // or everybody breathes together
@@ -36,7 +39,10 @@ export class Body {
     const model = clone(models.bodies[id]);
     const names = models.clips.get('idle')!.turns;
     model.traverse((part) => {
-      if (names.has(part.name)) this.bones.push({ bone: part, legs: LEGS.test(part.name), from: part.quaternion.clone(), placeFrom: part.position.clone() });
+      if (names.has(part.name)) {
+        const [turned, at] = [() => part.quaternion.clone(), () => part.position.clone()];
+        this.bones.push({ bone: part, legs: LEGS.test(part.name), from: turned(), spin: new Quaternion(), before: turned(), placeFrom: at(), drift: new Vector3(), placeBefore: at() });
+      }
       if ((part as Mesh).isMesh) {
         this.material = ((part as Mesh).material as MeshStandardMaterial).clone();
         (part as Mesh).material = this.material;
@@ -68,37 +74,37 @@ export class Body {
     this.steps += footwork(fighter).rate * dt;
     const pose = choosePose(fighter, this.steps, this.clock);
 
-    // A cut (a new state, or the same one again): remember how the body stands now and leave that pose smoothly.
-    if (pose.key !== this.key || (fighter.state !== 'free' && fighter.time < this.lastTime)) {
-      for (const { bone, from, placeFrom } of this.bones) {
-        from.copy(bone.quaternion);
-        placeFrom.copy(bone.position);
-      }
+    // A cut (a new state, or the same one again): remember how the body stands and moves, and leave that smoothly.
+    const cut = pose.key !== this.key || (fighter.state !== 'free' && fighter.time < this.lastTime);
+    if (cut) {
       this.key = pose.key;
       this.sinceCut = 0;
+      this.step = this.lastStep;
+    }
+    for (const { bone, from, spin, before, placeFrom, drift, placeBefore } of this.bones) {
+      if (cut) {
+        from.copy(bone.quaternion);
+        placeFrom.copy(bone.position);
+        spin.copy(before).invert().premultiply(from);
+        drift.copy(placeFrom).sub(placeBefore);
+      }
+      before.copy(bone.quaternion);
+      placeBefore.copy(bone.position);
     }
     this.lastTime = fighter.time;
+    this.lastStep = dt;
     this.sinceCut += dt;
 
-    const cut = this.sinceCut === dt;
     this.apply(pose.lower, true);
     this.apply(pose.upper, false);
     const t = Math.min(this.sinceCut / pose.fade, 1);
     if (t === 1) return;
     const left = 1 - t * t * (3 - 2 * t);
-    for (const { bone, from, placeFrom } of this.bones) {
-      if (!pose.flows) {
-        bone.quaternion.slerp(from, left);
-        bone.position.lerp(placeFrom, left);
-        continue;
-      }
-      // A blade that waits for the fade stands still: keep what is left between the old pose and the new clip instead.
-      if (cut) {
-        from.multiply(turn.copy(bone.quaternion).invert());
-        placeFrom.sub(bone.position);
-      }
-      bone.quaternion.premultiply(turn.identity().slerp(from, left));
-      bone.position.addScaledVector(placeFrom, left);
+    // The old pose goes on the way it was going, slower and slower, while the new clip takes over: nothing stops or jumps.
+    const frames = this.step > 0 ? (this.sinceCut - this.sinceCut ** 2 / (2 * pose.fade)) / this.step : 0;
+    for (const { bone, from, spin, placeFrom, drift } of this.bones) {
+      bone.quaternion.slerp(turn.identity().slerp(spin, frames).multiply(from), left);
+      bone.position.lerp(place.copy(placeFrom).addScaledVector(drift, frames), left);
     }
   }
 

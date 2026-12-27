@@ -1,7 +1,7 @@
 import type { Fighter, Side, StateName } from '../combat/fighter.ts';
 import { grip, MARKS, swingClip, swingMarks } from '../marks.ts';
 import body from '../body-paths.json' with { type: 'json' };
-import { COMBAT } from '../config.ts';
+import { BACKSTEP, COMBAT, ROLL } from '../config.ts';
 import roots from '../root-paths.json' with { type: 'json' };
 import strides from '../strides.json' with { type: 'json' };
 
@@ -11,7 +11,6 @@ export type Sample = { clip: string; weight: number } & ({ at: number } | { loop
 export type Pose = {
   key: string; // a new key means a cut, which the body smooths over `fade` seconds
   fade: number;
-  flows?: boolean; // the new clip moves from the first moment, only the difference from the old pose fades away
   lower: Sample[]; // pelvis and legs
   upper: Sample[];
 };
@@ -42,7 +41,7 @@ const HURT: Record<'light' | 'heavy', Record<Side, Part>> = {
 };
 
 const CHAIN_FADE = 0.15; // out of one blow into the next: long enough to read as one motion
-const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.06, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1 }; // a bounce starts in the very pose of the contact
+const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.15, backstep: 0.15, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1 }; // a bounce starts in the very pose of the contact
 
 // Written by the export of clips.blend for every walk and run: how far a loop really goes, how many pairs of steps are in it,
 // and the part of a pair when the left foot is highest, so that blended clips keep the same foot up.
@@ -79,8 +78,8 @@ export function footwork(fighter: Fighter): { rate: number; speed: number } {
   return { rate, speed: rate * metres };
 }
 
-/** The part of a pair of steps that looks like the end of a roll: the run out of it starts with the right foot in front. */
-export const ROLL_OUT_STEPS = 0.15;
+/** The part of a pair of steps closest to the getting up at the end of a roll, so the walk or run grows out of it. */
+export const ROLL_OUT_STEPS = 0.05;
 
 /** Standing, walking and running in any direction. `steps` counts the pairs of steps made, `clock` is seconds. */
 function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, clock: number): Sample[] {
@@ -162,10 +161,11 @@ export function moveClip(fighter: Move, time: number): Part & { at: number } {
 }
 
 export function choosePose(fighter: Fighter, steps: number, clock: number): Pose {
-  const { state, attack, twoHanded, blocking, time } = fighter;
+  const { state, attack, twoHanded, blocking, time, movingOut } = fighter;
   const moving = locomotion(fighter, steps, clock);
-  const key = [state, state === 'attack' && attack, twoHanded, blocking, state === 'free' && hipsBack(fighter.character)].join();
-  const fade = fighter.chained ? CHAIN_FADE : FADE[state] ?? 0.1;
+  const free = state === 'free' || movingOut;
+  const key = [free ? 'free' : state, state === 'attack' && attack, twoHanded, blocking, free && hipsBack(fighter.character)].join();
+  const fade = fighter.chained ? CHAIN_FADE : FADE[free ? 'free' : state] ?? 0.1;
 
   const { tail } = fighter;
   if (state === 'free' && tail) {
@@ -173,10 +173,16 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
     return { key: ['tail', tail.clip, twoHanded].join(), fade: 0.1, lower: rest, upper: rest };
   }
   if (state === 'free') return { key, fade: blocking ? 0.15 : fade, lower: moving, upper: moving };
-  if (fighter.movingOut) return { key: ['out', twoHanded].join(), fade: 0.15, lower: moving, upper: moving };
   const { clip, at } = moveClip(fighter, time);
   const whole: Sample = { clip, weight: 1, at };
-  return { key, fade, flows: state === 'attack', lower: state === 'tonic' ? moving : [whole], upper: [whole] };
+  if (movingOut) {
+    // The dodge goes on getting up while the walk or run takes the body over, all of it by the end of the dodge.
+    const into = share(time, (state === 'roll' ? ROLL : BACKSTEP).moveFrom, fighter.duration);
+    const taken = into * into * (3 - 2 * into);
+    const both = [...moving.map((sample) => ({ ...sample, weight: sample.weight * taken })), { ...whole, weight: 1 - taken }];
+    return { key, fade, lower: both, upper: both };
+  }
+  return { key, fade, lower: state === 'tonic' ? moving : [whole], upper: [whole] };
 }
 
 /** Every clip the game can ask for. */

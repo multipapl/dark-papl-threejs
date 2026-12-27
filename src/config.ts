@@ -61,7 +61,7 @@ export const STAMINA = {
   sprintCost: 14, // per second
 };
 
-export const ROLL = { ...dodge('dodge_roll'), distance: 4, stamina: 20 };
+export const ROLL = { ...dodge('dodge_roll'), distance: 3, stamina: 20 };
 export const BACKSTEP = { ...dodge('dodge_back'), distance: 1.8, stamina: 12 };
 
 export type Attack = {
@@ -100,6 +100,7 @@ export const COMBAT = {
   finishRange: 1.4, // an open enemy this close in front is always hit
   finishAngle: 0.7,
   backstabRange: 1.4,
+  rollMomentum: 0.35, // a rolling attack loses the speed of the roll over this long
   rollFollowUp: 0.2, // a light attack this soon after a roll is a rolling attack
   stagger: 0.45,
   guardBreak: 1.4,

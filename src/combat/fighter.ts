@@ -33,6 +33,8 @@ export type Side = 'f' | 'b' | 'l' | 'r';
 export type Tail = { clip: string; at: number; rate: number; end: number; weapon: WeaponId; twoHanded: boolean };
 
 const NOWHERE = new Vector3();
+/** Two speeds as one: nearly the faster of them, and no corner where they cross. */
+const faster = (a: number, b: number) => (a ** 4 + b ** 4) ** 0.25;
 
 /** Health, stamina and the combat state machine. Same rules for the player and every enemy. */
 export class Fighter {
@@ -71,6 +73,7 @@ export class Fighter {
   private sinceRoll = Infinity;
   private exhausted = false; // sprinted to zero, the button has to be released first
   private direction = new Vector3(); // of the current dodge
+  private entry = 0; // the speed a dodge, or the blow out of a roll, was started with, m/s
   private alreadyHit = new Set<Fighter>();
   private queued?: { action: Action; age: number };
 
@@ -309,6 +312,7 @@ export class Fighter {
     this.blocking = false;
     this.tail = undefined;
     this.movingOut = false;
+    this.entry = 0;
     this.alreadyHit.clear();
   }
 
@@ -372,9 +376,9 @@ export class Fighter {
     }
   }
 
-  /** What is left of the clip of a swing or a hit, from where it stands `time` seconds into the state. */
+  /** What is left of the clip of a move, from where it stands `time` seconds into the state. */
   private rest(time: number): Tail | undefined {
-    if (this.state !== 'attack' && this.state !== 'bounce' && this.state !== 'stagger') return undefined;
+    if (!['attack', 'bounce', 'stagger', 'roll', 'backstep'].includes(this.state)) return undefined;
     const { clip, at } = moveClip(this, time);
     const rate = (moveClip(this, this.duration).at - moveClip(this, this.duration - 1 / 60).at) * 60;
     return { clip, at, rate, end: clipEnd(clip), weapon: this.weapon, twoHanded: this.twoHanded };
@@ -403,6 +407,7 @@ export class Fighter {
       if (rolling) this.direction.copy(intent.move).normalize();
       else this.direction.copy(this.character.forward).negate();
       this.enter(rolling ? 'roll' : 'backstep');
+      if (rolling) this.entry = this.character.speed;
       this.useStamina(rolling ? ROLL.stamina : BACKSTEP.stamina);
     } else if (action === 'use') {
       this.enter('throw');
@@ -417,6 +422,7 @@ export class Fighter {
       this.attack = action === 'strong' ? 'strong' : light;
       // Only the player's: whoever has to be read and dodged keeps the whole windup.
       this.chained = this.kind === 'player' && (from === 'attack' || from === 'roll' || this.attack === 'rolling');
+      if (this.attack === 'rolling') this.entry = this.character.speed;
       this.useStamina(this.timing.stamina);
     }
     return true;
@@ -490,32 +496,40 @@ export class Fighter {
 
     if (state === 'roll' || state === 'backstep') {
       // A dodge goes in any direction and as far as the panel says: the clip only gives how that is spread over time.
+      const dodge = state === 'roll' ? ROLL : BACKSTEP;
       const [start, end] = [rootAt(clip, from), rootAt(clip, to)];
       const whole = [end[0] - start[0], end[1] - start[1]];
       const [was, is] = [rootAt(clip, moveClip(this, since).at), rootAt(clip, at)];
       const part = ((is[0] - was[0]) * whole[0] + (is[1] - was[1]) * whole[1]) / dt / (whole[0] ** 2 + whole[1] ** 2);
-      velocity = this.direction.clone().multiplyScalar(part * (state === 'roll' ? ROLL : BACKSTEP).distance);
       if (state === 'roll') face = this.direction;
       turnRate = 30;
 
       const stick = intent.move.length();
       const pace = stick * (intent.sprint && !this.exhausted ? sprintSpeed : moveSpeed);
-      this.movingOut = stick > 0 && this.time >= (state === 'roll' ? ROLL : BACKSTEP).moveFrom;
+      // Under the dodge lies the speed it was started with, which goes over into what the stick asks for. The faster of
+      // the two leads and the slower hardly counts: it speeds up out of the run and comes back to it, without a dip.
+      const under = MathUtils.lerp(this.entry, state === 'roll' ? pace : 0, MathUtils.smoothstep(this.time, 0, dodge.duration));
+      const speed = faster(part * dodge.distance, under);
+      velocity = this.direction.clone().multiplyScalar(speed);
+
+      this.movingOut = stick > 0 && this.time >= dodge.moveFrom;
       if (this.movingOut) {
-        velocity = intent.move.clone().normalize().multiplyScalar(pace);
+        velocity = intent.move.clone().normalize().multiplyScalar(state === 'roll' ? speed : pace);
         face = intent.face ?? velocity;
         turnRate = undefined;
         snap = false;
-      } else if (state === 'roll') {
-        // A roll keeps the speed it was started with, and past its peak never gets slower than the stick asks for.
-        if (this.time === 0) velocity = this.direction.clone().multiplyScalar(character.speed);
-        else if (this.time > ROLL.duration * 0.3 && velocity.length() < pace) velocity = this.direction.clone().multiplyScalar(pace);
       }
     } else if (state === 'throw') {
       if (!this.threw && this.time <= THROW.at) face = intent.face ?? intent.move;
     } else if (this.attackPhase === 'windup' && this.time < this.timing.windup * COMBAT.aimPart) {
       face = intent.face ?? intent.move;
       turnRate = COMBAT.attackTurnRate;
+    }
+    // A blow out of a roll does not stop dead: the run of the roll dies away in its windup, under the step of the blow.
+    if (state === 'attack' && this.entry > 0) {
+      const ahead = Math.max(velocity.dot(character.forward), 0);
+      const under = this.entry * (1 - MathUtils.smoothstep(this.time, 0, COMBAT.rollMomentum));
+      velocity.addScaledVector(character.forward, faster(ahead, under) - ahead);
     }
     character.step(dt, velocity, { face, turnRate, snap });
   }

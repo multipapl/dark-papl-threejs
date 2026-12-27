@@ -27,6 +27,9 @@ const SWING_PEAK = { sword: 0.072, hammer: 0.175 } as const;
 // Footstep bone detection (heights relative to the character's origin at the feet, metres).
 const FOOT_LIFT = 0.05; // foot must rise this high before a landing counts
 const FOOT_LAND = 0.018; // landing triggers as a lifted foot drops onto the floor
+const FOOT_LAND_VY = -0.04; // slow backward walks settle onto FOOT_LAND more gently than -0.1
+const FOOT_MIN_SWING = 0.04; // forward bone travel (m) along the walk direction for slow idle-blended walks that stay below FOOT_LIFT
+const FOOT_SWING_MAX_SPEED = 1.6; // above walk speed every stride clears FOOT_LIFT
 const FOOT_MIN_GAP = 0.22; // minimum seconds between two steps of the same foot
 const ROLL_CONTACT_Y = 0.30; // torso height (spine_03 / pelvis) where the back meets the floor in a roll
 
@@ -73,6 +76,7 @@ const AMBIENT = {
 type FootTracker = {
   bone: Object3D;
   lifted: boolean;
+  swing: number; // metres moved forward along the walk direction during the current swing
   sinceStep: number;
   peakSpeed: number;
   prev: Vector3;
@@ -271,6 +275,7 @@ export class GameAudio {
       const makeFoot = (bone: Object3D): FootTracker => ({
         bone,
         lifted: false,
+        swing: 0,
         sinceStep: FOOT_MIN_GAP,
         peakSpeed: 0,
         prev: boneInCharacter(bone, root, new Vector3()),
@@ -365,6 +370,13 @@ export class GameAudio {
   /** Plays a step when a lifted foot bone lands back near the ground, with hysteresis and per-foot cooldown. */
   private trackBoneFeet(fighter: Fighter, feet: [FootTracker, FootTracker], root: Object3D, pos: Vector3, dt: number, teleported: boolean): void {
     const canStep = fighter.character.onGround && fighter.alive && !teleported;
+    const bodySpeed = fighter.character.speed;
+    // Slow walks blended with idle slerp the foot underground and below FOOT_LIFT; follow its swing along the travel direction instead.
+    const slowWalk = (fighter.state === 'free' || fighter.state === 'tonic') && bodySpeed >= 0.25 && bodySpeed < FOOT_SWING_MAX_SPEED;
+    const inv = slowWalk ? 1 / bodySpeed : 0;
+    const dirX = fighter.character.drift.left * inv;
+    const dirZ = fighter.character.drift.ahead * inv;
+
     for (const foot of feet) {
       boneInCharacter(foot.bone, root, bonePos);
       foot.sinceStep += dt;
@@ -373,19 +385,38 @@ export class GameAudio {
 
       if (!canStep) {
         foot.lifted = false;
+        foot.swing = 0;
         foot.peakSpeed = 0;
         foot.prev.copy(bonePos);
         continue;
       }
 
-      if (bonePos.y >= FOOT_LIFT) foot.lifted = true;
-      if (foot.lifted && vy < 0) foot.peakSpeed = Math.max(foot.peakSpeed, footSpeed);
-
-      if (foot.lifted && bonePos.y <= FOOT_LAND && vy < -0.1 && foot.sinceStep >= FOOT_MIN_GAP) {
-        foot.lifted = false;
-        foot.sinceStep = 0;
-        this.playFootstep(fighter, pos, foot.peakSpeed);
-        foot.peakSpeed = 0;
+      if (bonePos.y >= FOOT_LIFT) {
+        foot.lifted = true;
+        foot.swing = 0;
+      }
+      if (foot.lifted) {
+        if (vy < 0) foot.peakSpeed = Math.max(foot.peakSpeed, footSpeed);
+        if (bonePos.y <= FOOT_LAND && vy < FOOT_LAND_VY && foot.sinceStep >= FOOT_MIN_GAP) {
+          foot.lifted = false;
+          foot.sinceStep = 0;
+          this.playFootstep(fighter, pos, foot.peakSpeed);
+          foot.peakSpeed = 0;
+        }
+      } else if (slowWalk && foot.sinceStep >= FOOT_MIN_GAP) {
+        const along = (bonePos.x - foot.prev.x) * dirX + (bonePos.z - foot.prev.z) * dirZ;
+        if (along > 0) {
+          foot.swing += along;
+        } else {
+          if (foot.swing >= FOOT_MIN_SWING) {
+            foot.sinceStep = 0;
+            this.playFootstep(fighter, pos, foot.peakSpeed);
+            foot.peakSpeed = 0;
+          }
+          foot.swing = 0;
+        }
+      } else {
+        foot.swing = 0;
       }
       foot.prev.copy(bonePos);
     }
@@ -398,7 +429,7 @@ export class GameAudio {
         // Settling foot at the edge of a stop/blend: only play quietly if the foot actually came down firmly.
         if (footSpeed > 0.7) this.play('stepWalk', pos, { gain: MathUtils.clamp(footSpeed / 3.5, 0.28, 0.55) });
       } else if (bodySpeed < 2.6) {
-        this.play('stepWalk', pos, { gain: MathUtils.clamp(bodySpeed / 1.5, 0.5, 1) });
+        this.play('stepWalk', pos, { gain: MathUtils.clamp(bodySpeed / 1.5, 0.35, 1) });
       } else if (bodySpeed < 5.0) {
         this.play('stepRun', pos);
       } else {

@@ -26,6 +26,7 @@ export class EnemyBrain {
   private side = 1;
   private guarding = false;
   private combo = false;
+  private swung = false; // and has not come to itself yet
   private sinceLook = Infinity;
   private sinceSeen = Infinity;
   private seen = false;
@@ -39,7 +40,7 @@ export class EnemyBrain {
   }
 
   reset(): void {
-    this.alerted = this.guarding = this.combo = this.seen = false;
+    this.alerted = this.guarding = this.combo = this.swung = this.seen = false;
     this.pause = 0;
     this.sinceLook = this.sinceSeen = Infinity;
     this.way = undefined;
@@ -97,9 +98,13 @@ export class EnemyBrain {
       return { move: new Vector3(), face, aimAt: player, action: 'light' };
     }
     if (this.self.state !== 'free') {
+      this.swung = this.self.state === 'attack';
       if (this.self.state !== 'attack') this.combo = false; // bounced off a shield or hit: the chain is over
       return { move: new Vector3(), face, aimAt: this.seen ? player : undefined, block: this.guarding }; // the shield stays up through a blow on it
     }
+    // A moment after a swing it does not turn: whoever got behind it has time for a backstab.
+    this.swung &&= this.self.time < ENEMY.rest;
+    if (this.swung) return { ...stand, block: this.guarding };
     if (!this.seen) return { move: ahead, face };
 
     this.pause -= dt;

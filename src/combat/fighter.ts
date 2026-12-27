@@ -662,7 +662,7 @@ export class Fighter {
   }
 
   private move(dt: number, intent: Intent, since: number): void {
-    const { moveSpeed, sprintSpeed } = this.stats;
+    const { moveSpeed, sprintSpeed, pivot } = this.stats;
     const { character, state } = this;
 
     if (state === 'free' || state === 'tonic') {
@@ -672,13 +672,13 @@ export class Fighter {
       const { tail } = this;
       if (!tail) {
         const velocity = intent.move.clone().multiplyScalar(speed);
-        character.step(dt, velocity, { face: this.sprinting ? undefined : intent.face });
+        character.step(dt, velocity, { face: this.sprinting ? undefined : intent.face, turnSpeed: pivot });
         return;
       }
       const was = rootAt(tail.clip, tail.at);
       tail.at = Math.min(tail.at + tail.rate * dt, tail.end);
       if (tail.at >= tail.end) this.tail = undefined;
-      character.step(dt, this.carried(was, rootAt(tail.clip, tail.at), dt), { face: intent.face ?? NOWHERE, snap: true });
+      character.step(dt, this.carried(was, rootAt(tail.clip, tail.at), dt), { face: intent.face ?? NOWHERE, turnSpeed: pivot, snap: true });
       return;
     }
 

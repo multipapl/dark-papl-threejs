@@ -45,6 +45,7 @@ export type FighterStats = {
   tonics: number; // healing charges
   motes: number; // currency the player gets for killing it
   executes?: boolean; // a light attack from behind, or on one that is open, is a paired blow
+  pivot?: number; // rad/s on its feet between blows. Without it the turn is the quick one of the player, CHARACTER.turnRate
   // How an enemy aims a blow. Without `turn` it is the player's aim, see COMBAT.aimPart.
   turn?: number; // rad/s while winding up, a heavy weapon divides it by its time
   commit?: number; // seconds before the blade comes when the direction is fixed
@@ -53,7 +54,7 @@ export type FighterStats = {
 
 export const FIGHTERS = {
   player: { health: 100, stamina: 100, poise: 0, moveSpeed: 4, sprintSpeed: 6.5, damage: 1, windup: 1, tonics: 4, motes: 0, executes: true },
-  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0, motes: 40, turn: 3.5, commit: 0.12, lead: 0.2 },
+  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0, motes: 40, turn: 3.5, pivot: 4.5, commit: 0.12, lead: 0.2 },
   dummy: { health: 400, stamina: 100, poise: 1000, moveSpeed: 0, sprintSpeed: 0, damage: 0, windup: 1, tonics: 0, motes: 5 },
 } satisfies Record<string, FighterStats>;
 
@@ -145,6 +146,7 @@ export const ENEMY = {
   sight: 9, // in front of it, with nothing in between
   hearing: 3.5, // all around, of somebody running: in proportion for other speeds, nothing of somebody standing
   viewAngle: 1.3, // to each side
+  rest: 0.3, // seconds after a swing before it turns again: the time to get at its back
   patience: 5, // seconds without seeing the player before it gives up
   leash: 20, armReach: 1, waitDistance: 2.8, minPause: 0.6, maxPause: 2, throwFrom: 4, strongChance: 0.3, comboChance: 0.4, guardChance: 0.35,
 };

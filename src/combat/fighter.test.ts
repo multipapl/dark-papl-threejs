@@ -766,3 +766,19 @@ test('a sentry with its back turned hears a run, but is walked up on and struck 
   const { walk, run, sprint } = Object.fromEntries(struck);
   assert.ok(walk >= 18 && run <= 2 && sprint <= 2, JSON.stringify(struck));
 });
+
+test('a sentry leaves its back open for a moment after a swing, and then turns', () => {
+  const { player, enemy, run } = duel();
+  const brain = new EnemyBrain(enemy, physics);
+  const step = () => run(PHYSICS.step, () => IDLE, () => brain.think(PHYSICS.step, player, []));
+  for (let i = 0; i < 1200 && enemy.state !== 'attack'; i++) step();
+  for (let i = 0; i < 1200 && enemy.state === 'attack'; i++) step(); // a combo goes on by itself
+  assert.equal(enemy.state, 'free');
+  const { position, forward } = enemy.character;
+  player.reset(position.clone().addScaledVector(forward, -1.2).toArray());
+  let open = 0;
+  const behind = () => enemy.character.forward.angleTo(player.character.position.clone().sub(position).setY(0)) > Math.PI - COMBAT.backstabAngle;
+  for (; open < 300 && behind(); open++) step();
+  const seconds = open * PHYSICS.step;
+  assert.ok(seconds > 0.35 && seconds < 0.8, `${seconds} s`);
+});

@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, COMBAT, FIGHTERS, RAGDOLL, ROLL, SKY, SUN } from '../config.ts';
+import { CHEATS, COMBAT, ENEMY, FIGHTERS, RAGDOLL, ROLL, SKY, SUN } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { TRIAL } from '../marks.ts';
@@ -57,14 +57,12 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     combat.add(COMBAT, 'backstabStill').name('backstab: stick let go');
     combat.add(COMBAT, 'chargePart', 0.2, 1, 0.05).name('held strong: slow part');
     combat.add(COMBAT, 'chargeSlowest', 0.05, 1, 0.05).name('held strong: slowest');
-    combat.add(COMBAT, 'commit', 0, 0.4, 0.01).name('swing kept, s before');
-    combat.add(COMBAT, 'clashGap', 0, 0.4, 0.01).name('clash: gap, m');
-    combat.add(COMBAT, 'clashTime', 0, 0.2, 0.01).name('clash: apart, s');
-    combat.add(COMBAT, 'clashWins', 1, 3, 0.05).name('clash: heavier by');
 
+    gui.addFolder('ENEMY').add(ENEMY, 'rest', 0, 1, 0.05).name('stands after a swing, s');
     const sentry = gui.addFolder('FIGHTERS.sentry');
     sentry.add(FIGHTERS.sentry, 'windup', 1, 4, 0.1).name('windup (slower)');
     sentry.add(FIGHTERS.sentry, 'damage', 0, 3, 0.1);
+    sentry.add(FIGHTERS.sentry, 'pivot', 1, 12, 0.5).name('turns between blows, rad/s');
     sentry.add(FIGHTERS.sentry, 'turn', 0, 12, 0.5).name('aim turns, rad/s');
     sentry.add(FIGHTERS.sentry, 'commit', 0, 0.6, 0.01).name('aim fixed, s before');
     sentry.add(FIGHTERS.sentry, 'lead', 0, 0.5, 0.05).name('aims ahead, s');

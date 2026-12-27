@@ -62,6 +62,8 @@ placeholders, add each new one there.
 - **Walking aside does not save from an enemy's blow.** It turns after its target (`aimAt` of the intent) until `commit` s before
   the blade, at most `turn` rad/s (a heavy weapon slower), a little ahead of them (`lead`), in `FIGHTERS`. A dodge is not
   followed. The player's own aim is `COMBAT.aimPart`.
+- **An enemy's back can be reached in a fight.** After a swing it does not turn for `ENEMY.rest`, then at most `pivot` rad/s:
+  slow enough for a backstab after a roll past it, too fast to be circled for ever.
 - **The owner describes feel in words**, the agent turns it into numbers. Keep only a handful of
   controls on the debug panel, for what is being tried right now.
 - **The dead are limp bodies**, physics and not a pose made by code: the start of the `death` clip, then capsules on joints.

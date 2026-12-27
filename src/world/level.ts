@@ -45,14 +45,6 @@ export function addBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector
   scene.add(crystal, light);
 }
 
-/** Something to pick up: a small pale light. */
-export function createPickup(scene: Scene, [x, y, z]: Vector3Tuple): Mesh {
-  const mesh = new Mesh(new OctahedronGeometry(0.1), new MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfe9ff, emissiveIntensity: 5 }));
-  mesh.position.set(x, y + 0.35, z);
-  scene.add(mesh);
-  return mesh;
-}
-
 /** What a dead player leaves behind: a ring of light with the lost motes. */
 export function createRemnant(scene: Scene): Group {
   const ring = new Mesh(new TorusGeometry(0.38, 0.03, 8, 40), new MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa63d, emissiveIntensity: 4 }));

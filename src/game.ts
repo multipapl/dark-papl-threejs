@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Vector3, type Group, type Mesh, type Scene, type Vector3Tuple } from 'three';
+import { Vector3, type Group, type Scene, type Vector3Tuple } from 'three';
 import type { SoundEvent } from './audio.ts';
 import { canSee, EnemyBrain } from './combat/enemy-brain.ts';
 import { Fighter, type HitResult } from './combat/fighter.ts';
@@ -14,12 +14,13 @@ import type { Menu } from './core/menu.ts';
 import { beaconMenu, mainMenu } from './game-menus.ts';
 import { describeLoot, type Loot, type WeaponId } from './items.ts';
 import type { Progress } from './progress.ts';
-import { createLevel, createPickup, createRemnant, type Level, type Spot } from './world/level.ts';
+import { createLevel, createRemnant, type Level, type Spot } from './world/level.ts';
 import type { Mover } from './world/mover.ts';
+import { createPickup, type PickupVisual } from './world/pickup.ts';
 
 type Enemy = { fighter: Fighter; body: BodyId; brain: EnemyBrain; spawn: Spot; paid: boolean };
 
-type Pickup = { id?: string; loot: Loot; mesh: Mesh }; // no id: dropped by an enemy, not saved
+type Pickup = { id?: string; loot: Loot; visual: PickupVisual }; // no id: dropped by an enemy, not saved
 
 /** The rules: who fights whom, lock-on, checkpoints, motes, death. */
 export class Game {
@@ -34,6 +35,7 @@ export class Game {
   readonly projectiles: Projectiles;
   onSound?: (event: SoundEvent) => void;
   private pickups: Pickup[];
+  private fadingPickups: PickupVisual[] = [];
   private scene: Scene;
   private sinceSave = 0;
   private level: Level;
@@ -68,11 +70,21 @@ export class Game {
       return { fighter, body, brain: new EnemyBrain(fighter, physics), spawn: spot, paid: false };
     });
     for (const fighter of this.fighters) scene.add(fighter.character.object);
+    this.physics.step(); // ray casts see the level only after a step
     this.pickups = this.level.pickups
       .filter(({ id }) => !progress.taken.includes(id))
-      .map(({ id, loot, position }) => ({ id, loot, mesh: createPickup(scene, position) }));
+      .map(({ id, loot, position }) => ({ id, loot, visual: this.spawnPickup(position, loot) }));
     this.placeRemnant();
     this.returnPlayer();
+  }
+
+  /** Aligns a pickup with the floor below it (slopes and steps). */
+  private spawnPickup(position: Vector3Tuple, loot: Loot): PickupVisual {
+    const [x, y, z] = position;
+    const hit = this.physics.castRayAndGetNormal(new RAPIER.Ray({ x, y: y + 0.35, z }, { x: 0, y: -1, z: 0 }), 0.9, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+    if (!hit) return createPickup(this.scene, position, loot);
+    const { x: nx, y: ny, z: nz } = hit.normal;
+    return createPickup(this.scene, [x, y + 0.35 - hit.timeOfImpact, z], loot, [nx, ny, nz]);
   }
 
   /** Puts the player back where they left the game, or at the beacon. */
@@ -130,10 +142,18 @@ export class Game {
     if (!this.player.alive && this.player.time > RULES.respawnDelay) this.restart();
   }
 
-  render(alpha: number): void {
+  render(alpha: number, frameTime = 0): void {
     for (const fighter of this.fighters) fighter.character.render(alpha);
     for (const mover of this.level.movers) mover.render(alpha);
     this.projectiles.render(alpha);
+    const playerPos = this.player.character.position;
+    for (const { visual } of this.pickups) visual.update(frameTime, playerPos);
+    for (let i = this.fadingPickups.length - 1; i >= 0; i--) {
+      if (this.fadingPickups[i].update(frameTime, playerPos)) {
+        this.fadingPickups[i].dispose();
+        this.fadingPickups.splice(i, 1);
+      }
+    }
   }
 
   private moveLevel(dt: number): void {
@@ -221,7 +241,7 @@ export class Game {
       const { position } = enemy.fighter.character;
       if (enemy.fighter.kind === 'sentry' && Math.random() < RULES.shardChance && this.hasFloorUnder(position)) {
         const loot: Loot = { consumable: 'shard', count: RULES.shardCount };
-        this.pickups.push({ loot, mesh: createPickup(this.scene, position.toArray()) });
+        this.pickups.push({ loot, visual: this.spawnPickup(position.toArray(), loot) });
       }
       this.save();
     }
@@ -259,7 +279,7 @@ export class Game {
     const { position } = this.player.character;
     const near = ([x, y, z]: Vector3Tuple, range = RULES.interactRange) => Math.hypot(x - position.x, y - position.y, z - position.z) < range;
     const beacon = this.level.beacons.findIndex((item) => near(item.position));
-    const pickup = this.pickups.find((item) => near(item.mesh.position.toArray()));
+    const pickup = this.pickups.find((item) => near(item.visual.mesh.position.toArray()));
 
     const mover = this.level.movers.find((item) => !item.moving && (item.kind === 'lift' ? near(item.farEnd.toArray(), RULES.liftRange) : !item.up && near(item.at.toArray())));
 
@@ -280,8 +300,9 @@ export class Game {
       this.progress.take(pickup.loot);
       if (pickup.id) this.progress.taken.push(pickup.id);
       this.pickups = this.pickups.filter((item) => item !== pickup);
-      this.scene.remove(pickup.mesh);
-      this.onSound?.({ kind: 'pickup', at: pickup.mesh.position });
+      pickup.visual.collect();
+      this.fadingPickups.push(pickup.visual);
+      this.onSound?.({ kind: 'pickup', at: pickup.visual.mesh.position });
       this.message = { text: describeLoot(pickup.loot), age: 0, icon: 'weapon' in pickup.loot ? pickup.loot.weapon : pickup.loot.consumable };
       this.save();
     } else if (this.interaction === 'beacon') {

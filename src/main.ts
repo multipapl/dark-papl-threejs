@@ -67,7 +67,7 @@ function render(alpha: number, frameTime: number) {
     view.rotate(mouse.x * CAMERA.mouseSensitivity, mouse.y * CAMERA.mouseSensitivity);
     view.rotate(look.x * CAMERA.stickSpeed * frameTime, look.y * CAMERA.stickSpeed * frameTime);
   }
-  game.render(alpha);
+  game.render(alpha, frameTime);
   for (const body of bodies) body.update(frameTime);
   view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
   view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this

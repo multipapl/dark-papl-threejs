@@ -92,7 +92,7 @@ placeholders, add each new one there.
 | Use item (tonic) | Square | R | done |
 | Interact, choose in a menu | Cross | E | done |
 | Move in a menu / leave it | D-pad or left stick / Circle | Arrows or W S / Backspace | done |
-| Both hands on the weapon | Triangle | T | done |
+| Both hands on the weapon | Triangle | | off: no clips where both hands hold it. The rules and the `_2h` clips are still there |
 | Next weapon / next item | D-pad right / down | X / V | done |
 | Next spell / left hand | D-pad up / left | | |
 | Equipment menu, the world keeps going | Options | I | done |

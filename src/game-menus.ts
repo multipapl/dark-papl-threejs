@@ -56,7 +56,6 @@ const CONTROLS: [group: string, rows: [string, string][]][] = [
     ['Block', 'L1  /  Right button'],
     ['Parry, then hit for a critical', 'L2  /  C'],
     ['Backstab', 'Light attack close behind'],
-    ['Hold the weapon in both hands', 'Triangle  /  T'],
   ]],
   ['Items', [
     ['Use the item', 'Square  /  R'],

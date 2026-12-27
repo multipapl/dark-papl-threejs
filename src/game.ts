@@ -162,7 +162,6 @@ export class Game {
     if (!inMenu && input.pressed('nextItem')) progress.switchItem();
     if (player.state === 'free') {
       if (!inMenu && input.pressed('nextWeapon')) progress.switchWeapon();
-      if (!inMenu && input.pressed('twoHand')) player.twoHanded = !player.twoHanded;
       player.weapon = progress.weapon; // never changes in the middle of a swing
       player.activeItem = progress.activeItem;
     }

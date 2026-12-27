@@ -22,7 +22,6 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Moves of each weapon | With one hand every weapon swings its own way (dagger and sword share the first two cuts), with both hands they share one. The body goes exactly as far as the feet step |
 | A blow on a shield | Hit a sentry that holds its shield up: a light, running or rolling swing bounces back, a charged one does not. Block with your own shield and answer at once |
 | Hit reactions | Get hit from the front, the side or behind: each reads differently, a heavy blow pushes further |
-| Both hands on the weapon | More damage, blocking costs more stamina |
 | Lock-on | Lock, then flick the right stick to change the target |
 | Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |
 | Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |
@@ -52,6 +51,8 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 
 Done with placeholders: models, rig and clips for every state. Left:
 
+- Both hands on the weapon: the rules work (`Fighter.twoHanded`), the button is off until there are clips where both hands
+  really hold it. The shield then goes on the back
 - Clips we do not have: a throw (now it is the old parry), a two-handed block, two-handed and heavy-weapon
   attacks, a straight step back (made here from a diagonal hop), a recoil off a shield (made here from each swing)
 - Clips of the bought pack with no mechanic yet: jump, air and plunging attacks, sit, buff, executions, knockdown

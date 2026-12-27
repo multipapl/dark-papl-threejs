@@ -65,9 +65,6 @@ test('weapons switch only between owned ones and change the swing', async () => 
   wait(0.05);
   assert.equal(game.player.weapon, 'maul');
   assert.ok(game.player.timing.damage > sword.damage && game.player.timing.windup > sword.windup);
-  const oneHand = game.player.timing.damage;
-  press('twoHand');
-  assert.ok(game.player.timing.damage > oneHand);
 });
 
 test('equipping a weapon from the other slot swaps them, the first slot is never empty', () => {

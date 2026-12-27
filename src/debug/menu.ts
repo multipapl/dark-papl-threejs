@@ -43,6 +43,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     const audio = gui.addFolder('AUDIO');
     audio.add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
     audio.add(AUDIO, 'killSound', { none: 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6 }).name('kill sound');
+    audio.add(AUDIO, 'clashSound', { random: 0, '1': 1, '2': 2, '3': 3, '4': 4 }).name('clash sound');
 
     gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
 

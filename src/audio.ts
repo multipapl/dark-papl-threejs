@@ -5,11 +5,12 @@ import { FALL } from './config.ts';
 import type { Game } from './game.ts';
 import type { WeaponId } from './items.ts';
 
-/** Master volume and selectable kill sound (0 = none, 1-6) edited live by the debug panel. */
-export const AUDIO = { volume: 0.8, killSound: 6 };
+/** Master volume and selectable kill/clash sounds edited live by the debug panel. */
+export const AUDIO = { volume: 0.8, killSound: 6, clashSound: 0 };
 
 export type SoundEvent =
   | { kind: 'hit'; result: Exclude<HitResult, 'missed'>; at: Vector3; weapon?: WeaponId; broken?: boolean }
+  | { kind: 'clash'; at: Vector3; heavy: boolean }
   | { kind: 'throw' | 'pickup' | 'beacon' | 'motes' | 'door'; at: Vector3 };
 
 type SoundDef = { gain: number; pitch: number; files: readonly string[]; ref?: number };
@@ -59,6 +60,7 @@ const SOUNDS = {
   blockShield: { gain: 1.00, pitch: 0.06, files: takes('block-shield', [1, 2, 3, 4]), ref: 6 },
   guardBreak: { gain: 1.10, pitch: 0.05, files: takes('guard-break', [1, 2, 3, 4]), ref: 7 },
   parryDeflect: { gain: 1.15, pitch: 0.05, files: takes('parry-deflect', [1, 2, 3, 4]), ref: 8 },
+  clash: { gain: 1.15, pitch: 0.04, files: takes('clash', [1, 2, 3, 4]), ref: 8 },
   staggerGrunt: { gain: 0.44, pitch: 0.07, files: takes('stagger-grunt', [1, 2, 3, 4]) },
   deathCollapse: { gain: 0.68, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
   kill: { gain: 1.28, pitch: 0.02, files: takes('kill', [1, 2, 3, 4, 5, 6]), ref: 14 },
@@ -228,6 +230,9 @@ export class GameAudio {
         if (!event.broken) this.play('blockShield', event.at);
       } else if (event.result === 'critical') this.play('hitCritical', event.at);
       else this.play(event.weapon === 'maul' ? 'hitBlunt' : 'hitSlash', event.at);
+    } else if (event.kind === 'clash') {
+      const file = AUDIO.clashSound > 0 ? `sfx/clash-${AUDIO.clashSound}.mp3` : undefined;
+      this.play('clash', event.at, { file, gain: event.heavy ? 1.2 : 1, pitch: event.heavy ? 0.86 : 1 });
     } else if (event.kind === 'throw') {
       this.play('shardThrow', event.at);
     } else if (event.kind === 'pickup') {

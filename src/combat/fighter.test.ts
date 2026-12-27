@@ -164,26 +164,45 @@ test('lock-on takes the enemy nearest to the view centre and switches by side', 
   assert.equal(switchTarget(Math.PI, from, all, middle, -1), left);
 });
 
-test('a human reaction is enough to roll away from a whole combo, in any direction', () => {
-  // 0.25 s to react plus 0.1 s to let the button go, up to a rather late 0.6 s.
-  for (const reaction of [0.35, 0.45, 0.6]) {
-    for (const [x, z] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
-      const { player, enemy, results } = duel();
-      const move = new Vector3(x, 0, z);
-      for (let i = 0; i < 2.5 / PHYSICS.step; i++) {
-        const swinging = enemy.attackPhase === 'windup';
-        const dodge = swinging && enemy.time >= reaction && enemy.time < reaction + PHYSICS.step;
-        // The enemy keeps aiming and always continues the combo.
-        const face = player.character.position.clone().sub(enemy.character.position).setY(0);
-        const action = i === 0 || (enemy.attack === 'light1' && enemy.attackPhase === 'recovery') ? 'light' : undefined;
-        player.step(PHYSICS.step, { move: dodge ? move : new Vector3(), action: dodge ? 'dodge' : undefined });
-        enemy.step(PHYSICS.step, { move: new Vector3(), face, action });
-        const result = enemy.tryHit(player);
-        if (result !== 'missed') results.push(result);
-        separate([player, enemy]);
-        physics.step();
+test('a human reaction is enough to roll away from any blow, in any direction', () => {
+  // 0.25 s to react plus 0.1 s to let the button go, up to a rather late 0.6 s, as long as the blade has not come by then.
+  for (const weapon of WEAPON_IDS) {
+    for (const [first, combo] of [['light', false], ['light', true], ['strong', false]] as const) {
+      for (const reaction of [0.35, 0.45, 0.6]) {
+        for (const [x, z] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
+          const { player, enemy, results } = duel();
+          enemy.weapon = weapon;
+          for (let i = 0; i < 4 / PHYSICS.step; i++) {
+            const dodge = enemy.attackPhase === 'windup' && enemy.time >= reaction && enemy.time < reaction + PHYSICS.step;
+            if (i === 1 && reaction > enemy.timing.windup - 0.05) break;
+            // The enemy keeps aiming and, in a combo, goes on.
+            const action = i === 0 ? first : combo && enemy.attack === 'light1' && enemy.attackPhase === 'recovery' ? 'light' : undefined;
+            player.step(PHYSICS.step, { move: dodge ? new Vector3(x, 0, z) : new Vector3(), action: dodge ? 'dodge' : undefined });
+            enemy.step(PHYSICS.step, { move: new Vector3(), aimAt: player, action });
+            const result = enemy.tryHit(player);
+            if (result !== 'missed') results.push(result);
+            separate([player, enemy]);
+            physics.step();
+          }
+          assert.deepEqual(results, [], `${weapon} ${first}${combo ? ' combo' : ''}: hit after reacting in ${reaction} s, rolling to ${x}, ${z}`);
+        }
       }
-      assert.deepEqual(results, [], `hit after reacting in ${reaction} s, rolling to ${x}, ${z}`);
+    }
+  }
+});
+
+test('walking aside does not save from the blow of a sentry', () => {
+  for (const weapon of ['sword', 'axe', 'maul', 'glaive'] as const) {
+    for (const action of ['light', 'strong'] as const) {
+      for (const side of [-0.4, 0.4]) {
+        const { player, enemy, results, run } = duel();
+        enemy.weapon = weapon;
+        run(3, () => {
+          const out = player.character.position.clone().sub(enemy.character.position).setY(0).normalize();
+          return { move: new Vector3(out.z * side, 0, -out.x * side), face: out.negate() };
+        }, (i) => ({ ...IDLE, aimAt: player, action: i === 0 ? action : undefined }));
+        assert.deepEqual(results, ['hit'], `${weapon} ${action} to ${side}`);
+      }
     }
   }
 });

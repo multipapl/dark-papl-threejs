@@ -33,11 +33,15 @@ export type FighterStats = {
   windup: number; // multiplier, above 1 = easier to read and dodge
   tonics: number; // healing charges
   motes: number; // currency the player gets for killing it
+  // How an enemy aims a blow. Without `turn` it is the player's aim, see COMBAT.aimPart.
+  turn?: number; // rad/s while winding up, a heavy weapon divides it by its time
+  commit?: number; // seconds before the blade comes when the direction is fixed
+  lead?: number; // seconds of the target's movement that are aimed ahead of it
 };
 
 export const FIGHTERS = {
   player: { health: 100, stamina: 100, poise: 0, moveSpeed: 4, sprintSpeed: 6.5, damage: 1, windup: 1, tonics: 4, motes: 0 },
-  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0, motes: 40 },
+  sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0, motes: 40, turn: 3.5, commit: 0.12, lead: 0.2 },
   dummy: { health: 400, stamina: 100, poise: 1000, moveSpeed: 0, sprintSpeed: 0, damage: 0, windup: 1, tonics: 0, motes: 5 },
 } satisfies Record<string, FighterStats>;
 
@@ -93,8 +97,8 @@ export const COMBAT = {
   chargeTime: 1, // holding the strong attack up to this long
   chargeTurnRate: 3, // aiming while the charge is gathered
   chargeDamage: 1.8, // multiplier at full charge
-  attackTurnRate: 9, // aiming during the windup
-  aimPart: 0.7, // of the windup, after that the swing direction is fixed and can be sidestepped
+  attackTurnRate: 9, // aiming during the windup, the player's: enemies have `turn` in FIGHTERS
+  aimPart: 0.7, // of the windup, after that the direction of the player's swing is fixed
   blockCost: 0.9, // stamina per point of blocked damage
   blockSpeed: 0.55, // movement multiplier
   criticalDamage: 3, // multiplier against a parried or guard-broken target, or for a backstab

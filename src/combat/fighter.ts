@@ -17,6 +17,7 @@ export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
 export type Intent = {
   move: Vector3; // world direction, length 0..1
   face?: Vector3; // look here instead of along `move`, used by lock-on
+  aimAt?: Fighter; // whom an enemy's blow is meant for: it follows them through the windup, a little ahead
   sprint?: boolean;
   block?: boolean;
   charge?: boolean; // the strong attack button is still held
@@ -76,6 +77,7 @@ export class Fighter {
   private direction = new Vector3(); // of the current dodge
   private entry = 0; // the speed a dodge, or the blow out of a roll, was started with, m/s
   private alreadyHit = new Set<Fighter>();
+  private lostAim = false; // whom the blow is meant for has dodged, it goes where it was going
   private queued?: { action: Action; age: number };
 
   constructor(physics: RAPIER.World, kind: FighterKind, spawn: Vector3Tuple) {
@@ -300,6 +302,13 @@ export class Fighter {
     return angle > 0 ? 'l' : 'r';
   }
 
+  /** The way to where the other one is going to be, `seconds` ahead: only their movement across the line, so one who charges in is not aimed past. */
+  private lead(other: Fighter, seconds: number): Vector3 {
+    const to = other.character.position.clone().sub(this.character.position).setY(0);
+    const moving = other.character.heading;
+    return to.addScaledVector(moving.addScaledVector(to, -moving.dot(to) / to.lengthSq()), seconds);
+  }
+
   private angleTo(other: Fighter): number {
     const to = other.character.position.clone().sub(this.character.position).setY(0);
     return to.lengthSq() > 0 ? this.character.forward.angleTo(to) : 0;
@@ -315,6 +324,7 @@ export class Fighter {
     this.blocking = false;
     this.tail = undefined;
     this.movingOut = false;
+    this.lostAim = false;
     this.entry = 0;
     this.alreadyHit.clear();
   }
@@ -497,6 +507,7 @@ export class Fighter {
     let velocity = this.carried(rootAt(clip, moveClip(this, since).at), rootAt(clip, at), dt);
     let face = NOWHERE;
     let turnRate: number | undefined;
+    let turnSpeed: number | undefined;
     let snap = true;
 
     if (state === 'roll' || state === 'backstep') {
@@ -526,9 +537,24 @@ export class Fighter {
       }
     } else if (state === 'throw') {
       if (!this.threw && this.time <= THROW.at) face = intent.face ?? intent.move;
-    } else if (this.attackPhase === 'windup' && this.time < this.timing.windup * COMBAT.aimPart) {
-      face = intent.face ?? intent.move;
-      turnRate = this.gathering ? COMBAT.chargeTurnRate : COMBAT.attackTurnRate;
+    } else if (this.attackPhase === 'windup') {
+      const { turn, commit = 0, lead = 0 } = this.stats;
+      const { windup } = this.timing;
+      if (turn === undefined) {
+        if (this.time < windup * COMBAT.aimPart) {
+          face = intent.face ?? intent.move;
+          turnRate = this.gathering ? COMBAT.chargeTurnRate : COMBAT.attackTurnRate;
+        }
+      } else {
+        // An enemy follows until just before the blade comes, only as fast as somebody with that weight turns.
+        // A dodge is not followed, so it gets away however early it was.
+        const { aimAt } = intent;
+        this.lostAim ||= aimAt?.state === 'roll' || aimAt?.state === 'backstep';
+        if (!this.lostAim && windup - this.time > commit) {
+          face = aimAt ? this.lead(aimAt, lead) : (intent.face ?? NOWHERE);
+          turnSpeed = turn / WEAPONS[this.weapon].time;
+        }
+      }
     }
     // A blow out of a roll does not stop dead: the run of the roll dies away in its windup, under the step of the blow.
     if (state === 'attack' && this.entry > 0) {
@@ -536,6 +562,6 @@ export class Fighter {
       const under = this.entry * (1 - MathUtils.smoothstep(this.time, 0, COMBAT.rollMomentum));
       velocity.addScaledVector(character.forward, faster(ahead, under) - ahead);
     }
-    character.step(dt, velocity, { face, turnRate, snap });
+    character.step(dt, velocity, { face, turnRate, turnSpeed, snap });
   }
 }

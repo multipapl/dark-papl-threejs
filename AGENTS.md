@@ -58,7 +58,10 @@ placeholders, add each new one there.
   machinery. The player and enemies are the same `Fighter`; attacks and stats are data in
   `config.ts`. Add effects or tags only when a real mechanic needs them.
 - **Enemy attacks must be readable**: a person needs about 0.35 s to react and let the button go. A
-  test in `fighter.test.ts` checks that such a reaction dodges a whole combo in any direction.
+  test in `fighter.test.ts` checks that such a reaction dodges every blow of every weapon, and the whole combo, in any direction.
+- **Walking aside does not save from an enemy's blow.** It turns after its target (`aimAt` of the intent) until `commit` s before
+  the blade, at most `turn` rad/s (a heavy weapon slower), a little ahead of them (`lead`), in `FIGHTERS`. A dodge is not
+  followed. The player's own aim is `COMBAT.aimPart`.
 - **The owner describes feel in words**, the agent turns it into numbers. Keep only a handful of
   controls on the debug panel, for what is being tried right now.
 - **Real animations with root motion**, not poses made by code: the movement of a roll or a swing

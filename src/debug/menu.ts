@@ -48,6 +48,9 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     const sentry = gui.addFolder('FIGHTERS.sentry');
     sentry.add(FIGHTERS.sentry, 'windup', 1, 4, 0.1).name('windup (slower)');
     sentry.add(FIGHTERS.sentry, 'damage', 0, 3, 0.1);
+    sentry.add(FIGHTERS.sentry, 'turn', 0, 12, 0.5).name('aim turns, rad/s');
+    sentry.add(FIGHTERS.sentry, 'commit', 0, 0.6, 0.01).name('aim fixed, s before');
+    sentry.add(FIGHTERS.sentry, 'lead', 0, 0.5, 0.05).name('aims ahead, s');
 
     // Now tuning: the cold mood.
     const sun = gui.addFolder('SUN');

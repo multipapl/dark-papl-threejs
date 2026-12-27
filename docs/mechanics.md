@@ -16,6 +16,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Light combo, strong attack | Press light again and again: two or three swings, by the weapon; hold strong to charge it: past the draw-back the body sinks and takes the blade further back for up to a second, letting go (or the full second) strikes with what was gathered. One may turn slowly meanwhile. With the sword each blow comes out of the one before. Hold the stick after a blow and you walk out of it early |
 | Running and rolling attack | Light attack during a sprint, or during a roll or right after it: it comes out of the roll's end |
 | Block and guard break | Block with little stamina left: the guard breaks |
+| Enemies that aim | Walk or run round a sentry while it swings: it turns after you until just before the blade, as fast as its weapon lets it. Roll, block, parry or step out of reach |
 | Parry and critical hit | Parry just before the hit lands, then attack |
 | Backstab | Light attack from close behind an enemy that is not attacking |
 | Poise | A light hit does not always interrupt a sentry, the maul does |

@@ -1,11 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Group, MathUtils, Vector3, type Vector3Tuple } from 'three';
 import { CHARACTER, PHYSICS } from '../config.ts';
-import { dampAngle } from '../core/angles.ts';
+import { angleBetween, dampAngle } from '../core/angles.ts';
 
 type MoveOptions = {
   face?: Vector3; // direction to turn to, the movement direction by default
   turnRate?: number;
+  turnSpeed?: number; // rad/s, turns at most this fast instead of closing in by `turnRate`
   snap?: boolean; // take the speed at once, without acceleration
 };
 
@@ -45,6 +46,11 @@ export class Character {
 
   get speed(): number {
     return Math.hypot(this.velocity.x, this.velocity.z);
+  }
+
+  /** The speed over the ground, in the world, m/s. */
+  get heading(): Vector3 {
+    return new Vector3(this.velocity.x, 0, this.velocity.z);
   }
 
   /** The speed as the body feels it, m/s. */
@@ -99,14 +105,18 @@ export class Character {
   }
 
   /** `move` is the wanted horizontal velocity in world space, m/s. */
-  step(dt: number, move: Vector3, { face = move, turnRate = CHARACTER.turnRate, snap = false }: MoveOptions = {}): void {
+  step(dt: number, move: Vector3, { face = move, turnRate = CHARACTER.turnRate, turnSpeed, snap = false }: MoveOptions = {}): void {
     this.previous.copy(this.position);
     this.previousYaw = this.yaw;
 
     const rate = snap ? Infinity : CHARACTER.acceleration;
     this.velocity.x = MathUtils.damp(this.velocity.x, move.x, rate, dt);
     this.velocity.z = MathUtils.damp(this.velocity.z, move.z, rate, dt);
-    if (face.lengthSq() > 0) this.yaw = dampAngle(this.yaw, Math.atan2(face.x, face.z), turnRate, dt);
+    if (face.lengthSq() > 0) {
+      const to = Math.atan2(face.x, face.z);
+      if (turnSpeed === undefined) this.yaw = dampAngle(this.yaw, to, turnRate, dt);
+      else this.yaw += MathUtils.clamp(angleBetween(this.yaw, to), -turnSpeed * dt, turnSpeed * dt);
+    }
 
     // Other characters are not obstacles here: `separate` in game.ts pushes them apart.
     this.controller.computeColliderMovement(

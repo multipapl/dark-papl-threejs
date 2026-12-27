@@ -93,11 +93,11 @@ export class EnemyBrain {
     const face = this.seen || !this.way ? toPlayer.normalize() : ahead;
     if (this.combo && this.self.attackPhase === 'recovery') {
       this.combo = false;
-      return { move: new Vector3(), face, action: 'light' };
+      return { move: new Vector3(), face, aimAt: player, action: 'light' };
     }
     if (this.self.state !== 'free') {
       if (this.self.state !== 'attack') this.combo = false; // bounced off a shield or hit: the chain is over
-      return { move: new Vector3(), face, block: this.guarding }; // the shield stays up through a blow on it
+      return { move: new Vector3(), face, aimAt: this.seen ? player : undefined, block: this.guarding }; // the shield stays up through a blow on it
     }
     if (!this.seen) return { move: ahead, face };
 

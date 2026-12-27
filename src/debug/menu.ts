@@ -40,7 +40,9 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     cheats.add({ erase: eraseSave }, 'erase').name('Erase save');
     cheats.add(CHEATS, 'timeScale', 0.05, 1.5, 0.05);
 
-    gui.addFolder('AUDIO').add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
+    const audio = gui.addFolder('AUDIO');
+    audio.add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
+    audio.add(AUDIO, 'killSound', [1, 2, 3, 4, 5, 6]).name('kill sound');
 
     gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
 

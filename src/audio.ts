@@ -5,15 +5,15 @@ import { FALL } from './config.ts';
 import type { Game } from './game.ts';
 import type { WeaponId } from './items.ts';
 
-/** Master volume edited live by the debug panel. */
-export const AUDIO = { volume: 0.8 };
+/** Master volume and selectable kill sound (1-6) edited live by the debug panel. */
+export const AUDIO = { volume: 0.8, killSound: 2 };
 
 export type SoundEvent =
   | { kind: 'hit'; result: Exclude<HitResult, 'missed'>; at: Vector3; weapon?: WeaponId; broken?: boolean }
   | { kind: 'throw' | 'pickup' | 'beacon' | 'motes' | 'door'; at: Vector3 };
 
 type SoundDef = { gain: number; pitch: number; files: readonly string[]; ref?: number };
-type PlayTweak = { gain?: number; pitch?: number; offset?: number; duration?: number };
+type PlayTweak = { gain?: number; pitch?: number; offset?: number; duration?: number; delay?: number; file?: string };
 type AmbientId = keyof typeof AMBIENT;
 type SoundId = keyof typeof SOUNDS;
 
@@ -32,6 +32,7 @@ const FOOT_MIN_SWING = 0.04; // forward bone travel (m) along the walk direction
 const FOOT_SWING_MAX_SPEED = 1.6; // above walk speed every stride clears FOOT_LIFT
 const FOOT_MIN_GAP = 0.22; // minimum seconds between two steps of the same foot
 const ROLL_CONTACT_Y = 0.30; // torso height (spine_03 / pelvis) where the back meets the floor in a roll
+const KILL_COLLAPSE_DELAY = 0.55; // delays the body fall so the kill signature cuts cleanly ahead of the ragdoll (0.3-1 s)
 
 const takes = (prefix: string, nums: readonly number[]): string[] => nums.map((n) => `sfx/${prefix}-${n}.mp3`);
 
@@ -59,7 +60,8 @@ const SOUNDS = {
   guardBreak: { gain: 1.10, pitch: 0.05, files: takes('guard-break', [1, 2, 3, 4]), ref: 7 },
   parryDeflect: { gain: 1.15, pitch: 0.05, files: takes('parry-deflect', [1, 2, 3, 4]), ref: 8 },
   staggerGrunt: { gain: 0.44, pitch: 0.07, files: takes('stagger-grunt', [1, 2, 3, 4]) },
-  deathCollapse: { gain: 0.68, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
+  deathCollapse: { gain: 0.42, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
+  kill: { gain: 1.12, pitch: 0.02, files: takes('kill', [1, 2, 3, 4, 5, 6]), ref: 12 },
   beaconRest: { gain: 0.56, pitch: 0.03, files: takes('beacon-rest', [1, 2, 3, 4]), ref: 10 },
   doorOpen: { gain: 0.74, pitch: 0.04, files: takes('door-stone-open', [1, 2, 3, 4]), ref: 12 },
   pickup: { gain: 0.48, pitch: 0.05, files: takes('pickup-chime', [1, 2, 3, 4]) },
@@ -366,7 +368,14 @@ export class GameAudio {
       else if (fighter.state === 'tonic') this.play('tonic', pos);
       else if (fighter.state === 'stagger') this.play('staggerGrunt', pos);
       else if (fighter.state === 'guardBreak') this.play('guardBreak', pos);
-      else if (fighter.state === 'dead' && t.state !== 'dead') this.play('deathCollapse', pos);
+      else if (fighter.state === 'dead' && t.state !== 'dead') {
+        if (fighter.kind !== 'player' && fighter.stats.motes > 0) {
+          this.play('kill', pos, { file: `sfx/kill-${AUDIO.killSound}.mp3` });
+          this.play('deathCollapse', pos, { delay: KILL_COLLAPSE_DELAY });
+        } else {
+          this.play('deathCollapse', pos);
+        }
+      }
     }
 
     if (fighter.weapon !== t.weapon) this.play('weaponSwap', pos);
@@ -483,10 +492,10 @@ export class GameAudio {
     if (!this.ctx || !this.master || this.ctx.state !== 'running') return;
     if (at.distanceTo(this.listenerPos) > MAX_DISTANCE) return;
     const def: SoundDef = SOUNDS[id];
-    const buffer = this.pickBuffer(id, def.files);
+    const buffer = tweak.file ? this.buffers.get(tweak.file) ?? null : this.pickBuffer(id, def.files);
     if (!buffer) return;
 
-    const now = this.ctx.currentTime;
+    const when = this.ctx.currentTime + (tweak.delay ?? 0);
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     const rate = (tweak.pitch ?? 1) * (1 + (Math.random() * 2 - 1) * def.pitch);
@@ -496,8 +505,8 @@ export class GameAudio {
     const gain = this.ctx.createGain();
     const offset = Math.min(tweak.offset ?? 0, Math.max(0, buffer.duration - 0.05));
     if (offset > 0) {
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(targetGain, now + 0.012);
+      gain.gain.setValueAtTime(0, when);
+      gain.gain.linearRampToValueAtTime(targetGain, when + 0.012);
     } else {
       gain.gain.value = targetGain;
     }
@@ -518,14 +527,14 @@ export class GameAudio {
     panner.connect(this.master);
 
     if (tweak.duration) {
-      const end = now + tweak.duration;
+      const end = when + tweak.duration;
       const fade = Math.min(0.08, tweak.duration * 0.3);
-      gain.gain.setValueAtTime(targetGain, Math.max(now + 0.015, end - fade));
+      gain.gain.setValueAtTime(targetGain, Math.max(when + 0.015, end - fade));
       gain.gain.linearRampToValueAtTime(0, end);
-      source.start(now, offset);
+      source.start(when, offset);
       source.stop(end + 0.01);
     } else {
-      source.start(now, offset);
+      source.start(when, offset);
     }
   }
 

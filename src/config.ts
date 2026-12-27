@@ -118,7 +118,6 @@ export const COMBAT = {
   finishRange: 1.4, // an open enemy this close in front is always hit
   finishAngle: 0.7,
   backstabRange: 1.4,
-  backstabStill: false, // on: a backstab only with the stick let go, otherwise the ordinary swing
   pairSlide: 0.1, // seconds both take to get to where the clips of a paired blow start
   letGoPush: 7, // of a corpse let go after a paired blow, in the poise damage of a blow: a light sword blow is 14
   rollMomentum: 0.35, // a rolling attack loses the speed of the roll over this long

@@ -55,7 +55,8 @@
 #message:not(.pictured) .icon { display: none; }
 #message .kind, #menu .kind { color: var(--faded); font-style: italic; font-size: 0.9em; }
 
-#menu { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 100%; padding: 1.2em 1.4em 0.9em; background: #12110ef2; border: 1px solid var(--metal); box-shadow: 0 0 3em #000a, inset 0 0 4em #000; }
+/* To the left, so that whoever sits by the fire is seen. */
+#menu { position: absolute; z-index: 1; left: 3%; top: 50%; transform: translateY(-50%); max-height: 100%; padding: 1.2em 1.4em 0.9em; background: #12110ef2; border: 1px solid var(--metal); box-shadow: 0 0 3em #000a, inset 0 0 4em #000; }
 #menu .title { margin-bottom: 0.7em; padding-bottom: 0.5em; border-bottom: 1px solid var(--metal); font-size: 1.25em; letter-spacing: 0.04em; white-space: pre; }
 #menu .body { display: flex; gap: 1.4em; align-items: stretch; }
 #menu .list { min-width: 19em; }

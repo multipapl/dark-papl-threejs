@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, COMBAT, ENEMY, FIGHTERS, RAGDOLL, ROLL, SKY, SUN } from '../config.ts';
+import { CHEATS, ENEMY, FIGHTERS, ROLL, SKY, SUN } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { TRIAL } from '../marks.ts';
@@ -42,22 +42,11 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
 
     const audio = gui.addFolder('AUDIO');
     audio.add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
-    audio.add(AUDIO, 'killSound', { none: 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6 }).name('kill sound');
     audio.add(AUDIO, 'clashSound', { random: 0, '1': 1, '2': 2, '3': 3, '4': 4 }).name('clash sound');
 
     gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
 
-    // Now tuning: corpses. Both are taken when a body falls.
-    const ragdoll = gui.addFolder('RAGDOLL');
-    ragdoll.add(RAGDOLL, 'weight', 0.2, 1.5, 0.05).name('corpse weight');
-    ragdoll.add(RAGDOLL, 'push', 0, 8, 0.1).name('blow pushes, m/s');
-
     // Now tuning: is an enemy attack readable, and does the roll save you.
-    const combat = gui.addFolder('COMBAT');
-    combat.add(COMBAT, 'backstabStill').name('backstab: stick let go');
-    combat.add(COMBAT, 'chargePart', 0.2, 1, 0.05).name('held strong: slow part');
-    combat.add(COMBAT, 'chargeSlowest', 0.05, 1, 0.05).name('held strong: slowest');
-
     gui.addFolder('ENEMY').add(ENEMY, 'rest', 0, 1, 0.05).name('stands after a swing, s');
     const sentry = gui.addFolder('FIGHTERS.sentry');
     sentry.add(FIGHTERS.sentry, 'windup', 1, 4, 0.1).name('windup (slower)');

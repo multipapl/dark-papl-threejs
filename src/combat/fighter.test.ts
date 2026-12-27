@@ -624,15 +624,13 @@ test('no paired blow through a wall, without room behind the struck one, or over
   }
 });
 
-test('the backstab and the stick: with the switch on only with it let go; a sprint is always the running attack', () => {
+test('a backstab whatever the stick does, but a sprint is always the running attack', () => {
   const move = new Vector3(0, 0, 0.5);
-  for (const [still, stick, starts] of [[false, move, true], [true, move, false], [true, new Vector3(), true]] as const) {
-    COMBAT.backstabStill = still;
+  for (const stick of [move, new Vector3()]) {
     const both = pair();
     both.press({ move: stick });
-    assert.equal(both.player.state === 'execute', starts, `switch ${still}, stick ${stick.length()}`);
+    assert.equal(both.player.state, 'execute', `stick ${stick.length()}`);
   }
-  COMBAT.backstabStill = false;
 
   const running = pair(2.2);
   running.run(0.15, () => ({ move: new Vector3(0, 0, 1), sprint: true }));
@@ -641,7 +639,6 @@ test('the backstab and the stick: with the switch on only with it let go; a spri
 });
 
 test('after a parry the light attack is the front blow, whatever the stick does, and it takes the swing of a victim with it', () => {
-  COMBAT.backstabStill = true;
   for (const weapon of WEAPON_IDS) {
     const { player, enemy, results, run } = duel();
     player.weapon = weapon;
@@ -653,7 +650,6 @@ test('after a parry the light attack is the front blow, whatever the stick does,
     assert.deepEqual([player.state, enemy.state, partOf(enemy).clip], ['execute', 'executed', 'executed_front'], weapon);
     assert.deepEqual(results, ['parried']);
   }
-  COMBAT.backstabStill = false;
 
   const swinging = pair(0.8); // its own swing steps away from the player
   swinging.run(PHYSICS.step, undefined, once('light'));

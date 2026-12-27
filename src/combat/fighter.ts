@@ -376,8 +376,7 @@ export class Fighter {
       if (Math.abs(to.y) > CHARACTER.stepHeight || this.angleTo(victim) > COMBAT.finishAngle) continue;
       const behind = victim.angleTo(this) > Math.PI - COMBAT.backstabAngle;
       if (to.setY(0).length() > (behind ? COMBAT.backstabRange : COMBAT.finishRange)) continue;
-      // The stick is only asked about for a backstab of somebody who could have turned.
-      if (!victim.open && (!behind || (COMBAT.backstabStill && intent.move.lengthSq() > 0))) continue;
+      if (!victim.open && !behind) continue;
 
       const axis = to.normalize();
       const pair = WEAPONS[this.weapon].moves[behind ? 'back' : 'front'];

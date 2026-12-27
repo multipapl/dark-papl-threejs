@@ -42,7 +42,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
 
     const audio = gui.addFolder('AUDIO');
     audio.add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
-    audio.add(AUDIO, 'killSound', [1, 2, 3, 4, 5, 6]).name('kill sound');
+    audio.add(AUDIO, 'killSound', { none: 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6 }).name('kill sound');
 
     gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
 

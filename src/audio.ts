@@ -5,8 +5,8 @@ import { FALL } from './config.ts';
 import type { Game } from './game.ts';
 import type { WeaponId } from './items.ts';
 
-/** Master volume and selectable kill sound (1-6) edited live by the debug panel. */
-export const AUDIO = { volume: 0.8, killSound: 0 }; // 0: none, the first six were rejected
+/** Master volume and selectable kill sound (0 = none, 1-6) edited live by the debug panel. */
+export const AUDIO = { volume: 0.8, killSound: 6 };
 
 export type SoundEvent =
   | { kind: 'hit'; result: Exclude<HitResult, 'missed'>; at: Vector3; weapon?: WeaponId; broken?: boolean }
@@ -60,8 +60,8 @@ const SOUNDS = {
   guardBreak: { gain: 1.10, pitch: 0.05, files: takes('guard-break', [1, 2, 3, 4]), ref: 7 },
   parryDeflect: { gain: 1.15, pitch: 0.05, files: takes('parry-deflect', [1, 2, 3, 4]), ref: 8 },
   staggerGrunt: { gain: 0.44, pitch: 0.07, files: takes('stagger-grunt', [1, 2, 3, 4]) },
-  deathCollapse: { gain: 0.42, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
-  kill: { gain: 1.12, pitch: 0.02, files: takes('kill', [1, 2, 3, 4, 5, 6]), ref: 12 },
+  deathCollapse: { gain: 0.68, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
+  kill: { gain: 1.28, pitch: 0.02, files: takes('kill', [1, 2, 3, 4, 5, 6]), ref: 14 },
   beaconRest: { gain: 0.56, pitch: 0.03, files: takes('beacon-rest', [1, 2, 3, 4]), ref: 10 },
   doorOpen: { gain: 0.74, pitch: 0.04, files: takes('door-stone-open', [1, 2, 3, 4]), ref: 12 },
   pickup: { gain: 0.48, pitch: 0.05, files: takes('pickup-chime', [1, 2, 3, 4]) },
@@ -117,6 +117,7 @@ export class GameAudio {
   private buffers = new Map<string, AudioBuffer | null>();
   private loading = new Set<string>();
   private lastTake = new Map<string, number>();
+  private lastHit?: { gain: GainNode; at: number };
   private trackers = new WeakMap<Fighter, Tracker>();
   private ambient = new Map<AmbientId, AmbientLayer>();
   private fireStarted = false;
@@ -369,9 +370,10 @@ export class GameAudio {
       else if (fighter.state === 'stagger') this.play('staggerGrunt', pos);
       else if (fighter.state === 'guardBreak') this.play('guardBreak', pos);
       else if (fighter.state === 'dead' && t.state !== 'dead') {
-        if (fighter.kind !== 'player' && fighter.stats.motes > 0) {
+        if (AUDIO.killSound > 0 && fighter.kind !== 'player' && fighter.stats.motes > 0) {
+          this.duckLastHit();
           this.play('kill', pos, { file: `sfx/kill-${AUDIO.killSound}.mp3` });
-          this.play('deathCollapse', pos, { delay: KILL_COLLAPSE_DELAY });
+          this.play('deathCollapse', pos, { delay: KILL_COLLAPSE_DELAY, gain: 0.42 / SOUNDS.deathCollapse.gain });
         } else {
           this.play('deathCollapse', pos);
         }
@@ -526,6 +528,10 @@ export class GameAudio {
     gain.connect(panner);
     panner.connect(this.master);
 
+    if (id === 'hitSlash' || id === 'hitBlunt' || id === 'hitCritical') {
+      this.lastHit = { gain, at: this.ctx.currentTime };
+    }
+
     if (tweak.duration) {
       const end = when + tweak.duration;
       const fade = Math.min(0.08, tweak.duration * 0.3);
@@ -536,6 +542,15 @@ export class GameAudio {
     } else {
       source.start(when, offset);
     }
+  }
+
+  private duckLastHit(): void {
+    if (!this.ctx || !this.lastHit) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastHit.at > 0.05) return;
+    this.lastHit.gain.gain.cancelScheduledValues(now);
+    this.lastHit.gain.gain.setTargetAtTime(this.lastHit.gain.gain.value * 0.42, now, 0.004);
+    this.lastHit = undefined;
   }
 
   private pickBuffer(id: SoundId, files: readonly string[]): AudioBuffer | null {

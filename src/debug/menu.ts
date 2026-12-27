@@ -1,22 +1,31 @@
 import { AUDIO } from '../audio.ts';
-import { footwork } from '../characters/moves.ts';
+import { choosePose, footwork } from '../characters/moves.ts';
 import { CHEATS, FIGHTERS, ROLL } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { TRIAL } from '../marks.ts';
+import { createMovesLog, mainClip } from './moves-log.ts';
 import { createPanel } from './panel.ts';
+import type { Fighter } from '../combat/fighter.ts';
 
 /**
  * What is on the debug panel right now. Meant to change all the time: add what is being tuned,
  * delete what is not. One folder per config object, with the same name.
  */
 export function createDebugMenu(game: Game, eraseSave: () => void) {
-  const stats = { fps: 0, state: '', speed: 0, feet: 0, stamina: 0 };
+  const stats = { fps: 0, state: '', clip: '', foe: '', speed: 0, feet: 0, stamina: 0 };
+  const log = createMovesLog();
+  let shown = () => false; // nothing is worked out while the panel is hidden
+  let lastTime = 0;
 
   createPanel((gui) => {
+    shown = () => !gui._hidden;
     const monitor = gui.addFolder('Monitor');
     monitor.add(stats, 'fps').decimals(0).disable().listen();
     monitor.add(stats, 'state').disable().listen();
+    monitor.add(stats, 'clip').disable().listen();
+    monitor.add(stats, 'foe').name('enemy').disable().listen(); // locked on, or else the nearest one
+    monitor.add({ copy: () => navigator.clipboard.writeText(log.text()) }, 'copy').name('Copy last moves');
     monitor.add(stats, 'speed').name('speed, m/s').decimals(2).disable().listen();
     monitor.add(stats, 'feet').name('feet, m/s').decimals(2).disable().listen(); // less than the speed: they slide
     monitor.add(stats, 'stamina').decimals(0).disable().listen();
@@ -46,8 +55,29 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
 
   let time = 0;
   let frames = 0;
+  // Which clip the fighter shows, and where in it. Standing and walking have no moment of their own, only a name.
+  const describe = (fighter: Fighter) => {
+    const sample = mainClip(choosePose(fighter, 0, 0));
+    const moving = (fighter.state === 'free' && !fighter.tail) || fighter.movingOut || !('at' in sample);
+    return { clip: sample.clip, text: moving ? sample.clip : `${sample.clip} ${sample.at.toFixed(2)}s` };
+  };
+  const nearest = () => {
+    if (game.target) return game.target;
+    const { position } = game.player.character;
+    return game.enemies.map(({ fighter }) => fighter).filter((f) => f.alive)
+      .sort((a, b) => a.character.position.distanceTo(position) - b.character.position.distanceTo(position))[0];
+  };
+
   return (frameTime: number) => {
-    stats.state = game.player.attackPhase ? `${game.player.attack} ${game.player.attackPhase}` : game.player.state;
+    if (!shown()) return;
+    const { player } = game;
+    const now = describe(player);
+    log.add(frameTime, now.clip, player.state === 'attack' ? player.attack : player.state, player.time < lastTime && player.state !== 'free');
+    lastTime = player.time;
+    const foe = nearest();
+    stats.clip = now.text;
+    stats.foe = foe ? `${describe(foe).text} · ${foe.attackPhase ? `${foe.attack} ${foe.attackPhase}` : foe.state}` : '-';
+    stats.state = player.attackPhase ? `${player.attack} ${player.attackPhase}` : player.state;
     time += frameTime;
     frames++;
     if (time < 0.25) return; // four readable updates a second

@@ -146,7 +146,8 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/combat/`: `Fighter` (health, stamina, state machine), the blade, lock-on, enemy AI, player control, projectiles.
 - `src/characters/`: `Character` (the moving body), `Body` (the animated look), `moves.ts` (which clip plays when),
   `Mannequin` (boxes, shown when the models are not on the disk).
-- `src/ui/`: the HUD, plain HTML and CSS.
+- `src/ui/`: the HUD and the drawing of menus, plain HTML and CSS. Its icons are rendered from the weapon .blend files by
+  `sh tools/make-icons.sh` into `public/assets/ui/`: run it again when a weapon changes.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` makes a weapon from its raw file once, then its .blend is edited by hand, `add-clip.sh`
   adds an animation to `clips.blend`.

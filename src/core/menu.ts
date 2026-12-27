@@ -5,9 +5,21 @@ export type MenuItem = {
   detail?: () => string;
   enabled?: () => boolean;
   act?: () => void;
+  icon?: () => string | undefined; // a picture of public/assets/ui
+  group?: string; // a heading above this row
+  panel?: () => Panel; // shown beside the list while the row is chosen
 };
 
-/** A list to pick from with a gamepad or keys. It knows nothing about how it is drawn: see ui/hud.ts. */
+/** What is told about the chosen row. Plain data. */
+export type Panel = {
+  icon?: string;
+  name: string;
+  kind?: string;
+  note?: string;
+  lines?: { label: string; value: string; mark?: 'better' | 'worse'; now?: string }[];
+};
+
+/** A list to pick from with a gamepad or keys. It knows nothing about how it is drawn: see ui/menu-view.ts. */
 export class Menu {
   readonly title: () => string;
   readonly items: MenuItem[];

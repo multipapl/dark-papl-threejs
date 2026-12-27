@@ -9,7 +9,7 @@ Add a row with each new invented name. To rename one, change it here, in the cod
 | Motes | Currency, from killed enemies, spent on levels | Counter, "Recover your motes" | `progress.motes` |
 | Beacon | Checkpoint: rest, level up, respawn | "Rest" | `level.beacons` |
 | Remnant | Ring of light with the motes lost on death | "Recover your motes" | `progress.remnant` |
-| Tonic | Healing item, refilled at a beacon | Diamonds over the health bar | `supplies.tonic` |
+| Tonic | Healing item, refilled at a beacon | Bottom slot, with its count | `supplies.tonic` |
 | Shard | Throwing blade | Quick slot | `supplies.shard` |
 | Road Sword | Balanced starting weapon | Quick slot | `WEAPONS.sword` |
 | Thorn | Quick short blade, strong from behind | Quick slot | `WEAPONS.thorn` |

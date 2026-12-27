@@ -1,31 +1,84 @@
-#hud { position: fixed; inset: 0; pointer-events: none; overflow: hidden; font: 14px 'Segoe UI', system-ui, sans-serif; color: #efece6; }
-.bar { position: relative; height: 8px; background: #0a0a09b3; border-radius: 4px; overflow: hidden; }
-.bar i { position: absolute; inset: 0; transform-origin: left; border-radius: inherit; }
-.bar .lost { background: #e8d9a8; transition: transform 0.5s ease-out 0.35s; }
-#vitals { position: absolute; left: 50%; bottom: 28px; width: 340px; transform: translateX(-50%); display: grid; gap: 5px; }
-#vitals .health { height: 11px; }
-.health .fill { background: #b4483c; }
-.stamina .fill { background: #6fae8f; }
-#tonics { display: flex; gap: 5px; justify-content: center; }
-#tonics i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid #d9a45b; }
-#tonics i.full { background: #d9a45b; }
-.enemy { position: absolute; left: 0; top: 0; width: 90px; margin-left: -45px; }
-.enemy .bar { height: 5px; }
-.enemy .mark { position: absolute; left: 50%; top: 62px; width: 7px; height: 7px; margin-left: -4px; rotate: 45deg; background: #efece6; box-shadow: 0 0 8px #000; }
-#prompt { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); padding: 6px 14px; background: #0a0a09b3; border-radius: 6px; }
-#motes { position: absolute; right: 32px; bottom: 28px; min-width: 90px; padding: 5px 14px; text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; background: #0a0a09b3; border-radius: 6px; }
-#motes::before { content: ''; float: left; width: 9px; height: 9px; margin-top: 8px; border: 2px solid #ffb45a; border-radius: 50%; }
-#quick { position: absolute; left: 32px; bottom: 28px; display: grid; gap: 5px; }
-#quick div { padding: 5px 12px; background: #0a0a09b3; border-radius: 6px; }
-#message { position: absolute; left: 50%; bottom: 160px; transform: translateX(-50%); padding: 8px 18px; font-size: 17px; background: #0a0a09cc; border-radius: 6px; opacity: 0; transition: opacity 0.4s; }
+/* Worn metal and bone over the dark. Sizes are in em of #hud, which follows the height of the window. */
+#hud {
+  --bone: #e6dfcd;
+  --faded: #a9a293;
+  --metal: #6d665a;
+  --ember: #d9a45b;
+  --plate: #12110ed9;
+  position: fixed; inset: 0; pointer-events: none; overflow: hidden;
+  font: clamp(13px, 1.5vh, 24px) 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; color: var(--bone);
+  font-variant-numeric: lining-nums tabular-nums; text-shadow: 0 1px 2px #000;
+}
+.icon { display: grid; place-items: center; }
+.icon img { width: 100%; height: 100%; object-fit: contain; min-width: 0; min-height: 0; }
+.icon span { font-size: 0.75em; text-align: center; line-height: 1.1; }
+
+.bar { position: relative; height: 0.55em; background: #0a0a09cc; border: 1px solid var(--metal); overflow: hidden; }
+.bar i { position: absolute; inset: 0; transform-origin: left; }
+.bar .lost { background: #d8c58f; transition: transform 0.5s ease-out 0.35s; }
+.health .fill { background: linear-gradient(#b8483a, #7c2a22); }
+.stamina .fill { background: linear-gradient(#7fae7a, #47704f); }
+#vitals { position: absolute; left: 2em; top: 1.8em; display: grid; gap: 0.35em; justify-items: start; }
+#vitals .bar { max-width: 55vw; }
+#vitals .health { height: 0.85em; }
+#vitals .stamina { height: 0.65em; }
+
+#quick { position: absolute; left: 2em; bottom: 1.5em; display: flex; align-items: flex-end; gap: 0.7em; }
+#cross { display: grid; grid-template: repeat(3, 3.6em) / repeat(3, 4.2em); }
+.slot { position: relative; height: 4.6em; align-self: center; background: var(--plate); border: 1px solid var(--metal); box-shadow: inset 0 0 1.2em #000; }
+.slot .icon { position: absolute; inset: 0.25em; }
+.slot.up { grid-area: 1 / 2; align-self: start; }
+.slot.left { grid-area: 2 / 1; }
+.slot.right { grid-area: 2 / 3; }
+.slot.down { grid-area: 3 / 2; align-self: end; }
+.slot.dim { opacity: 0.45; }
+.slot.dim .icon { filter: grayscale(1); }
+.slot.blink { animation: blink 0.35s ease-out; }
+@keyframes blink { from { border-color: var(--bone); background: #6d665ad9; } }
+.slot .count { position: absolute; right: 0.25em; bottom: 0.05em; font-size: 1.15em; }
+#names { display: grid; gap: 0.25em; padding: 0.3em 0.8em; background: var(--plate); white-space: pre; }
+#names div:last-child { color: var(--faded); }
+
+#motes { position: absolute; right: 2em; bottom: 1.5em; display: flex; align-items: center; justify-content: space-between; gap: 0.8em; min-width: 8em; padding: 0.35em 0.9em; font-size: 1.25em; background: var(--plate); border: 1px solid var(--metal); }
+#motes .icon { width: 1.1em; height: 1.1em; }
+#motes .icon span { display: none; }
+
+.enemy { position: absolute; left: 0; top: 0; width: 7em; margin-left: -3.5em; }
+.enemy .bar { height: 0.4em; }
+.enemy .mark { position: absolute; left: 50%; top: 4.5em; width: 0.5em; height: 0.5em; margin-left: -0.25em; rotate: 45deg; background: var(--bone); box-shadow: 0 0 8px #000; }
+
+#prompt, #message { position: absolute; left: 50%; transform: translateX(-50%); background: var(--plate); border-block: 1px solid var(--metal); white-space: nowrap; }
+#prompt { bottom: 2em; padding: 0.45em 1.4em; font-size: 1.05em; white-space: pre; }
+#message { bottom: 7em; display: flex; align-items: center; gap: 0.8em; padding: 0.55em 1.6em; font-size: 1.15em; opacity: 0; transition: opacity 0.4s; }
 #message.shown { opacity: 1; }
-#menu { position: absolute; z-index: 1; left: 50%; top: 50%; min-width: 420px; transform: translate(-50%, -50%); padding: 20px 22px; background: #14130fe6; border: 1px solid #ffffff1a; border-radius: 8px; }
-#menu .title { margin-bottom: 14px; color: #b9b6b0; font-variant-numeric: tabular-nums; }
-#menu .row { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 5px; font-size: 16px; }
-#menu .row.chosen { background: #ffffff1f; }
-#menu .row.off { color: #77736b; }
-#menu .detail { padding-left: 28px; color: #b9b6b0; white-space: pre; font-variant-numeric: tabular-nums; }
-#menu .help { margin-top: 14px; font-size: 12px; color: #8f8b83; white-space: pre; }
-#fallen { position: absolute; inset: 0; display: grid; place-items: center; background: #0a0a09; opacity: 0; transition: opacity 0.4s; font-size: 30px; letter-spacing: 0.08em; }
+#message .icon { width: 3.4em; height: 3.4em; }
+#message:not(.pictured) .icon { display: none; }
+#message .kind, #menu .kind { color: var(--faded); font-style: italic; font-size: 0.9em; }
+
+#menu { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: 100%; padding: 1.2em 1.4em 0.9em; background: #12110ef2; border: 1px solid var(--metal); box-shadow: 0 0 3em #000a, inset 0 0 4em #000; }
+#menu .title { margin-bottom: 0.7em; padding-bottom: 0.5em; border-bottom: 1px solid var(--metal); font-size: 1.25em; letter-spacing: 0.04em; white-space: pre; }
+#menu .body { display: flex; gap: 1.4em; align-items: stretch; }
+#menu .list { min-width: 19em; }
+#menu .group { margin: 0.5em 0 0.15em; color: var(--ember); font-size: 0.85em; letter-spacing: 0.12em; text-transform: uppercase; }
+#menu .row { display: flex; align-items: center; gap: 0.7em; padding: 0.22em 0.6em; border: 1px solid transparent; white-space: nowrap; }
+#menu .row.chosen { background: #6d665a4d; border-color: var(--bone); }
+#menu .row.off { color: #7d776b; }
+#menu .row .icon { flex: none; width: 3.2em; height: 3.2em; background: #0a0a09; border: 1px solid var(--metal); }
+#menu .row.off .icon { filter: grayscale(1) brightness(0.6); }
+#menu .detail { margin-left: auto; padding-left: 2em; color: var(--faded); white-space: pre; }
+#menu .panel { width: 22em; padding-left: 1.2em; border-left: 1px solid var(--metal); }
+#menu .icon.big { height: 11em; margin-bottom: 0.5em; background: #0a0a09; border: 1px solid var(--metal); overflow: hidden; }
+#menu .name { font-size: 1.35em; }
+#menu .note { margin: 0.4em 0 0.6em; }
+#menu .line { display: grid; grid-template-columns: 1fr 3.5em 5em 5em; gap: 0.3em; padding: 0.2em 0; border-top: 1px solid #6d665a55; white-space: nowrap; }
+#menu .value { text-align: right; }
+#menu .better .mark, #menu .better .value { color: #9fcb8e; }
+#menu .worse .mark, #menu .worse .value { color: #e08a72; }
+#menu .now { color: var(--faded); text-align: right; }
+#menu .help { margin-top: 0.8em; font-size: 0.85em; color: var(--faded); white-space: pre; }
+
+#fallen { position: absolute; inset: 0; display: grid; place-items: center; background: #0a0a09; opacity: 0; transition: opacity 0.4s; font-size: 2.2em; letter-spacing: 0.1em; }
 #fallen.shown { opacity: 0.85; transition: opacity 1.8s 0.4s; }
 #hud [hidden] { display: none; }
+/* The first hint of index.html would lie on the slots. */
+#hint { left: 50%; bottom: auto; top: 22%; transform: translateX(-50%); white-space: nowrap; text-align: center; }

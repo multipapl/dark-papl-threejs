@@ -27,7 +27,7 @@ export class Game {
   readonly enemies: Enemy[];
   target?: Fighter;
   interaction?: 'remnant' | 'pickup' | 'beacon' | 'door' | 'lift';
-  message = { text: '', age: Infinity };
+  message: { text: string; age: number; icon?: string } = { text: '', age: Infinity };
   menu?: Menu;
   readonly progress: Progress;
   readonly save: () => void;
@@ -283,7 +283,7 @@ export class Game {
       this.pickups = this.pickups.filter((item) => item !== pickup);
       this.scene.remove(pickup.mesh);
       this.onSound?.({ kind: 'pickup', at: pickup.mesh.position });
-      this.message = { text: describeLoot(pickup.loot), age: 0 };
+      this.message = { text: describeLoot(pickup.loot), age: 0, icon: 'weapon' in pickup.loot ? pickup.loot.weapon : pickup.loot.consumable };
       this.save();
     } else if (this.interaction === 'beacon') {
       this.rest(beacon);

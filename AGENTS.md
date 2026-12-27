@@ -76,6 +76,7 @@ placeholders, add each new one there.
 - **Few animations, each polished.** Three move sets for weapons and no more: balanced, slow and heavy, quick and light. A move
   set may have any number of weapons that look different. Variety comes from situations, enemies, levels and the world, not
   from the number of moves.
+- **The setting is realistic**, not stylised: materials, light, fire, proportions. What looks like a cartoon is a placeholder.
 - **A cold world with warm accents.** What the player should notice is warm.
 - **A pickup is seen from any distance.** If it should be hidden, the level hides it: a column, a wall, a corner.
 - **Look matters as much as feel**, but it comes after the base mechanics.
@@ -120,10 +121,6 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - "Copy changes" gives the owner lines like `CHARACTER.moveSpeed: 4 -> 7`. When they paste them
   here, write those values into `src/config.ts`.
 - Tweaks survive a page reload in the same tab. A new tab starts from the code.
-
-## Open questions
-
-- Visual style. The owner is thinking, nothing is decided.
 
 ## Stack
 

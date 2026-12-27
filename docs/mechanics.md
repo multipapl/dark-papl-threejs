@@ -22,6 +22,8 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Poise | A light hit does not always interrupt a sentry, the maul does |
 | Moves of each weapon | With one hand every weapon swings its own way (dagger and sword share the first two cuts), with both hands they share one. The body goes exactly as far as the feet step |
 | A blow on a shield | Hit a sentry that holds its shield up: a light, running or rolling swing bounces back, a strong one does not. Block with your own shield and answer at once |
+| Blades that meet | Sparks and a ring of steel, rare: most blows reach a body first. Sword against a sentry with a sword, from about 3 m: press light half a second after its swing starts, both bounce. Bell Maul the same way, a third of a second after: it breaks through. A sentry with the maul (by the stairs of the workshop) breaks through your sword. Debug panel, COMBAT, "clash: gap" makes it easier |
+| A swing that is not taken back | Trade blows: hit a sentry when its blade is all but coming, the swing still lands and it reels after. The same for you |
 | Hit reactions | Get hit from the front, the side or behind: each reads differently, a heavy blow pushes further |
 | Lock-on | Lock, then flick the right stick to change the target |
 | Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |

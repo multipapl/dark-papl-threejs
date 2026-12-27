@@ -56,6 +56,10 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     const combat = gui.addFolder('COMBAT');
     combat.add(COMBAT, 'chargePart', 0.2, 1, 0.05).name('held strong: slow part');
     combat.add(COMBAT, 'chargeSlowest', 0.05, 1, 0.05).name('held strong: slowest');
+    combat.add(COMBAT, 'commit', 0, 0.4, 0.01).name('swing kept, s before');
+    combat.add(COMBAT, 'clashGap', 0, 0.4, 0.01).name('clash: gap, m');
+    combat.add(COMBAT, 'clashTime', 0, 0.2, 0.01).name('clash: apart, s');
+    combat.add(COMBAT, 'clashWins', 1, 3, 0.05).name('clash: heavier by');
 
     const sentry = gui.addFolder('FIGHTERS.sentry');
     sentry.add(FIGHTERS.sentry, 'windup', 1, 4, 0.1).name('windup (slower)');

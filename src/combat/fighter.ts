@@ -9,7 +9,7 @@ import {
 } from '../config.ts';
 import { grip, MARKS, parry, react, swing, swingClip } from '../marks.ts';
 import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
-import { onShield, sweep, touches } from './blade.ts';
+import { meet, onShield, sweep, touches, type Edge } from './blade.ts';
 import { Hurtbox } from './hurtbox.ts';
 
 export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
@@ -31,6 +31,8 @@ export type StateName =
 
 export type HitResult = 'missed' | 'hit' | 'critical' | 'blocked' | 'parried';
 export type Side = 'f' | 'b' | 'l' | 'r';
+/** Two blades that met: where, and whether the heavier one broke through. */
+export type Clash = { at: Vector3; through: boolean };
 /** The rest of a clip, played after its move is over for as long as the fighter does nothing. */
 export type Tail = { clip: string; at: number; rate: number; end: number; weapon: WeaponId; twoHanded: boolean };
 
@@ -80,6 +82,9 @@ export class Fighter {
   private drag = 0; // 0..1, how much slower than usual the swing goes now
   private entry = 0; // the speed a dodge, or the blow out of a roll, was started with, m/s
   private alreadyHit = new Set<Fighter>();
+  private trace: Edge[] = []; // the blade of this swing over the last `COMBAT.clashTime`
+  private clashed = false; // one swing clashes once
+  private owed?: { hurtFrom: Side; heavyBlow: boolean }; // the stagger that waits for the blade to finish
   private lostAim = false; // whom the blow is meant for has dodged, it goes where it was going
   private queued?: { action: Action; age: number };
 
@@ -168,6 +173,7 @@ export class Fighter {
     this.regenerate(dt);
     this.move(dt, intent, Math.min(before, this.time)); // a new state starts at zero
     this.land(this.character.fall);
+    this.trace = this.trace.filter((edge) => (edge.age += dt) <= COMBAT.clashTime);
     this.cut = this.swingBlade(before);
     this.hurtbox.update(this, dt, this.place);
   }
@@ -194,7 +200,63 @@ export class Fighter {
     const clip = swingClip(this.attack, this.weapon, this.twoHanded);
     const { hit, speed } = MARKS[clip];
     this.cutTimes = [hit + from * speed, hit + to * speed];
-    return sweep(clip, this.cutTimes[0], this.cutTimes[1], this.weapon, this.place);
+    const [start, end] = this.cutTimes;
+    const cut = sweep(clip, start, end, this.weapon, this.place);
+    cut.forEach((line, i) => this.trace.push({ line, at: start + ((end - start) * (i + 1)) / cut.length, age: 0 }));
+    return cut;
+  }
+
+  /**
+   * Two swings whose blades meet head on. Equal blows hurt nobody, a heavier one hurts only the lighter side.
+   * Ask before `tryHit` in every step: a blade that is stopped here hits nobody.
+   */
+  clash(other: Fighter): Clash | undefined {
+    if (this.state !== 'attack' || other.state !== 'attack' || this.clashed || other.clashed) return;
+    if (this.alreadyHit.has(other) || other.alreadyHit.has(this)) return; // a blow that got through is not taken back
+    if (this.angleTo(other) >= Math.PI / 2 || other.angleTo(this) >= Math.PI / 2) return;
+    const at = new Vector3();
+    const met = meet(this.trace, other.trace, COMBAT.clashGap, at);
+    if (!met) return;
+    const [mine, theirs] = [this.timing.poise * this.power, other.timing.poise * other.power];
+    const through = Math.max(mine, theirs) >= Math.min(mine, theirs) * COMBAT.clashWins;
+    this.clashed = other.clashed = true;
+    if (!through || mine < theirs) this.stopped(other, met[0].at);
+    if (!through || theirs < mine) other.stopped(this, met[1].at);
+    return { at, through };
+  }
+
+  /** This swing lost a clash. A strong one has no recoil: it goes on, but cannot hurt that opponent any more. */
+  private stopped(by: Fighter, contact: number): void {
+    if (this.attack === 'strong') this.alreadyHit.add(by);
+    else {
+      this.cut = [];
+      this.bounce(contact);
+    }
+  }
+
+  /** The weapon is thrown back from where it was at the moment `contact` of the clip, and the swing is over. */
+  private bounce(contact: number): void {
+    if (this.owed) return this.reel(); // a stance that was broken on the way counts more than the recoil
+    // The recoil clip is the swing backwards, from its "hit_end".
+    this.bounceFrom = MARKS[swingClip(this.attack, this.weapon, this.twoHanded)].hit_end - contact;
+    this.enter('bounce');
+  }
+
+  private reel(): void {
+    Object.assign(this, this.owed);
+    this.enter('stagger');
+  }
+
+  /** How much heavier than usual a held strong attack has grown. */
+  private get power(): number {
+    return MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
+  }
+
+  /** The blade is cutting or about to: too late to take the swing back. */
+  private get committed(): boolean {
+    if (this.state !== 'attack') return false;
+    const { windup, active } = this.timing;
+    return this.time >= windup - COMBAT.commit && this.time < windup + active;
   }
 
   /** From the space of the character into the world. */
@@ -215,7 +277,7 @@ export class Fighter {
     if (touched < 0 && !this.finishes(target)) return 'missed';
 
     const { damage, poise } = this.timing;
-    const power = MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
+    const { power } = this;
     const result = target.receive(this, damage * power * this.stats.damage, poise * power, WEAPONS[this.weapon].critical, at);
     if (result !== 'missed') this.alreadyHit.add(target);
     if (result === 'parried') this.enter('parried');
@@ -223,9 +285,7 @@ export class Fighter {
     if (result === 'blocked' && this.attack !== 'strong' && target.state !== 'guardBreak') {
       const [from, to] = this.cutTimes;
       const contact = from + ((to - from) * (touched + 1)) / this.cut.length;
-      // The recoil clip is the swing backwards, from its "hit_end".
-      this.bounceFrom = MARKS[swingClip(this.attack, this.weapon, this.twoHanded)].hit_end - contact;
-      this.enter('bounce');
+      this.bounce(contact);
     }
     return result;
   }
@@ -260,7 +320,8 @@ export class Fighter {
       this.die();
     } else if (exposed || this.poiseDamage > this.stats.poise) {
       this.poiseDamage = 0;
-      this.enter('stagger');
+      if (!exposed && this.committed) this.owed ??= { hurtFrom: this.hurtFrom, heavyBlow: this.heavyBlow };
+      else this.enter('stagger');
     }
     return exposed ? 'critical' : 'hit';
   }
@@ -332,6 +393,9 @@ export class Fighter {
     this.lostAim = false;
     this.entry = 0;
     this.alreadyHit.clear();
+    this.trace = [];
+    this.clashed = false;
+    this.owed = undefined;
   }
 
   /** How long the current state lasts. */
@@ -366,6 +430,8 @@ export class Fighter {
     const before = this.time;
     this.gather(dt, intent);
     this.time += dt * (1 - this.drag);
+    // A step after the blade has finished, so its last piece has had its chance to hit.
+    if (this.owed && before >= this.timing.windup + this.timing.active) this.reel();
 
     if (this.state === 'tonic' && before < TONIC.at && this.time >= TONIC.at) {
       this.supplies.tonic--;
@@ -376,7 +442,7 @@ export class Fighter {
       this.threw = true;
     }
     // Out of the follow-through a held stick walks, unless the next blow is already asked for.
-    if (this.state === 'attack' && !this.queued && intent.move.lengthSq() > 0) {
+    if (this.state === 'attack' && !this.owed && !this.queued && intent.move.lengthSq() > 0) {
       const { windup, active, move } = this.timing;
       if (this.time >= windup + active + move) this.enter('free');
     }
@@ -411,6 +477,7 @@ export class Fighter {
     // A blow comes out of the end of a roll, from the moment the body is up and going.
     if (this.state === 'roll') return this.time >= ROLL.moveFrom && (action === 'light' || action === 'strong');
     if (this.state !== 'attack') return this.state === 'free';
+    if (this.owed) return false;
     const { windup, active, cancel } = this.timing;
     return this.time >= windup + active + cancel;
   }

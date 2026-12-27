@@ -199,6 +199,14 @@ clips say; the defender is free first, and an open `bounce` is no critical. A hi
 chosen by the side it came from and by its weight (`COMBAT.heavyBlow`, only the picture). For effects to come: `tryHit` returns
 what happened (`HitResult`), and the fighter that was met keeps `contact`, `hurtFrom` and `heavyBlow`.
 
+Blades that meet (`Fighter.clash`, asked for the player and every enemy before any hit on a body): both swinging and facing each
+other, the two middle lines within `COMBAT.clashGap`, at once or `clashTime` apart. The weight of a blow is its poise damage.
+Equal blows hurt nobody, one `clashWins` times heavier goes on and hurts the lighter side. The loser `bounce`s; a strong attack
+has no recoil, so it swings on but cannot hurt that opponent. A blow that already got through is never undone by a clash.
+
+A broken stance does not take back a blade that is cutting or less than `COMBAT.commit` from it: the swing goes on to
+`hit_end`, then comes the `stagger`. Death, a parry, a broken guard and a critical end it at once.
+
 How a move carries the body: the export writes where the root bone goes in every clip that travels (`src/root-paths.json`),
 and `Fighter` moves the body by it at the same clip time the picture shows, so the feet do not skate. There is no push made
 by code: a clip made on the spot does not move anybody. A swing, a hit or a dodge is over at its mark `end`, and the rest of its clip

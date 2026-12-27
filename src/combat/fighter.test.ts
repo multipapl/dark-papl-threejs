@@ -6,7 +6,7 @@ import { createPhysics } from '../core/physics.ts';
 import { separate } from '../game.ts';
 import { WEAPON_IDS, type WeaponId } from '../items.ts';
 import { addBox } from '../world/level.ts';
-import { Fighter, type HitResult, type Intent } from './fighter.ts';
+import { Fighter, type Clash, type HitResult, type Intent } from './fighter.ts';
 import { findTarget, switchTarget } from './lock-on.ts';
 import { choosePose, moveClip, partOf } from '../characters/moves.ts';
 import { MARKS, swing, swingClip } from '../marks.ts';
@@ -24,17 +24,20 @@ function duel() {
   const enemy = new Fighter(physics, 'sentry', [0, 0.05, 1.5]);
   enemy.reset([0, 0.05, 1.5], Math.PI);
   const results: HitResult[] = [];
+  const clashes: Clash[] = [];
   const run = (seconds: number, playerDoes: Script = () => IDLE, enemyDoes: Script = () => IDLE) => {
     for (let i = 0; i < seconds / PHYSICS.step; i++) {
       player.step(PHYSICS.step, playerDoes(i));
       enemy.step(PHYSICS.step, enemyDoes(i));
+      const clash = player.clash(enemy); // before the hits, as in the game
+      if (clash) clashes.push(clash);
       for (const result of [player.tryHit(enemy), enemy.tryHit(player)]) if (result !== 'missed') results.push(result);
       separate([player, enemy]);
       physics.step();
     }
   };
   run(0.3);
-  return { player, enemy, results, run };
+  return { player, enemy, results, clashes, run };
 }
 
 test('roll goes the given distance in any direction', () => {
@@ -441,4 +444,135 @@ test('every blow of the sword chain reaches somebody standing in front, the trav
     });
     assert.deepEqual(blows, ['light1', 'light2', 'light3'], `from ${distance} m: ${results}`);
   }
+});
+
+type Blow = { weapon: WeaponId; action?: 'light' | 'strong' };
+let ring: ReturnType<typeof duel> | undefined; // one pair for the whole search: fighters stay in the physics for good
+
+/** Two equals face each other and both swing, the second one `late` steps after the first. Stops at the first clash. */
+function cross(mine: Blow, theirs: Blow, late: number, distance: number, yaw = Math.PI) {
+  const { player, enemy, results, clashes, run } = (ring ??= duel());
+  player.reset([15, 0.05, 10]); // away from everybody the other tests left standing
+  enemy.reset([15, 0.05, 10 + distance], yaw);
+  enemy.readStats = () => ({ ...FIGHTERS.player, poise: 1000 }); // no stagger, so only the blades decide
+  player.readStats = enemy.readStats;
+  player.restore();
+  enemy.restore();
+  player.weapon = mine.weapon;
+  enemy.weapon = theirs.weapon;
+  results.length = clashes.length = 0;
+  const at = (start: number, blow: Blow): Script => (i) => ({ ...IDLE, action: i === start ? (blow.action ?? 'light') : undefined });
+  const [a, b] = [at(Math.max(-late, 0), mine), at(Math.max(late, 0), theirs)];
+  for (let i = 0; i < 150 && !clashes.length; i++) run(PHYSICS.step, () => a(i), () => b(i));
+  return { player, enemy, results, run, clash: clashes[0] };
+}
+
+/**
+ * Some moment and distance at which these two blows meet before either reaches a body. Most swings reach a body first,
+ * so the search is wide and, for the outcomes, the blades count as thicker than in the game.
+ */
+function meeting(mine: Blow, theirs: Blow, gap = 0.5) {
+  const usual = COMBAT.clashGap;
+  COMBAT.clashGap = gap;
+  try {
+    for (const distance of [2.8, 2.4, 2, 1.6, 1.2]) {
+      for (let step = 0; step <= 40; step++) {
+        for (const late of [step, -step]) {
+          const found = cross(mine, theirs, late, distance);
+          if (found.clash && !found.results.length) return { ...found, late, distance };
+        }
+      }
+    }
+  } finally {
+    COMBAT.clashGap = usual;
+  }
+  assert.fail(`${mine.weapon} ${mine.action ?? 'light'} never meets ${theirs.weapon} ${theirs.action ?? 'light'}`);
+}
+
+test('equal blades that meet hurt nobody and both bounce', () => {
+  for (const other of ['sword', 'glaive'] as const) {
+    const { player, enemy, results, run, clash } = meeting({ weapon: 'sword' }, { weapon: other }, other === 'sword' ? COMBAT.clashGap : undefined);
+    assert.equal(clash?.through, false);
+    assert.deepEqual([player.state, enemy.state], ['bounce', 'bounce']);
+    assert.ok(player.bounceFrom > 0 && player.cut.length === 0);
+    assert.equal(player.clash(enemy), undefined);
+    run(1);
+    assert.deepEqual(results, []);
+    assert.deepEqual([player.health, enemy.health], [FIGHTERS.player.health, FIGHTERS.player.health]);
+  }
+});
+
+test('a heavier blow breaks through and still hits, whichever side has it', () => {
+  const first = meeting({ weapon: 'maul' }, { weapon: 'sword' });
+  assert.equal(first.clash?.through, true);
+  assert.deepEqual([first.player.state, first.enemy.state], ['attack', 'bounce']);
+  first.run(1);
+  assert.deepEqual(first.results, ['hit']);
+  assert.equal(first.player.health, FIGHTERS.player.health);
+
+  const usual = COMBAT.clashGap;
+  COMBAT.clashGap = 0.5;
+  const swapped = cross({ weapon: 'sword' }, { weapon: 'maul' }, -first.late, first.distance);
+  COMBAT.clashGap = usual;
+  assert.equal(swapped.clash?.through, true);
+  assert.deepEqual([swapped.player.state, swapped.enemy.state], ['bounce', 'attack']);
+  swapped.run(1);
+  assert.deepEqual(swapped.results, ['hit']);
+  assert.equal(swapped.enemy.health, FIGHTERS.player.health);
+});
+
+test('a strong attack that did not win goes on and hurts nobody', () => {
+  // A strong sword against a light maul is about equal, two strong swords are.
+  for (const [theirs, after] of [[{ weapon: 'maul' }, 'bounce'], [{ weapon: 'sword', action: 'strong' }, 'attack']] as const) {
+    const { player, enemy, results, run, clash } = meeting({ weapon: 'sword', action: 'strong' }, theirs);
+    assert.equal(clash?.through, false);
+    assert.deepEqual([player.state, enemy.state], ['attack', after]);
+    run(1.5);
+    assert.deepEqual(results, []);
+  }
+});
+
+test('no clash with a back turned, or when a blade passes elsewhere', () => {
+  const { late, distance } = meeting({ weapon: 'sword' }, { weapon: 'sword' }, COMBAT.clashGap);
+  assert.equal(cross({ weapon: 'sword' }, { weapon: 'sword' }, late, distance, 0).clash, undefined);
+  assert.equal(cross({ weapon: 'sword' }, { weapon: 'sword' }, late, 7).clash, undefined);
+  assert.equal(cross({ weapon: 'sword' }, { weapon: 'sword' }, late + 90, distance).clash, undefined);
+});
+
+test('a broken stance takes back a swing early in its windup, but not one about to cut', () => {
+  for (const [before, kept] of [[0.3, false], [COMBAT.commit - 0.03, true], [-0.05, true]] as const) {
+    for (const who of ['player', 'sentry'] as const) {
+      const both = duel();
+      const [swinger, other] = who === 'player' ? [both.player, both.enemy] : [both.enemy, both.player];
+      const swingerDoes = once('light');
+      for (let i = 0; i < 300; i++) {
+        both.run(PHYSICS.step, ...(who === 'player' ? [() => swingerDoes(i)] : [undefined, () => swingerDoes(i)]) as [Script?, Script?]);
+        if (swinger.state === 'attack' && swinger.timing.windup - swinger.time <= before) break;
+      }
+      const reached = both.results.length;
+      swinger.receive(other, 1, 100);
+      assert.equal(swinger.health, FIGHTERS[who].health - 1, 'damage is taken at once');
+      assert.equal(swinger.state, kept ? 'attack' : 'stagger', `${who} ${before}`);
+      both.run(1.5);
+      assert.equal(both.results.length, kept ? 1 : reached, `${who} ${before}: ${both.results}`);
+      if (!kept) continue;
+      assert.deepEqual([swinger.hurtFrom, swinger.heavyBlow], ['f', true]);
+    }
+  }
+});
+
+test('a kept swing ends in the stagger it earned', () => {
+  const { player, enemy } = duel();
+  player.reset([8, 0.05, 0]);
+  player.step(PHYSICS.step, { move: new Vector3(), action: 'light' });
+  while (player.timing.windup - player.time > COMBAT.commit) player.step(PHYSICS.step, IDLE);
+  player.receive(enemy, 1, 100);
+  const end = player.timing.windup + player.timing.active;
+  let last = 0;
+  while (player.state === 'attack') {
+    last = player.time;
+    player.step(PHYSICS.step, IDLE);
+  }
+  assert.ok(last >= end && last < end + 2 * PHYSICS.step, `left the swing at ${last} of ${end}`);
+  assert.deepEqual([player.state, player.heavyBlow], ['stagger', true]);
 });

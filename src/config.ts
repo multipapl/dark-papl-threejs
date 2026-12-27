@@ -119,6 +119,10 @@ export const COMBAT = {
   rollMomentum: 0.35, // a rolling attack loses the speed of the roll over this long
   rollFollowUp: 0.2, // a light attack this soon after a roll is a rolling attack
   stagger: 0.45,
+  commit: 0.12, // seconds of a swing before the blade cuts: from here on a broken stance does not take the swing back
+  clashGap: 0.1, // metres between the middle lines of two blades that meet
+  clashTime: 0.1, // seconds apart two blades may pass the same place and still meet
+  clashWins: 1.5, // times more poise damage than the other blow, and the heavier one goes on through a clash
   guardBreak: 1.4,
   parried: 1.8,
   poiseReset: 3, // seconds without a hit

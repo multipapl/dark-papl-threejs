@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, type Scene, type Vector3Tuple } from 'three';
 import type { SoundEvent } from './audio.ts';
 import { canSee, EnemyBrain } from './combat/enemy-brain.ts';
-import { Fighter, type HitResult } from './combat/fighter.ts';
+import { Fighter, type Clash, type HitResult } from './combat/fighter.ts';
 import { findTarget, switchTarget } from './combat/lock-on.ts';
 import { readPlayer } from './combat/player-control.ts';
 import { Projectiles } from './combat/projectiles.ts';
@@ -18,6 +18,7 @@ import { createLevel, type Level, type Spot } from './world/level.ts';
 import type { Mover } from './world/mover.ts';
 import { createPickup, type PickupVisual } from './world/pickup.ts';
 import { createRemnant, type RemnantVisual } from './world/remnant.ts';
+import { createSparks, type Sparks } from './world/sparks.ts';
 
 type Enemy = { fighter: Fighter; body: BodyId; brain: EnemyBrain; spawn: Spot; paid: boolean };
 
@@ -42,6 +43,7 @@ export class Game {
   level: Level; // public for audio: the beacon positions for the fire
   private trail: Vector3[] = []; // where the player walked, enemies follow it
   private remnant: RemnantVisual;
+  private sparks: Sparks;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
   private fallen = false;
   private hitStop = 0;
@@ -60,6 +62,7 @@ export class Game {
     this.level = level;
     for (const mover of level.movers) if (mover.kind === 'door' && progress.opened.includes(mover.id)) mover.open();
     this.remnant = createRemnant(scene);
+    this.sparks = createSparks(scene);
     this.lastGround = this.respawnPoint.position;
     this.player = new Fighter(physics, 'player', this.lastGround);
     this.player.readStats = () => progress.stats();
@@ -154,6 +157,7 @@ export class Game {
     for (const corpse of this.corpses) corpse.render(alpha); // after its character has been placed
     for (const mover of this.level.movers) mover.render(alpha);
     this.projectiles.render(alpha);
+    this.sparks.update(frameTime * CHEATS.timeScale);
     const playerPos = this.player.character.position;
     this.remnant.update(frameTime, playerPos);
     for (const beacon of this.level.beacons) beacon.visual?.update(frameTime);
@@ -214,6 +218,12 @@ export class Game {
     const hits = this.projectiles.step(dt, (owner) => (owner === this.player ? enemies : [this.player]));
     hits.forEach((hit) => this.react(hit, this.fighters.find((f) => f.sinceHit === 0)?.character.position ?? this.player.character.position));
 
+    // Blades that meet are decided for everybody before any body is hit.
+    for (const fighter of enemies) {
+      if (!(this.player.cut.length || fighter.cut.length) || !canSee(this.physics, this.player, fighter)) continue;
+      const clash = this.player.clash(fighter);
+      if (clash) this.clang(clash);
+    }
     for (const { fighter } of this.enemies) {
       if (this.player.cut.length && canSee(this.physics, this.player, fighter)) {
         this.react(this.player.tryHit(fighter), fighter.character.position, this.player.weapon, fighter.state === 'guardBreak');
@@ -227,9 +237,18 @@ export class Game {
   private react(result: HitResult, at: Vector3, weapon?: WeaponId, broken = false): void {
     if (result === 'missed') return;
     this.onSound?.({ kind: 'hit', result, at, weapon, broken });
-    const heavy = result === 'critical' || result === 'parried';
-    this.hitStop = IMPACT.hitStop * (heavy ? 2 : 1);
-    this.view.shake(IMPACT.shake * (heavy ? 2 : 1));
+    this.impact(result === 'critical' || result === 'parried' ? 2 : 1);
+  }
+
+  private clang({ at, through }: Clash): void {
+    this.sparks.burst(at, through ? 1.6 : 1);
+    this.onSound?.({ kind: 'clash', at, heavy: through });
+    this.impact(1);
+  }
+
+  private impact(times: number): void {
+    this.hitStop = IMPACT.hitStop * times;
+    this.view.shake(IMPACT.shake * times);
   }
 
   private updateLockOn(): void {

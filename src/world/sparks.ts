@@ -10,9 +10,9 @@ export type Sparks = {
 
 const MAX_SPARKS = 160; // enough for 5+ overlapping bursts in one pooled buffer
 const GRAVITY = -19.5; // matches the world's gravity (-20 m/s^2)
-const BASE_COUNT = 22;
-const MAX_BURST = 30;
-const MIN_BURST = 15;
+const BASE_COUNT = 34;
+const MAX_BURST = 48;
+const MIN_BURST = 24;
 
 // Vertex shader stretches each pooled quad backwards along its velocity and faces the camera across the streak axis.
 const VERT = /* glsl */ `
@@ -200,10 +200,10 @@ export function createSparks(scene: Scene): Sparks {
       vy[i] = dy * spd;
       vz[i] = dz * spd;
       age[i] = 0;
-      life[i] = 0.20 + Math.random() * 0.24; // 0.20-0.44 s
+      life[i] = 0.26 + Math.random() * 0.3; // 0.26-0.56 s
       drag[i] = 1.8 + Math.random() * 1.4;
       heat[i] = 0.4 + Math.random() * 0.6;
-      width[i] = (0.013 + Math.random() * 0.007) * widthScale;
+      width[i] = (0.02 + Math.random() * 0.01) * widthScale;
       streakScale[i] = 0.030 + Math.random() * 0.018;
       writeSpark(i);
     }

@@ -45,6 +45,31 @@ export function sweep(clip: SwingClip, from: number, to: number, weapon: WeaponI
   return Array.from({ length: checks }, (_, i) => bladeAt(clip, from + ((to - from) * (i + 1)) / checks, weapon).applyMatrix4(body));
 }
 
+/** A place the blade has just been: the moment of the clip, and how many seconds ago. */
+export type Edge = { line: Line3; at: number; age: number };
+
+const [onA, onB] = [new Vector3(), new Vector3()];
+
+/**
+ * Where two blades met: in this step, or one passing where the other was a moment ago. Of all such pairs the closest in
+ * time, then in space, so it is the same whichever side asks. `point` gets the place.
+ */
+export function meet(a: Edge[], b: Edge[], gap: number, point: Vector3): [Edge, Edge] | undefined {
+  let found: [Edge, Edge] | undefined;
+  let [apart, near] = [Infinity, gap * gap];
+  for (const x of a) {
+    for (const y of b) {
+      const late = Math.abs(x.age - y.age);
+      if ((x.age > 0 && y.age > 0) || late > apart) continue; // older pairs were looked at in their own step
+      const distance = x.line.distanceSqToLine3(y.line, onA, onB);
+      if (distance > (late < apart ? gap * gap : near)) continue;
+      [found, apart, near] = [[x, y], late, distance];
+      point.addVectors(onA, onB).multiplyScalar(0.5);
+    }
+  }
+  return found;
+}
+
 /** Does the blade touch a body, given as the middle lines of its capsules. If it does, `at` gets the place on the blade. */
 export function touches(blade: Line3, weapon: WeaponId, body: Line3[], at?: Vector3): boolean {
   return body.some((line) => blade.distanceSqToLine3(line, at) < (CHARACTER.hurtRadius + HITBOXES[weapon].radius) ** 2);

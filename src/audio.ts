@@ -74,7 +74,7 @@ const AMBIENT = {
 } satisfies Record<string, { gain: number; files: readonly string[] }>;
 
 /** The fire at every beacon: one looping source each, heard within FIRE.refDistance, gone at FIRE.maxDistance. Change FIRE_TAKE (1-5) to switch the take. */
-const FIRE_TAKE = 5;
+const FIRE_TAKE = 1;
 const FIRE = { gain: 0.3, refDistance: 4, maxDistance: 18, file: `ambient/fire-${FIRE_TAKE}-loop.mp3` };
 
 type FootTracker = {

@@ -26,6 +26,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Lock-on | Lock, then flick the right stick to change the target |
 | Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |
 | Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |
+| Limp corpses | Kill a sentry and run or roll through it: it catches on the legs, drags a few steps and slides off. Kick one down stairs or off a ledge, the yard behind the beacon has both. Debug panel, RAGDOLL: how heavy, how hard the blow pushes (for those killed afterwards) |
 | Beacon | Rest: heals, refills tonics, brings enemies back, opens levelling |
 | Motes and the remnant | Die, then return to the blood stain and its rising crimson wisp. Die again first and they are gone |
 | Levels | At a beacon: Body, Breath, Force |

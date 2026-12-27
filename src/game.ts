@@ -109,6 +109,10 @@ export class Game {
     return [this.player, ...this.enemies.map((enemy) => enemy.fighter)];
   }
 
+  private get corpses() {
+    return this.fighters.flatMap(({ corpse }) => corpse ?? []);
+  }
+
   private get respawnPoint(): Spot {
     return this.level.beacons[this.progress.beacon ?? -1]?.spawn ?? this.level.spawn;
   }
@@ -132,7 +136,9 @@ export class Game {
     this.resolveHits(dt);
     separate(this.fighters);
     this.moveLevel(dt);
+    this.physics.timestep = dt; // corpses freeze on a hit and slow down with everybody
     this.physics.step();
+    for (const corpse of this.corpses) corpse.step(dt, this.fighters);
 
     for (const fighter of this.fighters) {
       if (fighter.alive && fighter.character.position.y < RULES.killHeight) fighter.die();
@@ -145,6 +151,7 @@ export class Game {
 
   render(alpha: number, frameTime = 0): void {
     for (const fighter of this.fighters) fighter.character.render(alpha);
+    for (const corpse of this.corpses) corpse.render(alpha); // after its character has been placed
     for (const mover of this.level.movers) mover.render(alpha);
     this.projectiles.render(alpha);
     const playerPos = this.player.character.position;
@@ -161,7 +168,9 @@ export class Game {
 
   private moveLevel(dt: number): void {
     const others = this.enemies.filter(({ fighter }) => fighter.alive).map(({ fighter }) => fighter.character);
-    for (const mover of this.level.movers) if (mover.step(dt, this.player.character, others)) this.remember(mover);
+    const { corpses } = this;
+    if (this.level.movers.some((mover) => mover.moving)) for (const corpse of corpses) corpse.wake(); // the floor under it may be going
+    for (const mover of this.level.movers) if (mover.step(dt, this.player.character, others, corpses)) this.remember(mover);
   }
 
   /** The door stays open and the lift can be called from now on. */

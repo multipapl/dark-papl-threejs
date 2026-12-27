@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Group, MathUtils, Vector3, type Vector3Tuple } from 'three';
 import { CHARACTER, PHYSICS } from '../config.ts';
 import { angleBetween, dampAngle } from '../core/angles.ts';
+import { GROUPS } from '../core/physics.ts';
 
 type MoveOptions = {
   face?: Vector3; // direction to turn to, the movement direction by default
@@ -34,7 +35,7 @@ export class Character {
     const { radius, height, stepHeight, maxSlope } = CHARACTER;
     this.body = physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     this.collider = physics.createCollider(
-      RAPIER.ColliderDesc.capsule(height / 2 - radius, radius).setTranslation(0, height / 2, 0),
+      RAPIER.ColliderDesc.capsule(height / 2 - radius, radius).setTranslation(0, height / 2, 0).setCollisionGroups(GROUPS.body),
       this.body,
     );
     this.controller = physics.createCharacterController(0.01);

@@ -21,6 +21,17 @@ export const CHARACTER = {
   maxSlope: Math.PI / 4,
 };
 
+/** The limp body of the dead. */
+export const RAGDOLL = {
+  after: 0.4, // seconds of the death clip before the body goes limp, a quarter of it after a heavy blow
+  weight: 0.8, // of the world's gravity: lighter is tossed higher and slides further
+  push: 2.2, // m/s along a light sword blow, a heavier one pushes harder
+  friction: 0.6,
+  legs: 0.18, // metres around the middle of a walker that meet a corpse
+  drag: 0.15, // the part of the walker's speed a part of a corpse takes on in a step, while they touch
+  lead: 0.7, // and of it what a part right ahead is shoved off with: at 1 it is pushed before the legs for ever
+};
+
 export const FALL = { safe: 4.5, deadly: 13 }; // metres, between them it takes a part of the full health
 
 export type FighterStats = {

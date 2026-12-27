@@ -9,6 +9,12 @@ export async function createPhysics(): Promise<RAPIER.World> {
   return world;
 }
 
+// Collision groups: what it is in the high half, what it touches in the low one. The level keeps the default, everything.
+export const GROUPS = {
+  body: 0x0002ffff, // a walking fighter: never a corpse, legs shove those in ragdoll.ts
+  corpse: 0x00040001, // only the level, not other corpses nor itself
+};
+
 const LEVEL_ONLY = RAPIER.QueryFilterFlags.ONLY_FIXED; // walls and floors, not the fighters
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 

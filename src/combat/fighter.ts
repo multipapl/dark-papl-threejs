@@ -1,6 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, Matrix4, Vector3, type Line3, type Vector3Tuple } from 'three';
 import { Character } from '../characters/character.ts';
+import type { Ragdoll } from '../characters/ragdoll.ts';
 import { clipEnd, moveClip, partOf, rootAt } from '../characters/moves.ts';
 import {
   ATTACKS, BACKSTEP, CHEATS, COMBAT, FALL, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
@@ -60,6 +61,8 @@ export class Fighter {
   hurtFrom: Side = 'f';
   heavyBlow = false;
   readonly contact = new Vector3(); // where the blade or the shard touched, in the world
+  readonly blow = new Vector3(); // away from the one who struck, as long as the poise damage
+  corpse?: Ragdoll; // physics has the body of the dead, `Body` makes it
   /** Where the numbers come from. The player's grow with levels. */
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
@@ -121,6 +124,8 @@ export class Fighter {
 
   reset(spawn: Vector3Tuple, yaw = 0): void {
     this.character.teleport(spawn, yaw);
+    this.corpse?.remove();
+    this.corpse = undefined;
     this.restore();
     this.enter('free');
     this.queued = undefined;
@@ -174,6 +179,7 @@ export class Fighter {
     this.sinceHit = 0;
     this.hurtFrom = 'f';
     this.heavyBlow = true;
+    this.blow.set(0, 0, 0);
     if (this.health <= 0) this.die();
     else this.enter('stagger');
   }
@@ -248,6 +254,7 @@ export class Fighter {
     this.health -= exposed ? damage * COMBAT.criticalDamage * critical : damage;
     this.poiseDamage += poise;
     this.hurtFrom = this.sideOf(attacker);
+    this.blow.subVectors(this.character.position, attacker.character.position).setY(0).setLength(poise);
     this.heavyBlow = exposed || poise >= COMBAT.heavyBlow;
     if (this.health <= 0) {
       this.die();

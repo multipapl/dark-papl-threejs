@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, COMBAT, FIGHTERS, ROLL, SKY, SUN } from '../config.ts';
+import { CHEATS, COMBAT, FIGHTERS, RAGDOLL, ROLL, SKY, SUN } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { TRIAL } from '../marks.ts';
@@ -46,6 +46,11 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     audio.add(AUDIO, 'clashSound', { random: 0, '1': 1, '2': 2, '3': 3, '4': 4 }).name('clash sound');
 
     gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
+
+    // Now tuning: corpses. Both are taken when a body falls.
+    const ragdoll = gui.addFolder('RAGDOLL');
+    ragdoll.add(RAGDOLL, 'weight', 0.2, 1.5, 0.05).name('corpse weight');
+    ragdoll.add(RAGDOLL, 'push', 0, 8, 0.1).name('blow pushes, m/s');
 
     // Now tuning: is an enemy attack readable, and does the roll save you.
     const combat = gui.addFolder('COMBAT');

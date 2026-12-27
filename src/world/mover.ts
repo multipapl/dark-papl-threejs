@@ -5,6 +5,9 @@ import { CHARACTER, DOOR_SPEED, LIFT } from '../config.ts';
 
 const RIDE_EDGE = 0.4; // metres from the edge of a lift where it does not start yet
 
+/** What lies on a lift and goes with it, but never holds it up: corpses. */
+type Cargo = { position: Vector3; carry(up: number): void };
+
 /** A part of the level that moves up and down: a door that opens once, or a lift that carries whoever stands on it. */
 export class Mover {
   readonly id: string;
@@ -51,19 +54,19 @@ export class Mover {
     return this.at.clone().setY(this.at.y + (this.up ? 0 : this.rise));
   }
 
-  carries({ position }: Character, edge = 0): boolean {
+  carries({ position }: { position: Vector3 }, edge = 0): boolean {
     const { min, max } = this.floor;
     const inside = position.x > min.x + edge && position.x < max.x - edge && position.z > min.z + edge && position.z < max.z - edge;
     return this.kind === 'lift' && inside && Math.abs(position.y - max.y - this.shift) < 0.25;
   }
 
   /** Between the steps of the fighters and the step of the physics. True when the player starts a ride. */
-  step(dt: number, player: Character, others: Character[]): boolean {
+  step(dt: number, player: Character, others: Character[], cargo: Cargo[] = []): boolean {
     this.previous = this.shift;
     const started = this.kind === 'lift' && this.startsRide(dt, player);
     if (!this.moving) return started;
 
-    const riders = [player, ...others].filter((character) => this.carries(character));
+    const riders: Cargo[] = [player, ...others, ...cargo].filter((item) => this.carries(item));
     const change = MathUtils.clamp((this.up ? this.rise : 0) - this.shift, -this.speed * dt, this.speed * dt);
     if (change < 0 && [player, ...others].some((character) => !riders.includes(character) && this.isAbove(character))) return started;
     this.shift += change;

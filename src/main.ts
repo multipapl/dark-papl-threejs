@@ -40,7 +40,7 @@ const audio = new GameAudio();
 game.onSound = (event) => audio.handle(event);
 const models = await loadModels().catch((error) => console.warn('No models, showing box mannequins instead.', error));
 const bodies = [{ fighter: game.player, body: 'mannequin' as const }, ...game.enemies].map(({ fighter, body }) =>
-  models ? new Body(fighter, models, body) : new Mannequin(fighter),
+  models ? new Body(fighter, models, body, physics) : new Mannequin(fighter),
 );
 const updateHitboxes = createHitboxes(scene, game);
 const updateHud = createHud(game, view.camera);

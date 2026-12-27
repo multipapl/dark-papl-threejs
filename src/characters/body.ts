@@ -1,13 +1,16 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { MeshStandardMaterial, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Fighter } from '../combat/fighter.ts';
-import { CHEATS } from '../config.ts';
+import { CHEATS, RAGDOLL } from '../config.ts';
 import type { WeaponId } from '../items.ts';
 import type { BodyId, Models, Socket } from './models.ts';
 import { choosePose, footwork, ROLL_OUT_STEPS, type Sample } from './moves.ts';
+import { Ragdoll, readBones, readSkeleton, type Skeleton } from './ragdoll.ts';
 
 const FLASH_TIME = 0.15;
 const HIT_COLOR = 0xff5533;
+const BLOW_POISE = 14; // of a light sword blow, which pushes a corpse by RAGDOLL.push
 const SAFE_COLOR = 0x2f8cff;
 const LEGS = /^(pelvis|thigh|calf|foot|ball)/;
 
@@ -32,8 +35,12 @@ export class Body {
   private steps = 0;
   private movingOut = false;
   private clock = Math.random() * 4; // or everybody breathes together
+  private physics: RAPIER.World;
+  private skeleton: Skeleton;
+  private limp = false;
 
-  constructor(fighter: Fighter, models: Models, id: BodyId) {
+  constructor(fighter: Fighter, models: Models, id: BodyId, physics: RAPIER.World) {
+    this.physics = physics;
     this.fighter = fighter;
     this.models = models;
     const model = clone(models.bodies[id]);
@@ -56,23 +63,64 @@ export class Body {
     this.hand = hold(models.sockets.weapon);
     this.shield = hold(models.sockets.shield).add(models.weapons.shield.clone());
 
+    this.skeleton = readSkeleton(model); // still in the rest pose, at the origin
     fighter.character.object.add(model);
   }
 
   update(dt: number): void {
+    const { fighter } = this;
+    this.glow();
+    if (fighter.corpse) return; // physics has the body
+    this.animate(dt);
+    // A heavy blow takes him off his feet almost at once, or the push would come as a late yank.
+    if (fighter.state === 'dead' && fighter.time >= RAGDOLL.after * (fighter.heavyBlow ? 0.25 : 1)) this.fall();
+  }
+
+  /** Hands the body as it stands over to the physics. */
+  private fall(): void {
+    const { fighter, skeleton } = this;
+    const now = readBones(skeleton);
+    this.rewind();
+    const then = readBones(skeleton);
+    this.rewind();
+    const push = fighter.blow.clone().normalize().multiplyScalar(RAGDOLL.push * Math.min(fighter.blow.length() / BLOW_POISE, 2.5));
+    push.y = push.length() / 4;
+    fighter.corpse = new Ragdoll(this.physics, skeleton, now, then, this.lastStep, fighter.character.heading, push);
+    this.limp = true;
+  }
+
+  /** Swaps the pose with the one of a frame ago. */
+  private rewind(): void {
+    for (const { bone, before, placeBefore } of this.bones) {
+      const [turned, at] = [bone.quaternion.clone(), bone.position.clone()];
+      bone.quaternion.copy(before);
+      bone.position.copy(placeBefore);
+      before.copy(turned);
+      placeBefore.copy(at);
+    }
+  }
+
+  private animate(dt: number): void {
     const { fighter } = this;
     if (fighter.weapon !== this.weapon) {
       this.weapon = fighter.weapon;
       this.hand.clear().add(this.models.weapons[this.weapon].clone());
     }
     this.shield.visible = !fighter.twoHanded;
-    this.glow();
 
     this.clock += dt;
     if (fighter.movingOut && !this.movingOut) this.steps = ROLL_OUT_STEPS;
     this.movingOut = fighter.movingOut;
     this.steps += footwork(fighter).rate * dt;
     const pose = choosePose(fighter, this.steps, this.clock);
+
+    // Back from the dead: at once, not as a passage from how the corpse lay.
+    if (this.limp) {
+      this.limp = false;
+      this.key = pose.key;
+      this.lastTime = fighter.time;
+      this.sinceCut = Infinity;
+    }
 
     // A cut (a new state, or the same one again): remember how the body stands and moves, and leave that smoothly.
     const cut = pose.key !== this.key || (fighter.state !== 'free' && fighter.time < this.lastTime);

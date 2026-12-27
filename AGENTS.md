@@ -64,6 +64,8 @@ placeholders, add each new one there.
   followed. The player's own aim is `COMBAT.aimPart`.
 - **The owner describes feel in words**, the agent turns it into numbers. Keep only a handful of
   controls on the debug panel, for what is being tried right now.
+- **The dead are limp bodies**, physics and not a pose made by code: the start of the `death` clip, then capsules on joints.
+  A corpse stays until the enemies come back, and legs drag it along. It never blocks, slows or throws anybody.
 - **Real animations with root motion**, not poses made by code: the movement of a roll or a swing
   comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
   reference for hand keys in Blender. The body moves by the root bone of the clip (a dodge keeps
@@ -157,7 +159,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/debug/`: the debug panel.
 - `src/combat/`: `Fighter` (health, stamina, state machine), the blade, lock-on, enemy AI, player control, projectiles.
 - `src/characters/`: `Character` (the moving body), `Body` (the animated look), `moves.ts` (which clip plays when),
-  `Mannequin` (boxes, shown when the models are not on the disk).
+  `Ragdoll` (the dead), `Mannequin` (boxes, shown when the models are not on the disk).
 - `src/ui/`: the HUD and the drawing of menus, plain HTML and CSS. Its icons are rendered from the weapon .blend files by
   `sh tools/make-icons.sh` into `public/assets/ui/`: run it again when a weapon changes.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
@@ -211,6 +213,14 @@ It exists between the marks `hit` and `hit_end` and follows the hand through the
 `src/combat/blade.ts` checks everything it passes between two steps against the body: two capsules, along the legs and along
 the back, which follow the pose (`src/combat/hurtbox.ts`, `src/body-paths.json`). The upright capsule of `Character` is only
 for walls and pushing. Blender writes these files, do not edit them. "showHitboxes" on the debug panel shows it.
+
+How a corpse works: `src/characters/ragdoll.ts`. `RAGDOLL.after` seconds into death (a quarter of that after a heavy blow)
+`Body` hands the pose, its speed and the push of the blow to eleven capsules on joints (knees and elbows are hinges, the
+other joints are turned back by `limit`). From then on `Fighter.corpse` drives those bones: `step` after the physics,
+`render` between steps. A corpse touches only the level (`GROUPS` in `src/core/physics.ts`), neither weapons nor other
+corpses. Living fighters shove it by setting velocities (`shove`), not with a solid shape, which pushed it through floors.
+Lifts carry it and never wait for it, below `RULES.killHeight` it leaves the physics, `Fighter.reset` removes it. The
+box `Mannequin` has none.
 
 How an enemy finds its way: there is no navigation mesh. When it cannot walk straight to the player, it follows the points
 where the player walked (`trail` in `game.ts`), and its own steps back home. `isWalkable` in `src/core/physics.ts` answers

@@ -13,6 +13,7 @@ export type SoundEvent =
   | { kind: 'throw' | 'pickup' | 'beacon' | 'motes' | 'door'; at: Vector3 };
 
 type SoundDef = { gain: number; pitch: number; files: readonly string[]; ref?: number };
+type PlayTweak = { gain?: number; pitch?: number; offset?: number; duration?: number };
 type AmbientId = keyof typeof AMBIENT;
 type SoundId = keyof typeof SOUNDS;
 
@@ -20,40 +21,43 @@ const BASE = `${import.meta.env?.BASE_URL ?? '/'}assets/audio/`;
 const MAX_DISTANCE = 36; // beyond this, quiet world sounds are skipped
 const LOOP_TRIM = 0.04; // trims LAME MP3 priming/padding so crossfaded loops wrap cleanly
 
+// Average peak time (seconds from start) of the swing recordings, used to align the peak with the start of the active phase.
+const SWING_PEAK = { sword: 0.072, hammer: 0.175 } as const;
+
 const takes = (prefix: string, nums: readonly number[]): string[] => nums.map((n) => `sfx/${prefix}-${n}.mp3`);
 
-/** Every sound effect and its takes. Delete a number here to cut a take. */
+/** Every sound effect and its takes (normalized to uniform active RMS). Delete a number here to cut a take. */
 const SOUNDS = {
-  stepWalk: { gain: 0.22, pitch: 0.08, files: takes('step-stone-walk', [1, 2, 3, 4, 5, 6]) },
-  stepRun: { gain: 0.34, pitch: 0.08, files: takes('step-stone-run', [1, 2, 3, 4, 5, 6]) },
-  stepScuff: { gain: 0.34, pitch: 0.07, files: takes('step-stone-scuff', [1, 2, 3, 4]) },
-  landLight: { gain: 0.42, pitch: 0.08, files: takes('land-light', [1, 2, 3, 4]) },
-  landHeavy: { gain: 0.78, pitch: 0.06, files: takes('land-heavy', [1, 2, 3, 4]), ref: 7 },
-  clothRustle: { gain: 0.24, pitch: 0.08, files: takes('cloth-rustle', [1, 2, 3, 4]) },
-  roll: { gain: 0.46, pitch: 0.06, files: takes('roll-stone', [1, 2, 3, 4]) },
-  armorShift: { gain: 0.24, pitch: 0.08, files: takes('armor-shift', [1, 2, 3, 4]) },
-  weaponSwap: { gain: 0.38, pitch: 0.06, files: takes('weapon-swap', [1, 2, 3, 4]) },
-  tonic: { gain: 0.50, pitch: 0.05, files: takes('tonic-drink', [1, 2, 3, 4]) },
-  shardThrow: { gain: 0.50, pitch: 0.08, files: takes('shard-throw', [1, 2, 3, 4]) },
-  swingDagger: { gain: 0.44, pitch: 0.08, files: takes('swing-dagger', [1, 2, 3, 4]) },
-  swingLight: { gain: 0.52, pitch: 0.07, files: takes('swing-light', [1, 2, 3, 4]) },
-  swingPolearm: { gain: 0.58, pitch: 0.06, files: takes('swing-polearm', [1, 2, 3, 4]) },
-  swingHeavy: { gain: 0.72, pitch: 0.05, files: takes('swing-heavy', [1, 2, 3, 4]), ref: 6 },
-  hitSlash: { gain: 0.78, pitch: 0.08, files: takes('hit-slash', [1, 2, 3, 4]), ref: 6 },
-  hitBlunt: { gain: 0.85, pitch: 0.06, files: takes('hit-blunt', [1, 2, 3, 4]), ref: 7 },
-  hitCritical: { gain: 0.95, pitch: 0.04, files: takes('hit-critical', [1, 2, 3, 4]), ref: 8 },
-  blockShield: { gain: 0.80, pitch: 0.07, files: takes('block-shield', [1, 2, 3, 4]), ref: 6 },
-  guardBreak: { gain: 0.90, pitch: 0.05, files: takes('guard-break', [1, 2, 3, 4]), ref: 7 },
-  parryDeflect: { gain: 0.92, pitch: 0.05, files: takes('parry-deflect', [1, 2, 3, 4]), ref: 8 },
-  staggerGrunt: { gain: 0.52, pitch: 0.08, files: takes('stagger-grunt', [1, 2, 3, 4]) },
-  deathCollapse: { gain: 0.74, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
-  beaconRest: { gain: 0.62, pitch: 0.03, files: takes('beacon-rest', [1, 2, 3, 4]), ref: 10 },
-  doorOpen: { gain: 0.80, pitch: 0.04, files: takes('door-stone-open', [1, 2, 3, 4]), ref: 12 },
-  pickup: { gain: 0.54, pitch: 0.05, files: takes('pickup-chime', [1, 2, 3, 4]) },
-  motes: { gain: 0.64, pitch: 0.04, files: takes('motes-recover', [1, 2, 3, 4]), ref: 8 },
+  stepWalk: { gain: 0.18, pitch: 0.07, files: takes('step-stone-walk', [1, 2, 3, 5, 6]) },
+  stepRun: { gain: 0.24, pitch: 0.07, files: takes('step-stone-run', [2, 3, 6]) },
+  landLight: { gain: 0.32, pitch: 0.07, files: takes('land-light', [1, 2, 3, 4]) },
+  landHeavy: { gain: 0.72, pitch: 0.05, files: takes('land-heavy', [1, 2, 3, 4]), ref: 7 },
+  roll: { gain: 0.34, pitch: 0.06, files: takes('roll-stone', [1, 2, 3, 4]) },
+  weaponSwap: { gain: 0.30, pitch: 0.05, files: takes('weapon-swap', [1, 2, 3, 4]) },
+  tonic: { gain: 0.42, pitch: 0.05, files: takes('tonic-drink', [1, 2, 3, 4]) },
+  shardThrow: { gain: 0.44, pitch: 0.07, files: takes('shard-throw', [1, 2, 3, 4]) },
+  swingSword: { gain: 0.62, pitch: 0.05, files: takes('swing-sword', [1, 2, 3]), ref: 6 },
+  swingHammer: { gain: 0.72, pitch: 0.05, files: takes('swing-hammer', [1, 2, 3]), ref: 6 },
+  hitSlash: {
+    gain: 1.00,
+    pitch: 0.06,
+    files: [...takes('hit-slash', [1, 2, 3, 4]), 'sfx/hit-flesh-1.mp3', ...takes('hit-guardian', [1, 2, 3, 4])],
+    ref: 6,
+  },
+  hitBlunt: { gain: 1.08, pitch: 0.05, files: takes('hit-blunt', [1, 2, 3]), ref: 7 },
+  hitCritical: { gain: 1.15, pitch: 0.04, files: takes('hit-critical', [1, 2, 3, 4]), ref: 8 },
+  blockShield: { gain: 1.00, pitch: 0.06, files: takes('block-shield', [1, 2, 3, 4]), ref: 6 },
+  guardBreak: { gain: 1.10, pitch: 0.05, files: takes('guard-break', [1, 2, 3, 4]), ref: 7 },
+  parryDeflect: { gain: 1.15, pitch: 0.05, files: takes('parry-deflect', [1, 2, 3, 4]), ref: 8 },
+  staggerGrunt: { gain: 0.44, pitch: 0.07, files: takes('stagger-grunt', [1, 2, 3, 4]) },
+  deathCollapse: { gain: 0.68, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
+  beaconRest: { gain: 0.56, pitch: 0.03, files: takes('beacon-rest', [1, 2, 3, 4]), ref: 10 },
+  doorOpen: { gain: 0.74, pitch: 0.04, files: takes('door-stone-open', [1, 2, 3, 4]), ref: 12 },
+  pickup: { gain: 0.48, pitch: 0.05, files: takes('pickup-chime', [1, 2, 3, 4]) },
+  motes: { gain: 0.58, pitch: 0.04, files: takes('motes-recover', [1, 2, 3, 4]), ref: 8 },
 } satisfies Record<string, SoundDef>;
 
-/** Non-positional ambience layers. Delete a filename here to cut a take. */
+/** Non-positional ambience layers (normalized to uniform RMS). Delete a filename here to cut a take. */
 const AMBIENT = {
   wind: { gain: 0.14, files: ['ambient/foundry-wind-1-loop.mp3', 'ambient/foundry-wind-2-loop.mp3'] },
   drone: { gain: 0.08, files: ['ambient/foundry-dark-drone-1-loop.mp3', 'ambient/foundry-dark-drone-2-loop.mp3'] },
@@ -67,8 +71,6 @@ type Tracker = {
   time: number;
   swung: boolean;
   weapon: WeaponId;
-  twoHanded: boolean;
-  blocking: boolean;
   onGround: boolean;
   airPeakY: number;
   pos: Vector3;
@@ -240,7 +242,8 @@ export class GameAudio {
   }
 
   private trackFighter(fighter: Fighter, dt: number): void {
-    const pos = fighter.character.position;
+    // Use the rendered interpolated position so sounds match the picture and stay centered on the player.
+    const pos = fighter.character.object.position;
     let t = this.trackers.get(fighter);
     if (!t) {
       this.trackers.set(fighter, {
@@ -250,8 +253,6 @@ export class GameAudio {
         time: fighter.time,
         swung: fighter.attackPhase === 'active',
         weapon: fighter.weapon,
-        twoHanded: fighter.twoHanded,
-        blocking: fighter.blocking,
         onGround: fighter.character.onGround,
         airPeakY: pos.y,
         pos: pos.clone(),
@@ -268,35 +269,42 @@ export class GameAudio {
       if (mark > t.stepMark) {
         t.stepMark = mark;
         const speed = fighter.character.speed;
-        if (speed < 2.6) this.play('stepWalk', pos, { gain: MathUtils.clamp(speed / 1.5, 0.45, 1) });
+        if (speed < 2.6) this.play('stepWalk', pos, { gain: MathUtils.clamp(speed / 1.5, 0.5, 1) });
         else if (speed < 5.0) this.play('stepRun', pos);
-        else this.play('stepRun', pos, { gain: 1.18, pitch: 1.06 });
+        else this.play('stepRun', pos, { gain: 1.15, pitch: 1.06 });
       }
     }
 
-    // Weapon swings: triggered when the attack enters its active phase, regardless of timing changes.
+    // Weapon swings: align the recording's peak with the start of the active phase using live fighter.timing.windup.
     if (fighter.state !== 'attack' || fighter.time < t.time) t.swung = false;
-    if (fighter.state === 'attack' && fighter.attackPhase === 'active' && !t.swung) {
-      t.swung = true;
-      this.playSwing(fighter);
+    if (fighter.state === 'attack' && !t.swung) {
+      const spec = swingSpec(fighter);
+      const lead = spec.peak / spec.pitch;
+      // Strong attacks can pause at the top of the windup while charging, so start them on active with trimmed lead-in.
+      if (fighter.attack === 'strong') {
+        if (fighter.attackPhase === 'active') {
+          t.swung = true;
+          const offset = Math.max(0, spec.peak - 0.04 * spec.pitch);
+          this.play(spec.id, pos, { gain: spec.gain, pitch: spec.pitch, offset, duration: spec.duration });
+        }
+      } else if (fighter.time >= Math.max(0, fighter.timing.windup - lead)) {
+        t.swung = true;
+        this.play(spec.id, pos, { gain: spec.gain, pitch: spec.pitch, duration: spec.duration });
+      }
     }
 
     // State entry sounds.
     const entered = fighter.state !== t.state || (fighter.state !== 'free' && fighter.time < t.time);
     if (entered) {
       if (fighter.state === 'roll') this.play('roll', pos);
-      else if (fighter.state === 'backstep') this.play('stepScuff', pos);
+      else if (fighter.state === 'backstep') this.play('stepRun', pos, { gain: 0.55, pitch: 0.94 });
       else if (fighter.state === 'tonic') this.play('tonic', pos);
-      else if (fighter.state === 'parry') this.play('armorShift', pos);
       else if (fighter.state === 'stagger') this.play('staggerGrunt', pos);
       else if (fighter.state === 'guardBreak') this.play('guardBreak', pos);
       else if (fighter.state === 'dead' && t.state !== 'dead') this.play('deathCollapse', pos);
     }
 
-    // Equipment and stance foley.
     if (fighter.weapon !== t.weapon) this.play('weaponSwap', pos);
-    if (fighter.twoHanded !== t.twoHanded) this.play('clothRustle', pos);
-    if (fighter.blocking && !t.blocking) this.play('armorShift', pos);
 
     // Landings (ignore teleports and respawns).
     const moved = Math.hypot(pos.x - t.pos.x, pos.z - t.pos.z);
@@ -312,37 +320,35 @@ export class GameAudio {
     t.state = fighter.state;
     t.time = fighter.time;
     t.weapon = fighter.weapon;
-    t.twoHanded = fighter.twoHanded;
-    t.blocking = fighter.blocking;
     t.onGround = fighter.character.onGround;
     t.pos.copy(pos);
   }
 
-  private playSwing(fighter: Fighter): void {
-    const pos = fighter.character.position;
-    const heavy = fighter.attack === 'strong';
-    if (fighter.weapon === 'thorn') this.play('swingDagger', pos, { pitch: heavy ? 0.92 : 1 });
-    else if (fighter.weapon === 'maul') this.play('swingHeavy', pos, { gain: heavy ? 1.15 : 1, pitch: heavy ? 0.9 : 1 });
-    else if (fighter.weapon === 'axe' || fighter.weapon === 'glaive') this.play('swingPolearm', pos, { gain: heavy ? 1.12 : 1, pitch: heavy ? 0.92 : 1 });
-    else this.play('swingLight', pos, { gain: heavy ? 1.15 : 1, pitch: heavy ? 0.88 : 1 });
-  }
-
-  private play(id: SoundId, at: Vector3, tweak: { gain?: number; pitch?: number } = {}): void {
+  private play(id: SoundId, at: Vector3, tweak: PlayTweak = {}): void {
     if (!this.ctx || !this.master || this.ctx.state !== 'running') return;
     if (at.distanceTo(this.listenerPos) > MAX_DISTANCE) return;
     const def: SoundDef = SOUNDS[id];
     const buffer = this.pickBuffer(id, def.files);
     if (!buffer) return;
 
+    const now = this.ctx.currentTime;
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = (tweak.pitch ?? 1) * (1 + (Math.random() * 2 - 1) * def.pitch);
+    const rate = (tweak.pitch ?? 1) * (1 + (Math.random() * 2 - 1) * def.pitch);
+    source.playbackRate.value = rate;
 
+    const targetGain = def.gain * (tweak.gain ?? 1);
     const gain = this.ctx.createGain();
-    gain.gain.value = def.gain * (tweak.gain ?? 1);
+    const offset = Math.min(tweak.offset ?? 0, Math.max(0, buffer.duration - 0.05));
+    if (offset > 0) {
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(targetGain, now + 0.012);
+    } else {
+      gain.gain.value = targetGain;
+    }
 
     const panner = this.ctx.createPanner();
-    panner.panningModel = 'HRTF';
+    panner.panningModel = 'equalpower';
     panner.distanceModel = 'inverse';
     panner.refDistance = def.ref ?? 5;
     panner.maxDistance = MAX_DISTANCE;
@@ -355,7 +361,17 @@ export class GameAudio {
     source.connect(gain);
     gain.connect(panner);
     panner.connect(this.master);
-    source.start();
+
+    if (tweak.duration) {
+      const end = now + tweak.duration;
+      const fade = Math.min(0.08, tweak.duration * 0.3);
+      gain.gain.setValueAtTime(targetGain, Math.max(now + 0.015, end - fade));
+      gain.gain.linearRampToValueAtTime(0, end);
+      source.start(now, offset);
+      source.stop(end + 0.01);
+    } else {
+      source.start(now, offset);
+    }
   }
 
   private pickBuffer(id: SoundId, files: readonly string[]): AudioBuffer | null {
@@ -368,6 +384,23 @@ export class GameAudio {
     this.lastTake.set(id, chosen);
     return this.buffers.get(files[chosen]) ?? null;
   }
+}
+
+function swingSpec(fighter: Fighter): { id: 'swingSword' | 'swingHammer'; peak: number; pitch: number; gain: number; duration?: number } {
+  const strong = fighter.attack === 'strong';
+  const strongPitch = strong ? 0.88 : 1;
+  const strongGain = strong ? 1.28 : 1;
+  if (fighter.weapon === 'maul') {
+    return { id: 'swingHammer', peak: SWING_PEAK.hammer, pitch: 1 * strongPitch, gain: 1 * strongGain };
+  }
+  if (fighter.weapon === 'glaive') {
+    return { id: 'swingSword', peak: SWING_PEAK.sword, pitch: 0.85 * strongPitch, gain: 1.05 * strongGain };
+  }
+  if (fighter.weapon === 'thorn') {
+    return { id: 'swingSword', peak: SWING_PEAK.sword, pitch: 1.2 * strongPitch, gain: 0.9 * strongGain, duration: strong ? 0.42 : 0.32 };
+  }
+  // sword and axe
+  return { id: 'swingSword', peak: SWING_PEAK.sword, pitch: 1 * strongPitch, gain: 1 * strongGain };
 }
 
 function pickOne<T>(list: readonly T[]): T | undefined {

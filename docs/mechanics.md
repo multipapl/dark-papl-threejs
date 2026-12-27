@@ -13,12 +13,15 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Stamina | Attack until the green bar is empty: nothing works until it recovers |
 | Roll with safe frames | Roll through a swing. The body is blue while nothing can hit it |
 | Step back | Roll without moving the stick |
-| Light combo, strong attack | Press light twice; hold strong to charge it |
+| Light combo, strong attack | Press light again and again: two or three swings, by the weapon; hold strong to charge it |
 | Running and rolling attack | Light attack during a sprint, or right after a roll |
 | Block and guard break | Block with little stamina left: the guard breaks |
 | Parry and critical hit | Parry just before the hit lands, then attack |
 | Backstab | Light attack from close behind an enemy that is not attacking |
 | Poise | A light hit does not always interrupt a sentry, the maul does |
+| Moves of each weapon | With one hand every weapon swings its own way (dagger and sword share the first two cuts), with both hands they share one. The body goes exactly as far as the feet step |
+| A blow on a shield | Hit a sentry that holds its shield up: a light, running or rolling swing bounces back, a charged one does not. Block with your own shield and answer at once |
+| Hit reactions | Get hit from the front, the side or behind: each reads differently, a heavy blow pushes further |
 | Both hands on the weapon | More damage, blocking costs more stamina |
 | Lock-on | Lock, then flick the right stick to change the target |
 | Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |
@@ -48,9 +51,11 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 
 Done with placeholders: models, rig and clips for every state. Left:
 
-- Clips we do not have: a step back (now it is running backwards), a throw (now it is the parry), a sprint,
-  a two-handed block, steps made for a raised shield
-- Clips of our own instead of the placeholders, moving as far as the clip itself does
+- Clips we do not have: a throw (now it is the old parry), a two-handed block, two-handed and heavy-weapon
+  attacks, a straight step back (made here from a diagonal hop), a recoil off a shield (made here from each swing)
+- Clips of the bought pack with no mechanic yet: jump, air and plunging attacks, sit, buff, executions, knockdown
+  and getting up, equip, pick up, heal, interaction
+- Clips of our own instead of the placeholders
 
 ## 4. World
 

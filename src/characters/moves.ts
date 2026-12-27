@@ -1,5 +1,5 @@
-import type { Fighter, StateName } from '../combat/fighter.ts';
-import { MARKS, swingClip } from '../marks.ts';
+import type { Fighter, Side, StateName } from '../combat/fighter.ts';
+import { grip, MARKS, swingClip } from '../marks.ts';
 import roots from '../root-paths.json' with { type: 'json' };
 import strides from '../strides.json' with { type: 'json' };
 
@@ -15,22 +15,30 @@ export type Pose = {
 
 type Part = { clip: string; from: number; to: number }; // seconds inside the clip
 
-const marked = (clip: 'roll' | 'step_back' | 'parry' | 'throw' | 'drink'): Part => ({ clip, from: MARKS[clip].start, to: MARKS[clip].end });
+const marked = (clip: string): Part => {
+  const { start, end } = (MARKS as Record<string, { start: number; end: number }>)[clip];
+  return { clip, from: start, to: end };
+};
+const part = (clip: string, from: number, to: number): Part => ({ clip, from, to });
 
-/** Played over the whole length of the state, whatever that length is. */
-const WHOLE: Record<Exclude<StateName, 'free' | 'attack'>, Part> = {
-  roll: marked('roll'),
-  backstep: marked('step_back'),
-  parry: marked('parry'),
+/** The states that always play the same clip, over their whole length whatever that length is. */
+const WHOLE: Record<'roll' | 'backstep' | 'throw' | 'tonic' | 'guardBreak' | 'parried' | 'dead', Part> = {
+  roll: marked('dodge_roll'),
+  backstep: marked('dodge_back'),
   throw: marked('throw'),
   tonic: marked('drink'),
-  stagger: { clip: 'hit_front', from: 0, to: 0.6 },
-  guardBreak: { clip: 'hit_front', from: 0, to: 1 },
-  parried: { clip: 'parried', from: 0, to: 1.43 },
-  dead: { clip: 'fall', from: 0.38, to: 1.02 },
+  guardBreak: part('guard_break', 1 / 60, 1.35),
+  parried: part('parried', 0, 1.43),
+  dead: part('death', 1 / 60, 1.42),
 };
 
-const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.06, stagger: 0.05, dead: 0.1 };
+/** A hit that breaks the stance: by its weight and by the side it came from. */
+const HURT: Record<'light' | 'heavy', Record<Side, Part>> = {
+  light: { f: part('hurt_light_f', 1 / 60, 0.5), b: part('hurt_light_b', 1 / 60, 0.5), l: part('hurt_light_l', 1 / 60, 0.5), r: part('hurt_light_r', 1 / 60, 0.5) },
+  heavy: { f: part('hit_front', 0, 0.6), b: part('hit_back', 0, 0.6), l: part('hit_left', 0, 0.6), r: part('hit_right', 0, 0.6) },
+};
+
+const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.06, stagger: 0.05, guardHit: 0.04, bounce: 0.04, dead: 0.1 };
 
 // Written by the export of clips.blend for every walk and run: how far a loop really goes, how many pairs of steps are in it,
 // and the part of a pair when the left foot is highest, so that blended clips keep the same foot up.
@@ -40,11 +48,11 @@ const FASTEST = 1.7; // legs may go this many times faster than in the clip, abo
 const WALK_SPEED = 1.5; // the speeds the clips were made for
 const RUN_SPEED = 4;
 const SPRINT_SPEED = 6.2;
-const part = (value: number, from: number, to: number) => Math.min(Math.max((value - from) / (to - from), 0), 1);
+const share = (value: number, from: number, to: number) => Math.min(Math.max((value - from) / (to - from), 0), 1);
 
 /** How much of each gait is in the current speed. */
 function gait(speed: number): { idle: number; walk: number; run: number; sprint: number } {
-  const [walk, run, sprint] = [part(speed, 0, WALK_SPEED), part(speed, WALK_SPEED, RUN_SPEED), part(speed, RUN_SPEED, SPRINT_SPEED)];
+  const [walk, run, sprint] = [share(speed, 0, WALK_SPEED), share(speed, WALK_SPEED, RUN_SPEED), share(speed, RUN_SPEED, SPRINT_SPEED)];
   return { idle: 1 - walk, walk: walk - run, run: run - sprint, sprint };
 }
 
@@ -93,8 +101,8 @@ function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, 
 }
 
 /** Where the clip of the current swing is: a slow weapon or enemy stretches its windup and recovery. */
-export function swingTime({ attack, twoHanded, time, timing }: Pick<Fighter, 'attack' | 'twoHanded' | 'time' | 'timing'>): number {
-  const { start, hit, hit_end, end } = MARKS[swingClip(attack, twoHanded)];
+export function swingTime({ attack, weapon, twoHanded, time, timing }: Pick<Fighter, 'attack' | 'weapon' | 'twoHanded' | 'time' | 'timing'>): number {
+  const { start, hit, hit_end, end } = MARKS[swingClip(attack, weapon, twoHanded)];
   const { windup, active, recovery } = timing;
   const between = (a: number, b: number, t: number) => a + (b - a) * Math.min(t, 1);
   if (time < windup) return between(start, hit, time / windup);
@@ -117,19 +125,28 @@ export function rootAt(clip: string, seconds: number): [x: number, z: number] {
   return [a[0] + (b[0] - a[0]) * (frame % 1), a[1] + (b[1] - a[1]) * (frame % 1)];
 }
 
-type Move = Pick<Fighter, 'state' | 'attack' | 'twoHanded' | 'timing' | 'duration'>;
+type Move = Pick<Fighter, 'state' | 'attack' | 'weapon' | 'twoHanded' | 'timing' | 'duration' | 'hurtFrom' | 'heavyBlow'>;
+
+/** For any state but free and attack: the clip it plays and the part of it. */
+export function partOf({ state, attack, weapon, twoHanded, hurtFrom, heavyBlow }: Omit<Move, 'timing' | 'duration'>): Part {
+  if (state === 'stagger') return HURT[heavyBlow ? 'heavy' : 'light'][hurtFrom];
+  if (state === 'guardHit') return marked(heavyBlow ? 'guard_hit_heavy' : 'guard_hit_light');
+  if (state === 'bounce') return marked(`${swingClip(attack, weapon, twoHanded)}_recoil`);
+  if (state === 'parry') return marked(grip(weapon, twoHanded).parry);
+  return WHOLE[state as keyof typeof WHOLE];
+}
 
 /** For any state but free: the clip, the part of it the state plays, and the moment in it `time` seconds into the state. */
 export function moveClip(fighter: Move, time: number): Part & { at: number } {
-  const { state, attack, twoHanded } = fighter;
+  const { state, attack, weapon, twoHanded } = fighter;
   if (state === 'attack') {
-    const clip = swingClip(attack, twoHanded);
-    return { clip, from: MARKS[clip].start, to: MARKS[clip].end, at: swingTime({ attack, twoHanded, time, timing: fighter.timing }) };
+    const clip = swingClip(attack, weapon, twoHanded);
+    return { clip, from: MARKS[clip].start, to: MARKS[clip].end, at: swingTime({ attack, weapon, twoHanded, time, timing: fighter.timing }) };
   }
-  const part = WHOLE[state as keyof typeof WHOLE];
+  const whole = partOf(fighter);
   const { duration } = fighter;
-  const { from, to } = part;
-  return { ...part, at: duration === Infinity ? Math.min(from + time, to) : from + ((to - from) * time) / duration };
+  const { from, to } = whole;
+  return { ...whole, at: duration === Infinity ? Math.min(from + time, to) : from + ((to - from) * time) / duration };
 }
 
 export function choosePose(fighter: Fighter, steps: number, clock: number): Pose {
@@ -150,6 +167,6 @@ export const CLIP_NAMES: string[] = [
     'idle', 'idle_2h', 'block',
     ...Object.keys(STRIDES),
     ...Object.keys(MARKS),
-    ...Object.values(WHOLE).map(({ clip }) => clip),
+    ...[WHOLE, HURT.light, HURT.heavy].flatMap((parts) => Object.values(parts).map(({ clip }) => clip)),
   ]),
 ];

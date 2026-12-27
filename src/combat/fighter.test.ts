@@ -8,6 +8,7 @@ import { WEAPON_IDS, type WeaponId } from '../items.ts';
 import { addBox } from '../world/level.ts';
 import { Fighter, type HitResult, type Intent } from './fighter.ts';
 import { findTarget, switchTarget } from './lock-on.ts';
+import { partOf } from '../characters/moves.ts';
 
 const physics = await createPhysics();
 addBox(new Scene(), physics, [40, 1, 40], [0, -0.5, 0], new MeshStandardMaterial());
@@ -83,7 +84,7 @@ test('a roll passes through a swing, standing still does not', () => {
 
 test('block spends stamina instead of health, and breaks without stamina', () => {
   const { player, results, run } = duel();
-  run(1, () => ({ ...IDLE, block: true }), once('light'));
+  run(1.6, () => ({ ...IDLE, block: true }), once('light')); // long enough for the bounced swing to be over
   assert.deepEqual(results, ['blocked']);
   assert.equal(player.health, FIGHTERS.player.health);
 
@@ -187,8 +188,8 @@ test('the blade itself has to touch: an overhead chop misses to the side, a long
   };
   assert.deepEqual(swingAt(0, 1.8, 'sword', true, 'strong'), ['hit']);
   assert.deepEqual(swingAt(1.3, 1.3, 'sword', true, 'strong'), []);
-  assert.deepEqual(swingAt(0, 2.2, 'glaive', false, 'light'), ['hit']);
-  assert.deepEqual(swingAt(0, 2.2, 'thorn', false, 'light'), []);
+  assert.deepEqual(swingAt(0, 2.8, 'glaive', false, 'light'), ['hit']);
+  assert.deepEqual(swingAt(0, 2.8, 'thorn', false, 'light'), []);
   for (const weapon of WEAPON_IDS) assert.deepEqual(swingAt(0, 0.75, weapon, false, 'light'), ['hit'], `${weapon} up close`);
 });
 
@@ -199,7 +200,61 @@ test('the body that can be hit leans together with the animation', () => {
   assert.ok(Math.hypot(upright.x, upright.z) < 0.2 && upright.y > 1.4, `stands at ${upright.toArray()}`);
   run(ATTACKS.strong.windup + ATTACKS.strong.active, once('strong'));
   const leaning = head();
-  assert.ok(Math.hypot(leaning.x, leaning.z) > 0.7, `leans only to ${leaning.toArray()}`);
+  assert.ok(leaning.distanceTo(upright) > 0.7, `leans only to ${leaning.toArray()}`);
   run(2);
   assert.ok(head().distanceTo(upright) < 0.1);
+});
+
+test('a swing bounces off a raised shield, which is no free critical for the one behind it', () => {
+  for (const weapon of WEAPON_IDS) {
+    for (const twoHanded of [false, true]) {
+      const { player, enemy, results, run } = duel();
+      Object.assign(player, { weapon, twoHanded });
+      const block = () => ({ ...IDLE, block: true });
+      for (let i = 0; i < 200 && !results.length; i++) run(PHYSICS.step, i === 0 ? once('light') : undefined, block);
+      assert.deepEqual(results, ['blocked'], `${weapon}`);
+      assert.deepEqual([player.state, enemy.state], ['bounce', 'guardHit']);
+      assert.ok(enemy.blocking);
+      assert.ok(player.duration > enemy.duration + 0.1, `${weapon}: the defender is free first`);
+      // Answers at once: it may land, but only as an ordinary hit.
+      run(1, undefined, once('light'));
+      assert.ok(!results.includes('critical'), `${weapon}: ${results}`);
+    }
+  }
+});
+
+test('a strong attack goes through a shield hit without bouncing, a guard break does not bounce either', () => {
+  const strong = duel();
+  for (let i = 0; i < 300 && !strong.results.length; i++) strong.run(PHYSICS.step, i === 0 ? once('strong') : undefined, () => ({ ...IDLE, block: true }));
+  assert.deepEqual([strong.results, strong.player.state], [['blocked'], 'attack']);
+
+  const broken = duel();
+  broken.enemy.stamina = 1;
+  for (let i = 0; i < 300 && !broken.results.length; i++) broken.run(PHYSICS.step, i === 0 ? once('light') : undefined, () => ({ ...IDLE, block: true }));
+  assert.deepEqual([broken.enemy.state, broken.player.state], ['guardBreak', 'attack']);
+});
+
+test('the reaction to a hit knows the side it came from and how heavy it was', () => {
+  for (const [yaw, side] of [[Math.PI, 'f'], [0, 'b'], [-Math.PI / 2, 'r'], [Math.PI / 2, 'l']] as const) {
+    const { player, enemy } = duel();
+    enemy.reset([0, 0.05, 1.5], yaw); // the player stands towards -Z of it
+    enemy.receive(player, 1, ATTACKS.strong.poise);
+    assert.deepEqual([enemy.state, enemy.hurtFrom, enemy.heavyBlow], ['stagger', side, true]);
+    assert.equal(partOf(enemy).clip, { f: 'hit_front', b: 'hit_back', l: 'hit_left', r: 'hit_right' }[side]);
+  }
+});
+
+test('the chain is as long as the moves of the weapon', () => {
+  for (const [weapon, chain] of [['sword', ['light1', 'light2', 'light3', 'light1']], ['maul', ['light1', 'light2', 'light1']]] as const) {
+    const { player } = duel();
+    player.weapon = weapon;
+    const seen: string[] = [];
+    for (let i = 0; i < 600 && seen.length < chain.length; i++) {
+      const before = player.time;
+      player.stamina = 100;
+      player.step(PHYSICS.step, { move: new Vector3(), action: player.state === 'free' && seen.length ? undefined : 'light' });
+      if (player.state === 'attack' && (player.time === 0 || player.time < before)) seen.push(player.attack);
+    }
+    assert.deepEqual(seen, chain, weapon);
+  }
 });

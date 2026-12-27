@@ -95,7 +95,10 @@ export class EnemyBrain {
       this.combo = false;
       return { move: new Vector3(), face, action: 'light' };
     }
-    if (this.self.state !== 'free') return { move: new Vector3(), face };
+    if (this.self.state !== 'free') {
+      if (this.self.state !== 'attack') this.combo = false; // bounced off a shield or hit: the chain is over
+      return { move: new Vector3(), face, block: this.guarding }; // the shield stays up through a blow on it
+    }
     if (!this.seen) return { move: ahead, face };
 
     this.pause -= dt;

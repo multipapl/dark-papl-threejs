@@ -3,6 +3,7 @@
 // How long the moves last and when they work is not here but in Blender: see marks.ts.
 
 import { dodge, parry, swing, use } from './marks.ts';
+// The times below are those of the sword in one hand, `Fighter.timing` takes them from the clip that plays.
 
 export const PHYSICS = {
   step: 1 / 60,
@@ -60,8 +61,8 @@ export const STAMINA = {
   sprintCost: 14, // per second
 };
 
-export const ROLL = { ...dodge('roll'), distance: 4, stamina: 20 };
-export const BACKSTEP = { ...dodge('step_back'), distance: 1.8, stamina: 12 };
+export const ROLL = { ...dodge('dodge_roll'), distance: 4, stamina: 20 };
+export const BACKSTEP = { ...dodge('dodge_back'), distance: 1.8, stamina: 12 };
 
 export type Attack = {
   windup: number;
@@ -71,15 +72,16 @@ export type Attack = {
   damage: number;
   poise: number;
   stamina: number;
-  next: 'light1' | 'light2'; // what a light attack continues into
+  next: 'light1' | 'light2' | 'light3'; // what a light attack continues into, as far as the weapon's chain goes
 };
 
 export const ATTACKS = {
-  light1: { ...swing('light1'), damage: 22, poise: 14, stamina: 18, next: 'light2' },
-  light2: { ...swing('light2'), damage: 24, poise: 14, stamina: 18, next: 'light1' },
-  strong: { ...swing('strong'), damage: 42, poise: 35, stamina: 30, next: 'light1' },
-  running: { ...swing('running'), damage: 30, poise: 24, stamina: 24, next: 'light2' },
-  rolling: { ...swing('rolling'), damage: 20, poise: 12, stamina: 18, next: 'light2' },
+  light1: { ...swing('attack_a1'), damage: 22, poise: 14, stamina: 18, next: 'light2' },
+  light2: { ...swing('attack_a2'), damage: 24, poise: 14, stamina: 18, next: 'light3' },
+  light3: { ...swing('attack_b3a'), damage: 24, poise: 14, stamina: 18, next: 'light1' },
+  strong: { ...swing('attack_slam'), damage: 42, poise: 35, stamina: 30, next: 'light1' },
+  running: { ...swing('attack_run_thrust'), damage: 30, poise: 24, stamina: 24, next: 'light2' },
+  rolling: { ...swing('attack_d1'), damage: 20, poise: 12, stamina: 18, next: 'light2' },
 } satisfies Record<string, Attack>;
 
 export type AttackName = keyof typeof ATTACKS;
@@ -102,13 +104,14 @@ export const COMBAT = {
   guardBreak: 1.4,
   parried: 1.8,
   poiseReset: 3, // seconds without a hit
+  heavyBlow: 20, // poise damage from which a blow looks and sounds heavy, on a body or on a shield. Only the picture
 };
 
 export const TWO_HANDED = { damage: 1.3, poise: 1.4, blockCost: 1.5 }; // multipliers
 export const THROW = { ...use('throw'), stamina: 10 };
 export const SHARD = { speed: 18, drop: 4, damage: 16, poise: 6, life: 3 };
 
-export const PARRY = { ...parry(), stamina: 10 };
+export const PARRY = { ...parry('guard_parry'), stamina: 10 }; // with a shield, both hands have their own clip
 export const TONIC = { ...use('drink'), heal: 55, speed: 0.35 };
 
 export const ENEMY = {

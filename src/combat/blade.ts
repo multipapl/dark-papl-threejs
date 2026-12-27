@@ -43,7 +43,7 @@ export function sweep(clip: SwingClip, from: number, to: number, weapon: WeaponI
   return Array.from({ length: checks }, (_, i) => bladeAt(clip, from + ((to - from) * (i + 1)) / checks, weapon).applyMatrix4(body));
 }
 
-/** Does the blade touch a body, given as the middle lines of its capsules. */
-export function touches(blade: Line3, weapon: WeaponId, body: Line3[]): boolean {
-  return body.some((line) => blade.distanceSqToLine3(line) < (CHARACTER.hurtRadius + HITBOXES[weapon].radius) ** 2);
+/** Does the blade touch a body, given as the middle lines of its capsules. If it does, `at` gets the place on the blade. */
+export function touches(blade: Line3, weapon: WeaponId, body: Line3[], at?: Vector3): boolean {
+  return body.some((line) => blade.distanceSqToLine3(line, at) < (CHARACTER.hurtRadius + HITBOXES[weapon].radius) ** 2);
 }

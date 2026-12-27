@@ -12,6 +12,7 @@ const SAFE_COLOR = 0x2f8cff;
 const SWINGS: Record<AttackName, { from: [number, number]; to: [number, number] }> = {
   light1: { from: [-1.9, -1.4], to: [1, -1.1] },
   light2: { from: [1.1, -1.3], to: [-1.6, -1.3] },
+  light3: { from: [-1.9, -1.4], to: [1, -1.1] },
   strong: { from: [0, -3.1], to: [0.1, -0.7] },
   running: { from: [-1.2, -2.4], to: [0.9, -0.6] },
   rolling: { from: [-1.2, -0.6], to: [0.7, -1.5] },
@@ -117,6 +118,15 @@ export class Mannequin {
       lean = attackPhase === 'windup' ? -0.1 : 0.2;
       blade = 1.35; // along the arm
       if (attackPhase === 'recovery' && time > this.recoveryMiddle) sword = [-0.1, -0.35];
+    } else if (state === 'guardHit') {
+      shield = [-0.45, -1.4];
+      lean = -0.2;
+      rate = 25;
+    } else if (state === 'bounce') {
+      sword = SWINGS[this.fighter.attack].from;
+      blade = 1.35;
+      lean = -0.2;
+      rate = 25;
     } else if (state === 'parry') {
       shield = time < 0.06 ? [-1, -1.4] : [0.9, -1.5];
       rate = 25;

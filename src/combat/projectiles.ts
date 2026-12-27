@@ -59,7 +59,7 @@ export class Projectiles {
       for (const target of done ? [] : targetsOf(item.owner)) {
         const near = target.hurtbox.lines.some((line) => line.closestPointToPoint(item.position, true, nearest).distanceTo(item.position) < CHARACTER.hurtRadius + SHARD_SIZE);
         if (!target.alive || !near) continue;
-        const result = target.receive(item.owner, SHARD.damage * item.owner.stats.damage, SHARD.poise);
+        const result = target.receive(item.owner, SHARD.damage * item.owner.stats.damage, SHARD.poise, 1, item.position);
         if (result === 'missed') continue; // rolled through it
         results.push(result);
         done = true;

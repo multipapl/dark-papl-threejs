@@ -1,12 +1,12 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, Matrix4, Vector3, type Line3, type Vector3Tuple } from 'three';
 import { Character } from '../characters/character.ts';
-import { moveClip, rootAt } from '../characters/moves.ts';
+import { moveClip, partOf, rootAt } from '../characters/moves.ts';
 import {
   ATTACKS, BACKSTEP, CHEATS, COMBAT, FALL, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
 } from '../config.ts';
-import { MARKS, swing, swingClip } from '../marks.ts';
+import { grip, MARKS, parry, react, swing, swingClip } from '../marks.ts';
 import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
 import { sweep, touches } from './blade.ts';
 import { Hurtbox } from './hurtbox.ts';
@@ -25,9 +25,10 @@ export type Intent = {
 
 export type StateName =
   | 'free' | 'roll' | 'backstep' | 'attack' | 'parry' | 'tonic' | 'throw' // chosen
-  | 'stagger' | 'guardBreak' | 'parried' | 'dead'; // forced
+  | 'guardHit' | 'bounce' | 'stagger' | 'guardBreak' | 'parried' | 'dead'; // forced
 
 export type HitResult = 'missed' | 'hit' | 'critical' | 'blocked' | 'parried';
+export type Side = 'f' | 'b' | 'l' | 'r';
 
 const NOWHERE = new Vector3();
 
@@ -49,6 +50,10 @@ export class Fighter {
   charge = 0; // 0..1
   blocking = false;
   sinceHit = Infinity;
+  // About the last blow that met this fighter, on the body or on the shield.
+  hurtFrom: Side = 'f';
+  heavyBlow = false;
+  readonly contact = new Vector3(); // where the blade or the shard touched, in the world
   /** Where the numbers come from. The player's grow with levels. */
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
@@ -85,7 +90,7 @@ export class Fighter {
 
   /** The current attack with the weapon, the grip and the fighter's own windup applied. */
   get timing(): Attack {
-    const attack = { ...ATTACKS[this.attack], ...swing(this.attack, this.twoHanded) };
+    const attack = { ...ATTACKS[this.attack], ...swing(swingClip(this.attack, this.weapon, this.twoHanded)) };
     const weapon = WEAPONS[this.weapon];
     const grip = this.twoHanded ? TWO_HANDED : { damage: 1, poise: 1 };
     return {
@@ -135,7 +140,7 @@ export class Fighter {
     this.advance(dt, intent);
     if (this.queued && this.canAct() && this.start(this.queued.action, intent)) this.queued = undefined;
 
-    this.blocking = this.state === 'free' && !!intent.block && this.stamina > 0;
+    this.blocking = (this.state === 'free' || this.state === 'guardHit') && !!intent.block && this.stamina > 0;
     this.updateSprint(dt, intent);
     this.regenerate(dt);
     this.move(dt, intent, Math.min(before, this.time)); // a new state starts at zero, a held charge stays
@@ -149,6 +154,8 @@ export class Fighter {
     if (fall <= FALL.safe || !this.alive || (this.kind === 'player' && CHEATS.invincible)) return;
     this.health -= (this.stats.health * (fall - FALL.safe)) / (FALL.deadly - FALL.safe);
     this.sinceHit = 0;
+    this.hurtFrom = 'f';
+    this.heavyBlow = true;
     if (this.health <= 0) this.die();
     else this.enter('stagger');
   }
@@ -160,7 +167,7 @@ export class Fighter {
     const from = Math.max(before, windup) - windup;
     const to = Math.min(this.time, windup + active) - windup;
     if (to <= from) return [];
-    const clip = swingClip(this.attack, this.twoHanded);
+    const clip = swingClip(this.attack, this.weapon, this.twoHanded);
     const { hit, speed } = MARKS[clip];
     return sweep(clip, hit + from * speed, hit + to * speed, this.weapon, this.place);
   }
@@ -174,26 +181,35 @@ export class Fighter {
   /** Checks this fighter's swing against a target. One swing hits a target once. */
   tryHit(target: Fighter): HitResult {
     if (!target.alive || this.alreadyHit.has(target)) return 'missed';
-    if (!this.finishes(target) && !this.cut.some((blade) => touches(blade, this.weapon, target.hurtbox.lines))) return 'missed';
+    const at = target.hurtbox.lines[1].start.clone(); // the middle of the body, if the blade does not touch it
+    if (!this.cut.some((blade) => touches(blade, this.weapon, target.hurtbox.lines, at)) && !this.finishes(target)) return 'missed';
 
     const { damage, poise } = this.timing;
     const power = MathUtils.lerp(1, COMBAT.chargeDamage, this.charge);
-    const result = target.receive(this, damage * power * this.stats.damage, poise * power, WEAPONS[this.weapon].critical);
+    const result = target.receive(this, damage * power * this.stats.damage, poise * power, WEAPONS[this.weapon].critical, at);
     if (result !== 'missed') this.alreadyHit.add(target);
     if (result === 'parried') this.enter('parried');
+    // A shield that holds throws the weapon back and ends the swing. A strong attack goes on.
+    if (result === 'blocked' && this.attack !== 'strong' && target.state !== 'guardBreak') this.enter('bounce');
     return result;
   }
 
   /** Takes a hit from a weapon or a projectile. */
-  receive(attacker: Fighter, damage: number, poise: number, critical = 1): HitResult {
+  receive(attacker: Fighter, damage: number, poise: number, critical = 1, at = this.hurtbox.lines[1].start): HitResult {
     if (this.untouchable) return 'missed';
+    this.contact.copy(at);
     const inFront = this.angleTo(attacker) < Math.PI / 2;
 
     if (inFront && this.parrying) return 'parried';
 
     if (inFront && this.blocking) {
       this.useStamina(damage * COMBAT.blockCost * (this.twoHanded ? TWO_HANDED.blockCost : 1));
+      this.heavyBlow = poise >= COMBAT.heavyBlow;
       if (this.stamina <= 0) this.enter('guardBreak');
+      else {
+        this.enter('guardHit');
+        this.blocking = true; // still behind it for whatever else lands in this step
+      }
       return 'blocked';
     }
 
@@ -201,6 +217,8 @@ export class Fighter {
     this.sinceHit = 0;
     this.health -= exposed ? damage * COMBAT.criticalDamage * critical : damage;
     this.poiseDamage += poise;
+    this.hurtFrom = this.sideOf(attacker);
+    this.heavyBlow = exposed || poise >= COMBAT.heavyBlow;
     if (this.health <= 0) {
       this.die();
     } else if (exposed || this.poiseDamage > this.stats.poise) {
@@ -238,7 +256,19 @@ export class Fighter {
 
   /** The part of a parry when it works. */
   get parrying(): boolean {
-    return this.state === 'parry' && this.time >= PARRY.from && this.time <= PARRY.to;
+    if (this.state !== 'parry') return false;
+    const { from, to } = parry(grip(this.weapon, this.twoHanded).parry);
+    return this.time >= from && this.time <= to;
+  }
+
+  /** The side of this fighter the other one stands on. */
+  private sideOf(other: Fighter): Side {
+    const to = other.character.position.clone().sub(this.character.position);
+    const { forward } = this.character;
+    const angle = Math.atan2(to.x * forward.z - to.z * forward.x, to.x * forward.x + to.z * forward.z); // to the left is above zero
+    if (Math.abs(angle) <= Math.PI / 4) return 'f';
+    if (Math.abs(angle) >= (3 * Math.PI) / 4) return 'b';
+    return angle > 0 ? 'l' : 'r';
   }
 
   private angleTo(other: Fighter): number {
@@ -266,7 +296,10 @@ export class Fighter {
       case 'backstep':
         return BACKSTEP.duration;
       case 'parry':
-        return PARRY.duration;
+        return parry(grip(this.weapon, this.twoHanded).parry).duration;
+      case 'guardHit':
+      case 'bounce':
+        return react(partOf(this).clip);
       case 'tonic':
         return TONIC.duration;
       case 'throw':
@@ -305,9 +338,9 @@ export class Fighter {
 
   private canAct(): boolean {
     if (!this.character.grounded) return false;
-    if (this.state === 'free') return true;
+    if (this.state !== 'attack') return this.state === 'free';
     const { windup, active, cancel } = this.timing;
-    return this.state === 'attack' && this.time >= windup + active + cancel;
+    return this.time >= windup + active + cancel;
   }
 
   /** Any stamina above zero is enough: the last action may overspend. */
@@ -341,7 +374,10 @@ export class Fighter {
   }
 
   private chooseLight(): AttackName {
-    if (this.state === 'attack') return ATTACKS[this.attack].next;
+    if (this.state === 'attack') {
+      const { next } = ATTACKS[this.attack];
+      return next === 'light3' && grip(this.weapon, this.twoHanded).light.length < 3 ? 'light1' : next;
+    }
     if (this.sprinting) return 'running';
     return this.sinceRoll < COMBAT.rollFollowUp ? 'rolling' : 'light1';
   }

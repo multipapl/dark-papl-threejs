@@ -3,23 +3,31 @@ import { test } from 'node:test';
 import { Vector3 } from 'three';
 import { Fighter } from '../combat/fighter.ts';
 import { ATTACKS, PHYSICS, type AttackName } from '../config.ts';
+import { WEAPON_IDS } from '../items.ts';
+import { MARKS, react, swing, swingClip } from '../marks.ts';
 import { createPhysics } from '../core/physics.ts';
 import bodyPaths from '../body-paths.json' with { type: 'json' };
 import { choosePose, CLIP_NAMES, footwork, rootAt, swingTime } from './moves.ts';
 
 const physics = await createPhysics();
 
-test('a swing never plays backwards and cuts exactly while the hit is active', () => {
-  for (const attack of Object.keys(ATTACKS) as AttackName[]) {
-    for (const twoHanded of [false, true]) {
-      const timing = { ...ATTACKS[attack], windup: 1 }; // a slow enemy
-      const at = (time: number) => swingTime({ attack, twoHanded, timing, time });
-      const total = 1 + timing.active + timing.recovery;
-      for (let t = 0; t < total; t += 0.01) assert.ok(at(t + 0.01) > at(t), `${attack} at ${t}`);
-      const cut = at(1 + timing.active) - at(1);
-      assert.ok(cut > 0.1 && cut < 0.3, `${attack} cuts for ${cut}`);
+test('a swing never plays backwards and cuts exactly while the hit is active, with every weapon', () => {
+  for (const weapon of WEAPON_IDS) {
+    for (const attack of Object.keys(ATTACKS) as AttackName[]) {
+      for (const twoHanded of [false, true]) {
+        const clip = swingClip(attack, weapon, twoHanded);
+        assert.ok(CLIP_NAMES.includes(clip), clip);
+        const timing = { ...ATTACKS[attack], ...swing(clip), windup: 1 }; // a slow enemy
+        const at = (time: number) => swingTime({ attack, weapon, twoHanded, timing, time });
+        const total = 1 + timing.active + timing.recovery;
+        for (let t = 0; t < total; t += 0.01) assert.ok(at(t + 0.01) > at(t), `${clip} at ${t}`);
+        const cut = at(1 + timing.active) - at(1);
+        assert.ok(cut > 0.1 && cut < 0.3, `${clip} cuts for ${cut}`);
+        if (attack !== 'strong') assert.ok(react(`${clip}_recoil`) > 0.3, `${clip} has no recoil`);
+      }
     }
   }
+  assert.ok(MARKS.guard_hit_light.end < MARKS.guard_hit_heavy.end);
 });
 
 test('the weights of every pose add up to one, in any direction', () => {

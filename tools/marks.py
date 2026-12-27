@@ -5,11 +5,17 @@ import json
 FPS = 60
 SWING = ('start', 'hit', 'hit_end', 'next', 'end')   # next: from here the following move may begin
 DODGE = ('start', 'safe', 'safe_end', 'end')
+PARRY = ('start', 'parry', 'parry_end', 'end')
+REACT = ('start', 'end')   # the length of a blow on a shield, for the one behind it and for the one whose swing bounces
+# The swings that bounce off a shield, each has a recoil of its own: `<name>_recoil`.
+BOUNCE = ('attack_a1', 'attack_a2', 'attack_b1', 'attack_b2', 'attack_b3a', 'attack_thrust', 'attack_d1', 'attack_d2',
+          'attack_run_thrust', 'running', 'light1_2h', 'light2_2h', 'rolling_2h', 'running_2h')
 NEEDED = {
-    **{name + grip: SWING for name in ('light1', 'light2', 'strong', 'running', 'rolling') for grip in ('', '_2h')},
+    **{name: SWING for name in BOUNCE}, 'attack_stab': SWING, 'attack_slam': SWING, 'strong_2h': SWING,
     'strong_video': SWING,   # the strong attack made from a generated video, on trial
-    'roll': DODGE, 'step_back': DODGE,
-    'parry': ('start', 'parry', 'parry_end', 'end'),
+    **{name + '_recoil': REACT for name in BOUNCE}, 'guard_hit_light': REACT, 'guard_hit_heavy': REACT,
+    'dodge_roll': DODGE, 'dodge_back': DODGE,
+    'guard_parry': PARRY, 'parry': PARRY,   # with a shield and with both hands on the weapon
     'throw': ('start', 'use', 'end'), 'drink': ('start', 'use', 'end'),
 }
 

@@ -26,7 +26,8 @@ skeleton, so all animations are there.
 - When a move works: its markers, in the Dark Papl tab or under the keys in the Action Editor. A swing has `start`, `hit`,
   `hit_end`, `next` (the following move may begin) and `end`; `tools/marks.py` lists the rest. "Speed in the game"
   makes the whole move faster, and Blender plays it at that speed too.
-- A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
+- A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays: a swing in a move set of `src/items.ts`,
+  anything else in `src/characters/moves.ts`.
 - The body goes where the root bone of a move goes, and only there: a swing with a step needs the root to travel. A clip
   made on the spot gets its root from the planted foot, in Blender.
 - A walk or run (`walk`, `run`, `guard_walk`, `walk_2h`, `run_2h`, each with `_f`, `_b`, `_l`, `_r`, and `_bl`, `_br`: sideways with the hips

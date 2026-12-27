@@ -161,6 +161,16 @@ part of a roll) comes from the markers in `clips.blend`, which the owner moves b
 `src/marks.json` (and the length of every walk and run to `src/strides.json`), `src/marks.ts` turns them into seconds, and both the rules and the picture use them. Do not put
 such times into `config.ts`. A slow weapon or enemy only stretches the windup and recovery.
 
+Which clip an action plays is data: a weapon names a move set in `src/items.ts` (light chain, strong, running, rolling, parry,
+each for one hand and for two), and weapons may share a set. Player and enemies use the same. A new swing needs its marks and,
+unless it is a strong attack, a recoil clip `<name>_recoil` (`tools/marks.py` lists both).
+
+A blow on a raised shield: the defender is in `guardHit`, and a light, running or rolling swing that met it `bounce`s, which
+ends the swing. A strong attack goes on, and so does a swing that breaks the guard. Both states are as long as the marks of their
+clips say; the defender is free first, and an open `bounce` is no critical. A hit that breaks the stance (`stagger`) plays a clip
+chosen by the side it came from and by its weight (`COMBAT.heavyBlow`, only the picture). For effects to come: `tryHit` returns
+what happened (`HitResult`), and the fighter that was met keeps `contact`, `hurtFrom` and `heavyBlow`.
+
 How a move carries the body: the export writes where the root bone goes in every clip that travels (`src/root-paths.json`),
 and `Fighter` moves the body by it at the same clip time the picture shows, so the feet do not skate. There is no push made
 by code: a clip made on the spot does not move anybody. Roll and backstep go in any direction for `distance` metres, the

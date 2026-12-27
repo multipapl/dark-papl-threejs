@@ -86,17 +86,26 @@ def sun(rotation, strength, colour):
     o = bpy.data.objects.new('sun', light); bpy.context.scene.collection.objects.link(o)
     o.rotation_euler = Vector(rotation).normalized().to_track_quat('Z', 'Y').to_euler()
 
-def render(name, make, tilt):
+# A long weapon is a thin stick in a small place, so it has a second picture there: the end that tells it apart, the
+# rest running out of the frame. Metres along the weapon, from its top (positive) or from its bottom (negative).
+CLOSE = {'sword': -.45, 'axe': .3, 'glaive': .84}
+
+def render(name, make, tilt, part=0):
+    """With `part` the camera frames only that end, into <name>-small."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     objects = make()
     bpy.context.view_layer.update()
+    heights = [(o.matrix_world @ v.co).z for o in objects for v in o.data.vertices]
+    bottom, top = min(heights), max(heights)
+    framed = [o.matrix_world @ v.co for o in objects for v in o.data.vertices]
+    if part: framed = [p for p in framed if (p.z >= top - part if part > 0 else p.z <= bottom - part)]
     # The camera looks along -X, so a turn around X is a turn in the picture: the point goes up and to the right.
     turn = Matrix.Rotation(math.radians(-tilt), 4, 'X')
     for o in objects:
         world = o.matrix_world.copy(); o.parent = None; o.matrix_world = turn @ world
     bpy.context.view_layer.update()
-    points = [o.matrix_world @ v.co for o in objects for v in o.data.vertices]
+    points = [turn @ p for p in framed]
     low = Vector([min(p[i] for p in points) for i in range(3)]); high = Vector([max(p[i] for p in points) for i in range(3)])
     centre = (low + high) / 2
     camera = bpy.data.cameras.new('camera'); camera.type = 'ORTHO'; camera.ortho_scale = max(high.y - low.y, high.z - low.z) * 1.04
@@ -104,7 +113,7 @@ def render(name, make, tilt):
     o.location = (high.x + 5, centre.y, centre.z); o.rotation_euler = (math.pi / 2, 0, math.pi / 2)
     sun((.7, -.6, .65), 4.0, (1, .95, .86))    # key: from the upper left
     sun((.6, .8, -.1), 1.2, (.7, .8, 1))       # cold fill
-    sun((-.5, .3, .8), 3.0, (1, .9, .75))      # rim, so dark wood stands out on a dark slot
+    sun((-.5, .3, .8), 6.0 if part else 3.0, (1, .9, .75))      # rim, so dark wood stands out on a dark slot
     scene.world = bpy.data.worlds.new('world'); scene.world.use_nodes = True
     back = scene.world.node_tree.nodes['Background']; back.inputs['Color'].default_value = (.5, .48, .45, 1); back.inputs['Strength'].default_value = .8
     scene.render.engine = 'CYCLES'; scene.cycles.samples = 48
@@ -114,13 +123,15 @@ def render(name, make, tilt):
     scene.view_settings.view_transform = 'Standard'
     scene.render.resolution_x = scene.render.resolution_y = SIZE
     scene.render.image_settings.file_format = 'WEBP'; scene.render.image_settings.color_mode = 'RGBA'; scene.render.image_settings.quality = 92
-    scene.render.filepath = f'{OUT}/{name}.webp'
+    scene.render.filepath = f'{OUT}/{name}{"-small" if part else ""}.webp'
     bpy.ops.render.render(write_still=True)
     print('ICON', name)
 
 os.makedirs(OUT, exist_ok=True)
 for name in ('sword', 'axe', 'glaive', 'maul', 'thorn'):
     render(name, lambda: weapon(name), 45)
+for name, part in CLOSE.items():
+    render(name, lambda: weapon(name), 45, part)
 render('shield', lambda: weapon('shield'), 0)
 render('tonic', tonic, 20)
 render('shard', shard, 45)

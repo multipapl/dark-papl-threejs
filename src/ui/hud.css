@@ -80,5 +80,6 @@
 #fallen { position: absolute; inset: 0; display: grid; place-items: center; background: #0a0a09; opacity: 0; transition: opacity 0.4s; font-size: 2.2em; letter-spacing: 0.1em; }
 #fallen.shown { opacity: 0.85; transition: opacity 1.8s 0.4s; }
 #hud [hidden] { display: none; }
-/* The first hint of index.html would lie on the slots. */
+/* The first hint of index.html would lie on the slots, and under an open menu, as a message would. */
+body:has(#menu:not([hidden])) :is(#hint, #message) { visibility: hidden; }
 #hint { left: 50%; bottom: auto; top: 22%; transform: translateX(-50%); white-space: nowrap; text-align: center; }

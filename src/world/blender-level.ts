@@ -50,9 +50,9 @@ export function readLevel(root: Object3D, scene: Scene, physics: RAPIER.World): 
     else if (what === 'pickup') level.pickups.push({ id, loot: weapon ? { weapon } : { consumable, count }, position: spot.position });
     else if (what === 'beacon') {
       const [x, y, z] = spot.position;
-      addBeacon(scene, physics, spot.position);
+      const visual = addBeacon(scene, physics, spot.position);
       const front: Vector3Tuple = [x + Math.sin(spot.yaw) * BEACON_SPAWN, y, z + Math.cos(spot.yaw) * BEACON_SPAWN];
-      level.beacons.push({ position: spot.position, spawn: { position: front, yaw: spot.yaw } });
+      level.beacons.push({ position: spot.position, spawn: { position: front, yaw: spot.yaw }, visual });
     } else if (what === 'door' || what === 'lift') {
       const parts = [...colliders].filter(([part]) => isInside(part, marker)).map(([, collider]) => collider);
       level.movers.push(new Mover(what, id, rise, marker, parts, what === 'lift' && starts !== 'down'));

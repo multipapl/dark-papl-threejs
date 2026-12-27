@@ -28,7 +28,7 @@ const REMNANT = {
   breathSpeed: 1.35,
   takeDuration: 0.72,
   stainOpacity: 0.94,
-  // Deep oxblood/crimson with quiet warm ember life — distinct from teal beacons and pale gold pickups.
+  // Deep oxblood/crimson with quiet warm ember life — distinct from amber beacons and pale gold pickups.
   lightColor: 0x8a1016,
   lightOpacity: 0.34,
   coreColor: 0xc93832,

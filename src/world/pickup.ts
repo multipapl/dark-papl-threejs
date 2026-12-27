@@ -39,7 +39,7 @@ const PICKUP = {
   haloMinPx: 15,
   farLift: 0.06, // slight lift when far-clamped so the horizon line of the floor does not halve the point
   // Both kinds stay warm against the cold blue-grey stone, white-hot at the centre; weapons glow slightly richer.
-  // Distinct from teal beacons and the deep red remnant stain.
+  // Distinct from deep amber beacons and the oxblood remnant stain.
   weapon: {
     core: 0xfff8ea,
     glow: 0xffcb82,

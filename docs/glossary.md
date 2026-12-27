@@ -7,7 +7,7 @@ Add a row with each new invented name. To rename one, change it here, in the cod
 | --- | --- | --- | --- |
 | Dark Papl | The game | Page title | `index.html` |
 | Motes | Currency, from killed enemies, spent on levels | Counter, "Recover your motes" | `progress.motes` |
-| Beacon | Checkpoint: rest, level up, respawn | "Rest" | `level.beacons` |
+| Beacon | Checkpoint campfire in a slag-stone ring: rest, level up, respawn | "Rest" | `level.beacons` |
 | Remnant | Blood stain with a rising crimson wisp holding the motes lost on death | "Recover your motes" | `progress.remnant` |
 | Tonic | Healing item, refilled at a beacon | Bottom slot, with its count | `supplies.tonic` |
 | Shard | Throwing blade | Quick slot | `supplies.shard` |

@@ -1,8 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BoxGeometry, GridHelper, Mesh, MeshStandardMaterial, OctahedronGeometry, PointLight, type Scene, type Vector3Tuple } from 'three';
+import { BoxGeometry, GridHelper, Mesh, MeshStandardMaterial, type Scene, type Vector3Tuple } from 'three';
 import type { BodyId } from '../characters/models.ts';
 import type { FighterKind } from '../config.ts';
 import type { Loot, WeaponId } from '../items.ts';
+import { createBeacon, type BeaconVisual } from './beacon.ts';
 import type { Mover } from './mover.ts';
 
 /** Somewhere to stand, and where to look: 0 is +Z. */
@@ -10,7 +11,7 @@ export type Spot = { position: Vector3Tuple; yaw: number };
 
 export type Level = {
   spawn: Spot;
-  beacons: { position: Vector3Tuple; spawn: Spot }[];
+  beacons: { position: Vector3Tuple; spawn: Spot; visual?: BeaconVisual }[];
   enemies: { kind: FighterKind; body: BodyId; spot: Spot; weapon?: WeaponId; shards?: number }[];
   pickups: { id: string; loot: Loot; position: Vector3Tuple }[]; // `id` is saved, so never reuse one
   movers: Mover[];
@@ -34,15 +35,9 @@ export function addBox(
   return mesh;
 }
 
-/** A checkpoint: a slab with a crystal floating above it. */
-export function addBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector3Tuple): void {
-  addBox(scene, physics, [0.7, 0.5, 0.7], [x, y + 0.25, z], new MeshStandardMaterial({ color: 0x3c4448, roughness: 0.9 }));
-  const crystal = new Mesh(new OctahedronGeometry(0.22), new MeshStandardMaterial({ color: 0x9fe8d8, emissive: 0x3fd0b0, emissiveIntensity: 2 }));
-  crystal.scale.y = 1.7;
-  crystal.position.set(x, y + 1.1, z);
-  const light = new PointLight(0x5fe0c4, 8, 8);
-  light.position.copy(crystal.position);
-  scene.add(crystal, light);
+/** A checkpoint: a campfire beacon in a ring of slag stones. */
+export function addBeacon(scene: Scene, physics: RAPIER.World, position: Vector3Tuple): BeaconVisual {
+  return createBeacon(scene, physics, position);
 }
 
 /** Test ground, 40 m wide with its top at y = 0. For tests, for trying things out, and when the real level is not on the disk. */
@@ -64,7 +59,7 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
     { position: [-2.5, 0, -13], spawn: { position: [-1, 0.1, -13], yaw: 0 } },
     { position: [-15, 0, 12], spawn: { position: [-13.5, 0.1, 12], yaw: 0 } },
   ];
-  for (const { position } of beacons) addBeacon(scene, physics, position);
+  for (const beacon of beacons) beacon.visual = addBeacon(scene, physics, beacon.position);
 
   return {
     spawn: { position: [0, 0.1, -13], yaw: 0 },

@@ -149,6 +149,7 @@ export class Game {
     this.projectiles.render(alpha);
     const playerPos = this.player.character.position;
     this.remnant.update(frameTime, playerPos);
+    for (const beacon of this.level.beacons) beacon.visual?.update(frameTime);
     for (const { visual } of this.pickups) visual.update(frameTime, playerPos);
     for (let i = this.fadingPickups.length - 1; i >= 0; i--) {
       if (this.fadingPickups[i].update(frameTime, playerPos)) {
@@ -172,6 +173,7 @@ export class Game {
 
   closeMenu(): void {
     this.menu = undefined;
+    for (const beacon of this.level.beacons) beacon.visual?.setMenuOpen(false);
     this.input.mute();
   }
 
@@ -337,6 +339,7 @@ export class Game {
     this.player.restore();
     this.player.character.halt();
     this.resetEnemies();
+    this.level.beacons[beacon].visual?.rest(true);
     this.onSound?.({ kind: 'beacon', at: new Vector3(...this.level.beacons[beacon].position) });
     this.menu = beaconMenu(this);
   }

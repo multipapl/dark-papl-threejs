@@ -66,6 +66,7 @@ placeholders, add each new one there.
   controls on the debug panel, for what is being tried right now.
 - **The dead are limp bodies**, physics and not a pose made by code: the start of the `death` clip, then capsules on joints.
   A corpse stays until the enemies come back, and legs drag it along. It never blocks, slows or throws anybody.
+  Weapons and shields have no physics, in a dead hand either: that they poke through a wall or a floor is accepted.
 - **Real animations with root motion**, not poses made by code: the movement of a roll or a swing
   comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
   reference for hand keys in Blender. The body moves by the root bone of the clip (a dodge keeps

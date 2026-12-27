@@ -72,6 +72,7 @@ export class Body {
     const { fighter } = this;
     this.glow();
     if (fighter.corpse) return; // physics has the body
+    if (fighter.letGo) return this.fall(); // off a blade: limp from the very pose it is in
     this.animate(dt);
     // A heavy blow takes him off his feet almost at once, or the push would come as a late yank.
     if (fighter.state === 'dead' && fighter.time >= RAGDOLL.after * (fighter.heavyBlow ? 0.25 : 1)) this.fall();
@@ -81,12 +82,16 @@ export class Body {
   private fall(): void {
     const { fighter, skeleton } = this;
     const now = readBones(skeleton);
-    this.rewind();
-    const then = readBones(skeleton);
-    this.rewind();
+    // Let go off a blade it has only the push: the speed of the clip there would throw it metres.
+    let then = now;
+    if (!fighter.letGo) {
+      this.rewind();
+      then = readBones(skeleton);
+      this.rewind();
+    }
     const push = fighter.blow.clone().normalize().multiplyScalar(RAGDOLL.push * Math.min(fighter.blow.length() / BLOW_POISE, 2.5));
     push.y = push.length() / 4;
-    fighter.corpse = new Ragdoll(this.physics, skeleton, now, then, this.lastStep, fighter.character.heading, push);
+    fighter.corpse = new Ragdoll(this.physics, skeleton, now, then, this.lastStep, fighter.letGo ? new Vector3() : fighter.character.heading, push);
     this.limp = true;
   }
 

@@ -204,6 +204,16 @@ other, the two middle lines within `COMBAT.clashGap`, at once or `clashTime` apa
 Equal blows hurt nobody, one `clashWins` times heavier goes on and hurts the lighter side. The loser `bounce`s; a strong attack
 has no recoil, so it swings on but cannot hurt that opponent. A blow that already got through is never undone by a clash.
 
+A paired blow (`Fighter.execute`): a light attack of a fighter with `executes` in `FIGHTERS` (only the player) on somebody in
+`Intent.prey` who is seen from close behind, or is parried or guard-broken, is two clips instead of a swing, `front` or `back`
+of the weapon's move set (`src/items.ts`, with the floor they need). Both get into place in `COMBAT.pairSlide`, then only
+the roots move them, and nobody else can hurt or push them (`Fighter.apart`). The marks `stab` and `release` of `execute` time
+both sides: the damage, and when a killed one goes limp (`letGo`: no death clip, only the push). A survivor lies, gets up
+(`rise`) and is safe until it stands.
+
+Resting (`Fighter.sit`, `standUp`): `sit_down`, the loop `sit` (no marks) while the beacon menu is open, the only time the
+player steps in a paused game, then `stand_up`, which the stick cuts from its mark `move`.
+
 A broken stance does not take back a blade that is cutting or less than `COMBAT.commit` from it: the swing goes on to
 `hit_end`, then comes the `stagger`. Death, a parry, a broken guard and a critical end it at once.
 

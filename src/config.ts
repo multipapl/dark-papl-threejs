@@ -44,6 +44,7 @@ export type FighterStats = {
   windup: number; // multiplier, above 1 = easier to read and dodge
   tonics: number; // healing charges
   motes: number; // currency the player gets for killing it
+  executes?: boolean; // a light attack from behind, or on one that is open, is a paired blow
   // How an enemy aims a blow. Without `turn` it is the player's aim, see COMBAT.aimPart.
   turn?: number; // rad/s while winding up, a heavy weapon divides it by its time
   commit?: number; // seconds before the blade comes when the direction is fixed
@@ -51,7 +52,7 @@ export type FighterStats = {
 };
 
 export const FIGHTERS = {
-  player: { health: 100, stamina: 100, poise: 0, moveSpeed: 4, sprintSpeed: 6.5, damage: 1, windup: 1, tonics: 4, motes: 0 },
+  player: { health: 100, stamina: 100, poise: 0, moveSpeed: 4, sprintSpeed: 6.5, damage: 1, windup: 1, tonics: 4, motes: 0, executes: true },
   sentry: { health: 90, stamina: 80, poise: 25, moveSpeed: 2.8, sprintSpeed: 5, damage: 1, windup: 2.8, tonics: 0, motes: 40, turn: 3.5, commit: 0.12, lead: 0.2 },
   dummy: { health: 400, stamina: 100, poise: 1000, moveSpeed: 0, sprintSpeed: 0, damage: 0, windup: 1, tonics: 0, motes: 5 },
 } satisfies Record<string, FighterStats>;
@@ -116,6 +117,9 @@ export const COMBAT = {
   finishRange: 1.4, // an open enemy this close in front is always hit
   finishAngle: 0.7,
   backstabRange: 1.4,
+  backstabStill: false, // on: a backstab only with the stick let go, otherwise the ordinary swing
+  pairSlide: 0.1, // seconds both take to get to where the clips of a paired blow start
+  letGoPush: 7, // of a corpse let go after a paired blow, in the poise damage of a blow: a light sword blow is 14
   rollMomentum: 0.35, // a rolling attack loses the speed of the roll over this long
   rollFollowUp: 0.2, // a light attack this soon after a roll is a rolling attack
   stagger: 0.45,
@@ -193,6 +197,8 @@ export const RULES = {
   respawnDelay: 2.5,
   interactRange: 2,
   liftRange: 3, // to call it from outside
+  sitDistance: 1.35, // metres from the middle of a fire to whoever sits by it, at least
+  sitTurn: 0.3, // seconds to turn to the fire
   trailStep: 1, // metres between the points enemies follow the player by
   trailLength: 60, // points
   shardChance: 0.6, // that a killed enemy leaves some

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MeshStandardMaterial, Scene, Vector3 } from 'three';
-import { ATTACKS, COMBAT, FIGHTERS, PARRY, PHYSICS, ROLL, TONIC } from '../config.ts';
+import { ATTACKS, COMBAT, FIGHTERS, PARRY, PHYSICS, ROLL, RULES, TONIC } from '../config.ts';
 import { createPhysics } from '../core/physics.ts';
 import { separate } from '../game.ts';
 import { WEAPON_IDS, type WeaponId } from '../items.ts';
@@ -9,7 +9,7 @@ import { addBox } from '../world/level.ts';
 import { Fighter, type Clash, type HitResult, type Intent } from './fighter.ts';
 import { findTarget, switchTarget } from './lock-on.ts';
 import { choosePose, moveClip, partOf } from '../characters/moves.ts';
-import { MARKS, swing, swingClip } from '../marks.ts';
+import { MARKS, moveMark, pairTimes, swing, swingClip } from '../marks.ts';
 
 const physics = await createPhysics();
 addBox(new Scene(), physics, [40, 1, 40], [0, -0.5, 0], new MeshStandardMaterial());
@@ -575,4 +575,160 @@ test('a kept swing ends in the stagger it earned', () => {
   }
   assert.ok(last >= end && last < end + 2 * PHYSICS.step, `left the swing at ${last} of ${end}`);
   assert.deepEqual([player.state, player.heavyBlow], ['stagger', true]);
+});
+
+/** The duel with a paired blow on offer: by default the sentry stands 1.2 m ahead with its back to the player. */
+function pair(distance = 1.2, yaw = 0, at: [number, number] = [0, 0]) {
+  const both = duel();
+  const { player, enemy, run } = both;
+  player.reset([at[0], 0.05, at[1]]);
+  enemy.reset([at[0], 0.05, at[1] + distance], yaw);
+  run(0.1);
+  const press = (rest: Partial<Intent> = {}) => run(PHYSICS.step, () => ({ ...IDLE, ...rest, prey: [enemy], action: 'light' }));
+  return { ...both, press };
+}
+
+test('a light attack from close behind is a paired blow, from the front, from afar or with the back to it a swing', () => {
+  const started = pair();
+  started.press();
+  assert.deepEqual([started.player.state, started.enemy.state], ['execute', 'executed']);
+
+  for (const [why, both] of [['from the front', pair(1.2, Math.PI)], ['too far', pair(1.7)], ['facing away', pair(1.2)]] as const) {
+    if (why === 'facing away') both.player.reset([0, 0.05, 0], Math.PI);
+    both.press();
+    assert.deepEqual([both.player.state, both.enemy.state], ['attack', 'free'], why);
+  }
+
+  // Attacking or drinking does not save, dodging does.
+  for (const [action, caught] of [['light', true], ['use', true], ['dodge', false]] as const) {
+    const busy = pair();
+    busy.enemy.supplies.tonic = 1;
+    busy.run(PHYSICS.step, undefined, once(action));
+    busy.press();
+    assert.equal(busy.enemy.state === 'executed', caught, action);
+  }
+});
+
+test('no paired blow through a wall, without room behind the struck one, or over a ledge', () => {
+  const wall = new Scene();
+  const stone = new MeshStandardMaterial();
+  addBox(wall, physics, [2, 3, 0.1], [-18, 1.5, -12 + 0.6], stone); // between the two
+  addBox(wall, physics, [2, 3, 0.1], [-18, 1.5, -6 + 1.2 + 1.4], stone); // too close behind the struck one
+  addBox(wall, physics, [2, 3, 0.1], [-18, 1.5, 0 + 1.2 + 2.3], stone); // far enough behind it
+  physics.step();
+  for (const [at, starts] of [[[-18, -12], false], [[-18, -6], false], [[-18, 0], true], [[0, 18.3], false], [[0, 16], true]] as const) {
+    const both = pair(1.2, 0, [...at]);
+    both.press();
+    assert.equal(both.player.state === 'execute', starts, `at ${at}`);
+  }
+});
+
+test('the backstab and the stick: with the switch on only with it let go; a sprint is always the running attack', () => {
+  const move = new Vector3(0, 0, 0.5);
+  for (const [still, stick, starts] of [[false, move, true], [true, move, false], [true, new Vector3(), true]] as const) {
+    COMBAT.backstabStill = still;
+    const both = pair();
+    both.press({ move: stick });
+    assert.equal(both.player.state === 'execute', starts, `switch ${still}, stick ${stick.length()}`);
+  }
+  COMBAT.backstabStill = false;
+
+  const running = pair(2.2);
+  running.run(0.15, () => ({ move: new Vector3(0, 0, 1), sprint: true }));
+  running.press({ move: new Vector3(0, 0, 1), sprint: true });
+  assert.deepEqual([running.player.state, running.player.attack], ['attack', 'running']);
+});
+
+test('after a parry the light attack is the front blow, whatever the stick does, and it takes the swing of a victim with it', () => {
+  COMBAT.backstabStill = true;
+  for (const weapon of WEAPON_IDS) {
+    const { player, enemy, results, run } = duel();
+    player.weapon = weapon;
+    const hitStep = Math.round((ATTACKS.light1.windup * FIGHTERS.sentry.windup) / PHYSICS.step);
+    const parryStep = hitStep - Math.round((PARRY.from + PARRY.to) / 2 / PHYSICS.step);
+    run(1.1, (i) => ({ ...IDLE, action: i === parryStep ? 'parry' : undefined }), once('light'));
+    assert.equal(enemy.state, 'parried', weapon);
+    run(0.3, (i) => ({ move: new Vector3(0, 0, 0.3), prey: [enemy], action: i === 0 ? 'light' : undefined }));
+    assert.deepEqual([player.state, enemy.state, partOf(enemy).clip], ['execute', 'executed', 'executed_front'], weapon);
+    assert.deepEqual(results, ['parried']);
+  }
+  COMBAT.backstabStill = false;
+
+  const swinging = pair(0.8); // its own swing steps away from the player
+  swinging.run(PHYSICS.step, undefined, once('light'));
+  while (swinging.enemy.timing.windup - swinging.enemy.time > 0.05) swinging.run(PHYSICS.step);
+  swinging.press();
+  swinging.run(1);
+  assert.deepEqual([swinging.enemy.state, swinging.results], ['executed', []]);
+});
+
+test('the blade of a paired blow hurts at its mark, a killed one goes limp only when let go', () => {
+  const { player, enemy, press, run } = pair();
+  enemy.health = 1;
+  press();
+  run(pairTimes('execute').stab - 0.05);
+  assert.equal(enemy.health, 1);
+  run(0.1);
+  assert.ok(enemy.health <= 0 && enemy.alive, 'on the blade');
+  run(pairTimes('execute').release - pairTimes('execute').stab);
+  assert.deepEqual([enemy.state, enemy.letGo, player.state], ['dead', true, 'execute']);
+  assert.ok(enemy.blow.z > 0, 'pushed away');
+});
+
+test('a survivor lies, gets up and only then can be hurt again, the one who struck is free first, nobody else may touch them', () => {
+  const { player, enemy, press, run } = pair();
+  press();
+  const third = new Fighter(physics, 'sentry', [3, 0.05, 0]);
+  for (const fighter of [player, enemy]) assert.equal(fighter.receive(third, 10, 100), 'missed');
+  run(1);
+  assert.equal(enemy.health, FIGHTERS.sentry.health - ATTACKS.light1.damage * COMBAT.criticalDamage);
+  assert.ok(Math.abs(enemy.character.position.z - player.character.position.z - 0.6) < 0.15, 'the blade has gone in from 1.3 m and a step');
+  run(1.2);
+  assert.deepEqual([player.state, enemy.state], ['free', 'executed']);
+  run(0.5);
+  assert.equal(enemy.state, 'rise');
+  assert.equal(enemy.receive(player, 10, 100), 'missed');
+  run(1.6);
+  assert.equal(enemy.state, 'free');
+  assert.equal(enemy.receive(player, 1, 1), 'hit');
+});
+
+test('the paired blow works for any fighter with the flag, on any other', () => {
+  const { player, enemy, run } = pair(1.2, Math.PI);
+  player.reset([0, 0.05, 0], Math.PI); // the player looks away from the sentry
+  run(PHYSICS.step, undefined, () => ({ ...IDLE, prey: [player], action: 'light' }));
+  assert.equal(enemy.state, 'attack', 'a sentry has no flag');
+  run(3);
+  enemy.readStats = () => ({ ...FIGHTERS.sentry, executes: true });
+  player.reset([0, 0.05, 0], Math.PI);
+  enemy.reset([0, 0.05, 1.2], Math.PI);
+  run(0.1);
+  run(PHYSICS.step, undefined, () => ({ ...IDLE, prey: [player], action: 'light' }));
+  assert.deepEqual([enemy.state, player.state], ['execute', 'executed']);
+  run(1);
+  assert.equal(player.health, FIGHTERS.player.health - ATTACKS.light1.damage * COMBAT.criticalDamage);
+});
+
+test('sitting by a fire: turned to it and out of it, out of reach, and the stick cuts getting up short', () => {
+  const { player, enemy, run } = duel();
+  player.reset([8, 0.05, 0], Math.PI / 2);
+  const fire = new Vector3(8, 0, 1);
+  player.sit(fire);
+  run(3);
+  assert.equal(player.state, 'sit');
+  assert.ok(player.character.forward.z > 0.99, 'faces the fire');
+  assert.ok(fire.z - player.character.position.z > RULES.sitDistance - 0.02, `at ${player.character.position.z}`);
+  assert.equal(player.receive(enemy, 10, 10), 'missed');
+
+  const move = () => ({ ...IDLE, move: new Vector3(1, 0, 0) });
+  player.standUp();
+  run(moveMark('stand_up') - 0.1, move);
+  assert.equal(player.state, 'standUp');
+  run(0.2, move);
+  assert.equal(player.state, 'free');
+
+  player.sit(fire);
+  run(0.1);
+  player.standUp();
+  assert.equal(player.state, 'free', 'barely bent');
 });

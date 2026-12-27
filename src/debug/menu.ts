@@ -54,6 +54,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
 
     // Now tuning: is an enemy attack readable, and does the roll save you.
     const combat = gui.addFolder('COMBAT');
+    combat.add(COMBAT, 'backstabStill').name('backstab: stick let go');
     combat.add(COMBAT, 'chargePart', 0.2, 1, 0.05).name('held strong: slow part');
     combat.add(COMBAT, 'chargeSlowest', 0.05, 1, 0.05).name('held strong: slowest');
     combat.add(COMBAT, 'commit', 0, 0.4, 0.01).name('swing kept, s before');

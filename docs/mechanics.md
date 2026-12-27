@@ -17,8 +17,8 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Running and rolling attack | Light attack during a sprint, or during a roll or right after it: it comes out of the roll's end |
 | Block and guard break | Block with little stamina left: the guard breaks |
 | Enemies that aim | Walk or run round a sentry while it swings: it turns after you until just before the blade, as fast as its weapon lets it. Roll, block, parry or step out of reach |
-| Parry and critical hit | Parry just before the hit lands, then attack |
-| Backstab | Light attack from close behind an enemy that is not attacking |
+| Parry and riposte | Parry just before the hit lands, then light attack within 1.4 m in front of it: a paired blow, three times the damage of a light one. The same after breaking a guard. Any other swing on an open enemy is still critical |
+| Backstab | Light attack from close behind, standing, walking or running up, also while it swings, drinks or throws, not while it dodges: a paired blow. Either it dies, or it lies and gets up and cannot be hurt until it stands. It needs 1.9 m of floor behind it, or it is an ordinary swing. A sprint gives the running attack. The classic way, only with the stick let go: debug panel, COMBAT, "backstab: stick let go". A strong swing from behind still does triple damage |
 | Poise | A light hit does not always interrupt a sentry, the maul does |
 | Moves of each weapon | With one hand every weapon swings its own way (dagger and sword share the first two cuts), with both hands they share one. The body goes exactly as far as the feet step |
 | A blow on a shield | Hit a sentry that holds its shield up: a light, running or rolling swing bounces back, a strong one does not. Block with your own shield and answer at once |
@@ -29,7 +29,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |
 | Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |
 | Limp corpses | Kill a sentry and run or roll through it: it catches on the legs, drags a few steps and slides off. Kick one down stairs or off a ledge, the yard behind the beacon has both. Debug panel, RAGDOLL: how heavy, how hard the blow pushes (for those killed afterwards) |
-| Beacon | Rest: heals, refills tonics, brings enemies back, opens levelling |
+| Beacon | Rest: you turn to the fire and sit while the menu is open; it heals, refills tonics, brings enemies back, opens levelling. Leave and push the stick to get up sooner |
 | Motes and the remnant | Die, then return to the blood stain and its rising crimson wisp. Die again first and they are gone |
 | Levels | At a beacon: Body, Breath, Force |
 | Five weapons | Sword from the start. Thorn: over the beacon. Hewer: under the upper floor of the workshop. Bell Maul: the undercroft. Crescent Bardiche: under the bell. Or "All weapons" on the debug panel |
@@ -59,8 +59,9 @@ Done with placeholders: models, rig and clips for every state. Left:
   really hold it. The shield then goes on the back
 - Clips we do not have: a throw (now it is the old parry), a two-handed block, two-handed and heavy-weapon
   attacks, a straight step back (made here from a diagonal hop), a recoil off a shield (made here from each swing)
-- Clips of the bought pack with no mechanic yet: jump, air and plunging attacks, sit, buff, executions, knockdown
-  and getting up, equip, pick up, heal, interaction
+- Clips of the bought pack with no mechanic yet: jump, air and plunging attacks, buff, knockdown, equip, pick up,
+  heal, interaction
+- One pair of paired blows serves every weapon: with the maul and the bardiche it reads badly
 - Clips of our own instead of the placeholders
 
 ## 4. World
@@ -68,6 +69,7 @@ Done with placeholders: models, rig and clips for every state. Left:
 - Levers, ladders, traps, more than one zone
 - Plunging attack, kick
 - Characters to talk to
+- A rogue: an enemy that goes for your back with a paired blow of its own (`executes` in `FIGHTERS`)
 
 ## 5. Bosses
 

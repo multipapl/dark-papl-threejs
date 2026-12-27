@@ -123,7 +123,10 @@ export class Game {
   step(realDt: number): void {
     this.input.update(realDt);
     this.message.age += realDt;
-    if (this.menu?.pauses) return this.menu.step(this.input);
+    if (this.menu?.pauses) {
+      this.player.step(realDt, { move: new Vector3() }); // goes on sitting down while the world waits
+      return this.menu.step(this.input);
+    }
 
     // A hit almost freezes everyone for a moment, which is what makes it feel heavy.
     this.hitStop -= realDt;
@@ -134,8 +137,9 @@ export class Game {
     else this.updateLockOn();
     this.updateEquipment(menu !== undefined);
     const idle = { move: new Vector3() };
-    this.player.step(dt, menu ? idle : readPlayer(this.input, this.view, this.player, this.target));
-    for (const { fighter, brain } of this.enemies) fighter.step(dt, brain.think(dt, this.player, this.trail));
+    const prey = this.enemies.map((enemy) => enemy.fighter);
+    this.player.step(dt, menu ? idle : { ...readPlayer(this.input, this.view, this.player, this.target), prey });
+    for (const { fighter, brain } of this.enemies) fighter.step(dt, { ...brain.think(dt, this.player, this.trail), prey: [this.player] });
     this.resolveHits(dt);
     separate(this.fighters);
     this.moveLevel(dt);
@@ -186,6 +190,7 @@ export class Game {
 
   closeMenu(): void {
     this.menu = undefined;
+    this.player.standUp();
     for (const beacon of this.level.beacons) beacon.visual?.setMenuOpen(false);
     this.input.mute();
   }
@@ -217,6 +222,8 @@ export class Game {
     }
     const hits = this.projectiles.step(dt, (owner) => (owner === this.player ? enemies : [this.player]));
     hits.forEach((hit) => this.react(hit, this.fighters.find((f) => f.sinceHit === 0)?.character.position ?? this.player.character.position));
+
+    for (const { contact } of this.fighters.filter((fighter) => fighter.stabbed)) this.react('critical', contact);
 
     // Blades that meet are decided for everybody before any body is hit.
     for (const fighter of enemies) {
@@ -366,6 +373,7 @@ export class Game {
     this.save();
     this.player.restore();
     this.player.character.halt();
+    this.player.sit(new Vector3(...this.level.beacons[beacon].position));
     this.resetEnemies();
     this.level.beacons[beacon].visual?.rest(true);
     this.onSound?.({ kind: 'beacon', at: new Vector3(...this.level.beacons[beacon].position) });
@@ -401,7 +409,10 @@ export class Game {
   }
 }
 
-/** Pushes overlapping fighters apart, half of the way each. A rolling one slips through, or it would shove the enemy along. */
+/**
+ * Pushes overlapping fighters apart, half of the way each. A rolling one slips through, or it would shove the enemy along.
+ * One held by a paired blow or resting stays put, the other goes the whole way.
+ */
 export function separate(fighters: Fighter[]): void {
   const solid = fighters.filter((fighter) => fighter.alive && fighter.state !== 'roll');
   solid.forEach((a, i) => {
@@ -413,8 +424,10 @@ export function separate(fighters: Fighter[]): void {
       if (overlap <= 0) continue;
       const x = distance > 0 ? delta.x / distance : 1;
       const z = distance > 0 ? delta.z / distance : 0;
-      a.character.push((-x * overlap) / 2, (-z * overlap) / 2);
-      b.character.push((x * overlap) / 2, (z * overlap) / 2);
+      const share = a.apart ? 0 : b.apart ? 1 : 0.5; // of the way that `a` goes
+      const other = b.apart ? 0 : a.apart ? 1 : 0.5;
+      a.character.push(-x * overlap * share, -z * overlap * share);
+      b.character.push(x * overlap * other, z * overlap * other);
     }
   });
 }

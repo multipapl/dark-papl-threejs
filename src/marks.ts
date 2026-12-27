@@ -58,6 +58,18 @@ export function parry(clip: Grip['parry']) {
   return { duration: (end - start) / speed, from: (parry - start) / speed, to: (parry_end - start) / speed };
 }
 
+/** A paired blow is timed by the marks of the one who strikes: the blade goes in at "stab", the struck one is let go at "release". */
+export function pairTimes(clip: 'execute') {
+  const { speed, start, stab, release, end } = MARKS[clip];
+  return { duration: (end - start) / speed, stab: (stab - start) / speed, release: (release - start) / speed };
+}
+
+/** Seconds into a move from which the stick walks out of it. */
+export function moveMark(clip: 'stand_up'): number {
+  const { speed, start, move } = MARKS[clip];
+  return (move - start) / speed;
+}
+
 /** A move with one moment that matters: the shard leaves the hand, the tonic works. */
 export function use(clip: 'throw' | 'drink') {
   const { speed, start, use, end } = MARKS[clip];

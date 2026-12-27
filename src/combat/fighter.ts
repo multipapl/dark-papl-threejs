@@ -4,11 +4,12 @@ import { Character } from '../characters/character.ts';
 import type { Ragdoll } from '../characters/ragdoll.ts';
 import { clipEnd, moveClip, partOf, rootAt } from '../characters/moves.ts';
 import {
-  ATTACKS, BACKSTEP, CHEATS, COMBAT, FALL, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
+  ATTACKS, BACKSTEP, CHARACTER, CHEATS, COMBAT, FALL, FIGHTERS, PARRY, ROLL, RULES, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
 } from '../config.ts';
-import { grip, MARKS, parry, react, swing, swingClip } from '../marks.ts';
-import { WEAPONS, type ConsumableId, type Supplies, type WeaponId } from '../items.ts';
+import { isWalkable } from '../core/physics.ts';
+import { grip, MARKS, moveMark, pairTimes, parry, react, swing, swingClip } from '../marks.ts';
+import { WEAPONS, type ConsumableId, type Pair, type Supplies, type WeaponId } from '../items.ts';
 import { meet, onShield, sweep, touches, type Edge } from './blade.ts';
 import { Hurtbox } from './hurtbox.ts';
 
@@ -23,11 +24,14 @@ export type Intent = {
   block?: boolean;
   charge?: boolean; // the strong attack button is still held
   action?: Action;
+  prey?: Fighter[]; // who a light attack may start a paired blow on
 };
 
 export type StateName =
   | 'free' | 'roll' | 'backstep' | 'attack' | 'parry' | 'tonic' | 'throw' // chosen
-  | 'guardHit' | 'bounce' | 'stagger' | 'guardBreak' | 'parried' | 'dead'; // forced
+  | 'guardHit' | 'bounce' | 'stagger' | 'guardBreak' | 'parried' | 'dead' // forced
+  | 'execute' | 'executed' | 'rise' // a paired blow: who strikes, who is struck, and the struck one getting up
+  | 'sitDown' | 'sit' | 'standUp'; // resting
 
 export type HitResult = 'missed' | 'hit' | 'critical' | 'blocked' | 'parried';
 export type Side = 'f' | 'b' | 'l' | 'r';
@@ -37,6 +41,7 @@ export type Clash = { at: Vector3; through: boolean };
 export type Tail = { clip: string; at: number; rate: number; end: number; weapon: WeaponId; twoHanded: boolean };
 
 const NOWHERE = new Vector3();
+const BARELY_SAT = 0.3; // seconds: stood up sooner than this, the body only straightens again
 /** Two speeds as one: nearly the faster of them, and no corner where they cross. */
 const faster = (a: number, b: number) => (a ** 4 + b ** 4) ** 0.25;
 
@@ -68,6 +73,12 @@ export class Fighter {
   /** Where the numbers come from. The player's grow with levels. */
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
+  paired?: Pair; // the paired blow this fighter is in, on either side of it
+  stabbed = false; // true in the step when the blade of a paired blow goes in
+  letGo = false; // died on that blade and was let go: limp as it is, no death clip
+  private wound = 0; // health the blade of a paired blow is going to take
+  private settle?: { face: Vector3; slide: Vector3; seconds: number; turn: number }; // the way to where the clip has to start
+  private physics: RAPIER.World;
   private cutTimes = [0, 0]; // the moments of the clip it goes from and to
   bounceFrom = 0; // where the recoil clip starts: the pose the blade had when the shield stopped it
   tail?: Tail;
@@ -90,6 +101,7 @@ export class Fighter {
 
   constructor(physics: RAPIER.World, kind: FighterKind, spawn: Vector3Tuple) {
     this.kind = kind;
+    this.physics = physics;
     this.character = new Character(physics, spawn);
     this.reset(spawn);
   }
@@ -153,7 +165,7 @@ export class Fighter {
   }
 
   step(dt: number, intent: Intent): void {
-    this.threw = false;
+    this.threw = this.stabbed = false;
     this.sinceHit += dt;
     this.sinceRoll += dt;
     if (this.sinceHit > COMBAT.poiseReset) this.poiseDamage = 0;
@@ -343,7 +355,75 @@ export class Fighter {
   }
 
   private get untouchable(): boolean {
-    return this.inSafeFrames || (this.kind === 'player' && CHEATS.invincible);
+    return this.apart || this.inSafeFrames || (this.kind === 'player' && CHEATS.invincible);
+  }
+
+  /** In a paired blow, getting up from one, or resting: nobody else can hurt it or push it. */
+  get apart(): boolean {
+    return ['execute', 'executed', 'rise', 'sitDown', 'sit', 'standUp'].includes(this.state);
+  }
+
+  /**
+   * A light attack on somebody who cannot answer it is a paired blow instead of a swing: from close behind, or on one
+   * that is parried or has its guard broken. Only if both have the floor for it.
+   */
+  private execute(intent: Intent): boolean {
+    if (!this.stats.executes || this.sprinting || this.state === 'roll') return false;
+    const { position } = this.character;
+    for (const victim of intent.prey ?? []) {
+      if (!victim.alive || victim.untouchable || victim.state === 'roll' || victim.state === 'backstep') continue;
+      const to = victim.character.position.clone().sub(position);
+      if (Math.abs(to.y) > CHARACTER.stepHeight || this.angleTo(victim) > COMBAT.finishAngle) continue;
+      const behind = victim.angleTo(this) > Math.PI - COMBAT.backstabAngle;
+      if (to.setY(0).length() > (behind ? COMBAT.backstabRange : COMBAT.finishRange)) continue;
+      // The stick is only asked about for a backstab of somebody who could have turned.
+      if (!victim.open && (!behind || (COMBAT.backstabStill && intent.move.lengthSq() > 0))) continue;
+
+      const axis = to.normalize();
+      const pair = WEAPONS[this.weapon].moves[behind ? 'back' : 'front'];
+      const spot = victim.character.position.clone().addScaledVector(axis, -pair.gap);
+      if (!isWalkable(this.physics, spot, victim.character.position.clone().addScaledVector(axis, pair.room))) continue;
+
+      this.enter('execute');
+      this.attack = 'light1';
+      const { damage, stamina } = this.timing;
+      this.useStamina(stamina);
+      this.join(pair, axis, spot.sub(position));
+      victim.enter('executed'); // whatever it was doing is lost, a swing about to cut too
+      victim.join(pair, behind ? axis : axis.clone().negate(), NOWHERE);
+      victim.wound = damage * this.stats.damage * COMBAT.criticalDamage * WEAPONS[this.weapon].critical;
+      victim.hurtFrom = behind ? 'b' : 'f';
+      victim.blow.copy(axis).setLength(COMBAT.letGoPush);
+      return true;
+    }
+    return false;
+  }
+
+  private join(pair: Pair, face: Vector3, slide: Vector3): void {
+    this.paired = pair;
+    this.queued = undefined;
+    this.cut = [];
+    this.poiseDamage = 0;
+    this.settleTo(face, slide, COMBAT.pairSlide);
+  }
+
+  /** Over the next `seconds` the body turns to `face` and moves by `slide`, on top of what the clip does. */
+  private settleTo(face: Vector3, slide: Vector3, seconds: number): void {
+    this.settle = { face: face.clone().normalize(), slide: slide.clone(), seconds, turn: this.character.forward.angleTo(face) / seconds };
+  }
+
+  /** Turns to the fire and sits down by it, a step back first if that would be in it. */
+  sit(fire: Vector3): void {
+    const { position } = this.character;
+    const to = fire.clone().sub(position).setY(0);
+    const back = to.clone().setLength(-Math.max(RULES.sitDistance - to.length(), 0));
+    this.enter('sitDown');
+    this.settleTo(to, isWalkable(this.physics, position, position.clone().add(back)) ? back : NOWHERE, RULES.sitTurn);
+  }
+
+  standUp(): void {
+    if (this.state === 'sitDown' && this.time < BARELY_SAT) this.enter('free');
+    else if (this.state === 'sitDown' || this.state === 'sit') this.enter('standUp');
   }
 
   /** The part of a dodge when nothing can hit. */
@@ -396,6 +476,8 @@ export class Fighter {
     this.trace = [];
     this.clashed = false;
     this.owed = undefined;
+    this.settle = undefined;
+    this.letGo = false;
   }
 
   /** How long the current state lasts. */
@@ -403,7 +485,10 @@ export class Fighter {
     switch (this.state) {
       case 'free':
       case 'dead':
+      case 'sit':
         return Infinity;
+      case 'execute':
+        return pairTimes(this.paired!.strike).duration;
       case 'roll':
         return ROLL.duration;
       case 'backstep':
@@ -412,6 +497,10 @@ export class Fighter {
         return parry(grip(this.weapon, this.twoHanded).parry).duration;
       case 'guardHit':
       case 'bounce':
+      case 'executed':
+      case 'rise':
+      case 'sitDown':
+      case 'standUp':
         return react(partOf(this).clip);
       case 'tonic':
         return TONIC.duration;
@@ -446,10 +535,27 @@ export class Fighter {
       const { windup, active, move } = this.timing;
       if (this.time >= windup + active + move) this.enter('free');
     }
+    if (this.state === 'executed') this.suffer(before);
+    if (this.state === 'standUp' && this.time >= moveMark('stand_up') && intent.move.lengthSq() > 0) this.enter('free');
     if (this.time >= this.duration) {
       const tail = this.rest(before);
-      this.enter('free');
+      this.enter(this.state === 'executed' ? 'rise' : this.state === 'sitDown' ? 'sit' : 'free');
       this.tail = tail;
+    }
+  }
+
+  /** The struck side of a paired blow: the blade goes in, and whoever it killed goes limp when it is let go. */
+  private suffer(before: number): void {
+    const { stab, release } = pairTimes(this.paired!.strike);
+    if (before < stab && this.time >= stab) {
+      this.health -= this.wound;
+      this.sinceHit = 0;
+      this.heavyBlow = this.stabbed = true;
+      this.contact.copy(this.hurtbox.lines[1].start);
+    }
+    if (before < release && this.time >= release && this.health <= 0) {
+      this.die();
+      this.letGo = true;
     }
   }
 
@@ -466,7 +572,7 @@ export class Fighter {
 
   /** What is left of the clip of a move, from where it stands `time` seconds into the state. */
   private rest(time: number): Tail | undefined {
-    if (!['attack', 'bounce', 'stagger', 'roll', 'backstep'].includes(this.state)) return undefined;
+    if (!['attack', 'bounce', 'stagger', 'roll', 'backstep', 'execute'].includes(this.state)) return undefined;
     const { clip, at } = moveClip(this, time);
     const rate = (moveClip(this, this.duration).at - moveClip(this, this.duration - 1 / 60).at) * 60;
     return { clip, at, rate, end: clipEnd(clip), weapon: this.weapon, twoHanded: this.twoHanded };
@@ -504,7 +610,7 @@ export class Fighter {
     } else if (action === 'parry') {
       this.enter('parry');
       this.useStamina(PARRY.stamina);
-    } else {
+    } else if (action !== 'light' || !this.execute(intent)) {
       const light = this.chooseLight();
       const from = this.state;
       this.enter('attack');
@@ -576,6 +682,8 @@ export class Fighter {
       return;
     }
 
+    if (this.letGo) return character.step(dt, NOWHERE, { face: NOWHERE });
+
     // Every other state is a move with a clip: the body goes where the root of the clip goes, at the moment that plays.
     const { clip, from, to, at } = moveClip(this, this.time);
     let velocity = this.carried(rootAt(clip, moveClip(this, since).at), rootAt(clip, at), dt);
@@ -609,6 +717,11 @@ export class Fighter {
         turnRate = undefined;
         snap = false;
       }
+    } else if (this.settle) {
+      const { slide, seconds, turn } = this.settle;
+      velocity.addScaledVector(slide, (Math.min(this.time, seconds) - Math.min(since, seconds)) / seconds / dt);
+      face = this.settle.face;
+      turnSpeed = turn;
     } else if (state === 'throw') {
       if (!this.threw && this.time <= THROW.at) face = intent.face ?? intent.move;
     } else if (this.attackPhase === 'windup') {

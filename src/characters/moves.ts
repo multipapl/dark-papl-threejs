@@ -24,7 +24,7 @@ const marked = (clip: string): Part => {
 const part = (clip: string, from: number, to: number): Part => ({ clip, from, to });
 
 /** The states that always play the same clip, over their whole length whatever that length is. */
-const WHOLE: Record<'roll' | 'backstep' | 'throw' | 'tonic' | 'guardBreak' | 'parried' | 'dead', Part> = {
+const WHOLE: Record<'roll' | 'backstep' | 'throw' | 'tonic' | 'guardBreak' | 'parried' | 'dead' | 'sitDown' | 'sit' | 'standUp', Part> = {
   roll: marked('dodge_roll'),
   backstep: marked('dodge_back'),
   throw: marked('throw'),
@@ -32,6 +32,9 @@ const WHOLE: Record<'roll' | 'backstep' | 'throw' | 'tonic' | 'guardBreak' | 'pa
   guardBreak: part('guard_break', 1 / 60, 1.35),
   parried: part('parried', 0, 1.43),
   dead: part('death', 1 / 60, 1.42),
+  sitDown: marked('sit_down'),
+  sit: part('sit', 0, Infinity), // a loop: a time past its end goes round
+  standUp: marked('stand_up'),
 };
 
 /** A hit that breaks the stance: by its weight and by the side it came from. */
@@ -41,7 +44,7 @@ const HURT: Record<'light' | 'heavy', Record<Side, Part>> = {
 };
 
 const CHAIN_FADE = 0.15; // out of one blow into the next: long enough to read as one motion
-const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.15, backstep: 0.15, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1 }; // a bounce starts in the very pose of the contact
+const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.15, backstep: 0.15, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1, execute: 0.15, sitDown: 0.2, standUp: 0.15 }; // a bounce starts in the very pose of the contact
 
 // Written by the export of clips.blend for every walk and run: how far a loop really goes, how many pairs of steps are in it,
 // and the part of a pair when the left foot is highest, so that blended clips keep the same foot up.
@@ -131,13 +134,16 @@ export function rootAt(clip: string, seconds: number): [x: number, z: number] {
   return [a[0] + (b[0] - a[0]) * (frame % 1), a[1] + (b[1] - a[1]) * (frame % 1)];
 }
 
-type Move = Pick<Fighter, 'state' | 'attack' | 'weapon' | 'twoHanded' | 'timing' | 'duration' | 'hurtFrom' | 'heavyBlow' | 'bounceFrom' | 'chained'>;
+type Move = Pick<Fighter, 'state' | 'attack' | 'weapon' | 'twoHanded' | 'timing' | 'duration' | 'hurtFrom' | 'heavyBlow' | 'bounceFrom' | 'chained' | 'paired'>;
 
 /** Where a clip is over, a frame or two early at worst: its body path has a place every third frame. */
 export const clipEnd = (clip: string): number => ((body as Record<string, number[][]>)[clip].length - 1) / 20 - FIRST;
 
 /** For any state but free and attack: the clip it plays and the part of it. */
-export function partOf({ state, attack, weapon, twoHanded, hurtFrom, heavyBlow }: Omit<Move, 'timing' | 'duration' | 'bounceFrom' | 'chained'>): Part {
+export function partOf({ state, attack, weapon, twoHanded, hurtFrom, heavyBlow, paired }: Omit<Move, 'timing' | 'duration' | 'bounceFrom' | 'chained'>): Part {
+  if (state === 'execute') return marked(paired!.strike);
+  if (state === 'executed') return marked(paired!.struck);
+  if (state === 'rise') return marked(paired!.rise);
   if (state === 'stagger') return HURT[heavyBlow ? 'heavy' : 'light'][hurtFrom];
   if (state === 'guardHit') return marked(heavyBlow ? 'guard_hit_heavy' : 'guard_hit_light');
   if (state === 'bounce') return marked(`${swingClip(attack, weapon, twoHanded)}_recoil`);
@@ -188,7 +194,7 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
 /** Every clip the game can ask for. */
 export const CLIP_NAMES: string[] = [
   ...new Set([
-    'idle', 'idle_2h', 'block',
+    'idle', 'idle_2h', 'block', 'sit',
     ...Object.keys(STRIDES),
     ...Object.keys(MARKS),
     ...[WHOLE, HURT.light, HURT.heavy].flatMap((parts) => Object.values(parts).map(({ clip }) => clip)),

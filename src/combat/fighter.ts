@@ -52,8 +52,7 @@ export class Fighter {
   state: StateName = 'free';
   time = 0; // seconds in the current state
   attack: AttackName = 'light1';
-  charge = 0; // 0..1
-  gathering = false; // the strong attack is held at its mark "hold", the charge grows
+  charge = 0; // 0..1, how much of the full weight a held strong attack has gathered
   chained = false; // the swing came straight out of another blow or a roll: it starts at its mark "chain"
   blocking = false;
   sinceHit = Infinity;
@@ -75,6 +74,7 @@ export class Fighter {
   private sinceRoll = Infinity;
   private exhausted = false; // sprinted to zero, the button has to be released first
   private direction = new Vector3(); // of the current dodge
+  private drag = 0; // 0..1, how much slower than usual the swing goes now
   private entry = 0; // the speed a dodge, or the blow out of a roll, was started with, m/s
   private alreadyHit = new Set<Fighter>();
   private lostAim = false; // whom the blow is meant for has dodged, it goes where it was going
@@ -110,7 +110,6 @@ export class Fighter {
     return {
       ...attack,
       windup: (this.chained ? times.chained : attack.windup) * weapon.time * this.stats.windup,
-      hold: times.hold === undefined ? undefined : times.hold * weapon.time * this.stats.windup,
       recovery: attack.recovery * weapon.time,
       cancel: attack.cancel * weapon.time,
       move: attack.move * weapon.time,
@@ -162,7 +161,7 @@ export class Fighter {
     if (tail && (busy || tail.weapon !== this.weapon || tail.twoHanded !== this.twoHanded)) this.tail = undefined;
     this.updateSprint(dt, intent);
     this.regenerate(dt);
-    this.move(dt, intent, Math.min(before, this.time)); // a new state starts at zero, a held charge stays
+    this.move(dt, intent, Math.min(before, this.time)); // a new state starts at zero
     this.land(this.character.fall);
     this.cut = this.swingBlade(before);
     this.hurtbox.update(this, dt, this.place);
@@ -318,8 +317,7 @@ export class Fighter {
     if (this.state === 'roll') this.sinceRoll = 0;
     this.state = state;
     this.time = 0;
-    this.charge = 0;
-    this.gathering = false;
+    this.charge = this.drag = 0;
     this.chained = false;
     this.blocking = false;
     this.tail = undefined;
@@ -359,18 +357,9 @@ export class Fighter {
 
   private advance(dt: number, intent: Intent): void {
     const before = this.time;
-    this.time += dt;
+    this.gather(dt, intent);
+    this.time += dt * (1 - this.drag);
 
-    // Held past its mark "hold", a strong swing waits there for the rules, and the picture plays the gathering of force.
-    this.gathering = false;
-    if (this.state === 'attack' && this.attack === 'strong' && intent.charge && this.charge < 1) {
-      const { hold } = this.timing;
-      if (hold !== undefined && before <= hold && this.time >= hold) {
-        this.time = hold;
-        this.charge = Math.min(this.charge + dt / COMBAT.chargeTime, 1);
-        this.gathering = true;
-      }
-    }
     if (this.state === 'tonic' && before < TONIC.at && this.time >= TONIC.at) {
       this.supplies.tonic--;
       this.health = Math.min(this.health + TONIC.heal, this.stats.health);
@@ -389,6 +378,17 @@ export class Fighter {
       this.enter('free');
       this.tail = tail;
     }
+  }
+
+  /** Held, a strong attack is heavy to lift: the first part of the swing slows down and speeds up again, never still, the rest goes as ever. */
+  private gather(dt: number, intent: Intent): void {
+    const { chargePart, chargeSlowest } = COMBAT;
+    const part = this.timing.windup * chargePart;
+    if (this.state === 'attack' && this.attack === 'strong' && intent.charge && this.time < part) {
+      this.drag = (1 - chargeSlowest) * Math.sin((Math.PI * this.time) / part) ** 2;
+      const full = part * (1 / Math.sqrt(chargeSlowest) - 1); // seconds this curve adds to the whole part
+      this.charge = Math.min(this.charge + (dt * this.drag) / full, 1);
+    } else this.drag = MathUtils.damp(this.drag, 0, 25, dt); // let go: back to speed without a jerk
   }
 
   /** What is left of the clip of a move, from where it stands `time` seconds into the state. */
@@ -543,7 +543,7 @@ export class Fighter {
       if (turn === undefined) {
         if (this.time < windup * COMBAT.aimPart) {
           face = intent.face ?? intent.move;
-          turnRate = this.gathering ? COMBAT.chargeTurnRate : COMBAT.attackTurnRate;
+          turnRate = COMBAT.attackTurnRate;
         }
       } else {
         // An enemy follows until just before the blade comes, only as fast as somebody with that weight turns.

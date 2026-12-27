@@ -52,7 +52,7 @@ const CONTROLS: [group: string, rows: [string, string][]][] = [
   ]],
   ['Fighting', [
     ['Light attack, also from a run or a roll', 'R1  /  Left button'],
-    ['Strong attack, hold to charge', 'R2  /  F'],
+    ['Strong attack, hold for a heavier one', 'R2  /  F'],
     ['Block', 'L1  /  Right button'],
     ['Parry, then hit for a critical', 'L2  /  C'],
     ['Backstab', 'Light attack close behind'],

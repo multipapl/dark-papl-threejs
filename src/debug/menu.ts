@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, FIGHTERS, ROLL, SKY, SUN } from '../config.ts';
+import { CHEATS, COMBAT, FIGHTERS, ROLL, SKY, SUN } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { TRIAL } from '../marks.ts';
@@ -45,6 +45,10 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
 
     // Now tuning: is an enemy attack readable, and does the roll save you.
+    const combat = gui.addFolder('COMBAT');
+    combat.add(COMBAT, 'chargePart', 0.2, 1, 0.05).name('held strong: slow part');
+    combat.add(COMBAT, 'chargeSlowest', 0.05, 1, 0.05).name('held strong: slowest');
+
     const sentry = gui.addFolder('FIGHTERS.sentry');
     sentry.add(FIGHTERS.sentry, 'windup', 1, 4, 0.1).name('windup (slower)');
     sentry.add(FIGHTERS.sentry, 'damage', 0, 3, 0.1);

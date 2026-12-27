@@ -25,8 +25,7 @@ skeleton, so all animations are there.
 - How it is held in one animation: key the bone `weapon_r` or `weapon_l` there. The raised shield is made so.
 - When a move works: its markers, in the Dark Papl tab or under the keys in the Action Editor. A swing has `start`, `hit`,
   `hit_end`, `next` (the following move may begin) and `end`, optionally `chain` (where it starts when it comes out of
-  another blow or a roll), `move` (from where a held stick walks out) and `hold` (a swing that can be charged: held there, the
-  clip `<name>_charge` plays); `tools/marks.py` lists the rest. "Speed in the game"
+  another blow or a roll) and `move` (from where a held stick walks out); `tools/marks.py` lists the rest. "Speed in the game"
   makes the whole move faster, and Blender plays it at that speed too.
 - A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays: a swing in a move set of `src/items.ts`,
   anything else in `src/characters/moves.ts`.

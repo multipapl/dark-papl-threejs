@@ -5,8 +5,7 @@ import json
 FPS = 60
 SWING = ('start', 'hit', 'hit_end', 'next', 'end')   # next: from here the following move may begin
 # A swing may also have `chain`, where it is entered out of a blow or a roll (before `hit`), and `move`, from where a held
-# stick walks out of it (after `hit_end`). `hold` (between `start` and `hit`) makes it a swing that can be charged: held
-# there, the game plays the clip `<name>_charge`.
+# stick walks out of it (after `hit_end`).
 DODGE = ('start', 'safe', 'safe_end', 'move', 'end')   # move: from here a held stick takes the body into its walk or run
 PARRY = ('start', 'parry', 'parry_end', 'end')
 REACT = ('start', 'end')   # the length of a blow on a shield, for the one behind it and for the one whose swing bounces
@@ -37,10 +36,7 @@ def read(actions):
         if needed == SWING:
             if 'chain' in frames and not order[0] <= frames['chain'] < order[1]: raise SystemExit(f'MARKS: "{name}" needs "chain" between start and hit')
             if 'move' in frames and not order[2] < frames['move'] <= order[-1]: raise SystemExit(f'MARKS: "{name}" needs "move" between hit_end and end')
-            if 'hold' in frames:
-                if not order[0] < frames['hold'] < order[1]: raise SystemExit(f'MARKS: "{name}" needs "hold" between start and hit')
-                if f'{name}_charge' not in actions: raise SystemExit(f'MARKS: there is no clip "{name}_charge"')
-            needed += tuple(mark for mark in ('chain', 'move', 'hold') if mark in frames)
+            needed += tuple(mark for mark in ('chain', 'move') if mark in frames)
         if not action.get('speed', 1) > 0: raise SystemExit(f'MARKS: "{name}" needs a speed above zero')
         result[name] = {'speed': round(action.get('speed', 1), 4), **{mark: round(frames[mark] / FPS, 4) for mark in needed}}
     return result

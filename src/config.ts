@@ -70,7 +70,6 @@ export const BACKSTEP = { ...dodge('dodge_back'), distance: 1.8, stamina: 12 };
 
 export type Attack = {
   windup: number;
-  hold?: number; // seconds of windup after which a held button gathers force, only for swings that can be charged
   active: number;
   recovery: number;
   cancel: number; // seconds of recovery before the next action may start
@@ -94,9 +93,9 @@ export type AttackName = keyof typeof ATTACKS;
 
 export const COMBAT = {
   buffer: 0.35, // how long an early button press is remembered
-  chargeTime: 1, // holding the strong attack up to this long
-  chargeTurnRate: 3, // aiming while the charge is gathered
-  chargeDamage: 1.8, // multiplier at full charge
+  chargePart: 0.6, // of the windup of a strong attack: it goes slower there while the button is held
+  chargeSlowest: 0.2, // of the usual speed, in the middle of that part
+  chargeDamage: 1.8, // multiplier when held all through it
   attackTurnRate: 9, // aiming during the windup, the player's: enemies have `turn` in FIGHTERS
   aimPart: 0.7, // of the windup, after that the direction of the player's swing is fixed
   blockCost: 0.9, // stamina per point of blocked damage

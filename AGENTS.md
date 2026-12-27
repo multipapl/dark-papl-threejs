@@ -76,6 +76,8 @@ placeholders, add each new one there.
   Placeholder clips came from an Unreal course; check their licences before anything is published.
 - **First the feel of the classic, then our own.** We bring the base mechanics to where the genre's best stand, one good fight
   first, and only then throw out, add and change.
+- **A held strong attack is the same swing, heavier to lift**: its first part goes slower (`COMBAT.chargePart`, `chargeSlowest`), the rest at
+  the usual speed. No pose of its own, no stop, no glow: the owner rejected those.
 - **Few animations, each polished.** Three move sets for weapons and no more: balanced, slow and heavy, quick and light. A move
   set may have any number of weapons that look different. Variety comes from situations, enemies, levels and the world, not
   from the number of moves.
@@ -97,7 +99,7 @@ placeholders, add each new one there.
 | Lock on, or centre the camera | R3 | Q | done |
 | Switch target | Right stick flick | Wheel | done |
 | Light attack | R1 | Left button | done |
-| Strong attack, hold to charge | R2 | F | done |
+| Strong attack, hold for a heavier one | R2 | F | done |
 | Block | L1 | Right button | done |
 | Parry | L2 | C | done |
 | Use item (tonic) | Square | R | done |
@@ -170,8 +172,7 @@ such times into `config.ts`. A slow weapon or enemy only stretches the windup an
 
 One blow flows into the next by two optional marks of a swing. `chain`: a blow of the player that comes out of another blow
 or a roll starts here and not at `start` (enemies keep the whole windup, to be read). `move`: from here a held stick walks
-out of the swing. `hold` (the strong attacks): a button still held there makes the swing wait while `<clip>_charge`, a second
-of gathering force, plays. `next` sits where the pack's series hands over, just after `hit_end`, and the blade does not stop
+out of the swing. `next` sits where the pack's series hands over, just after `hit_end`, and the blade does not stop
 there (see the passages below). A light attack may also begin at the
 mark `move` of a roll. Only the sword's clips are tuned this way so far.
 

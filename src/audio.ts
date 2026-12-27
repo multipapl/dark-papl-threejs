@@ -339,12 +339,9 @@ export class GameAudio {
     if (fighter.state === 'attack' && !t.swung) {
       const spec = swingSpec(fighter);
       const lead = spec.peak / spec.pitch;
-      // A charged swing is held at its mark "hold": the sound waits until it goes on, and starts further in if it has to.
-      const { windup, hold = -1 } = fighter.timing;
-      if (fighter.time > hold && fighter.time >= Math.max(0, windup - lead)) {
+      if (fighter.time >= Math.max(0, fighter.timing.windup - lead)) {
         t.swung = true;
-        const offset = hold < 0 ? 0 : Math.max(0, spec.peak - Math.max(windup - fighter.time, 0.04) * spec.pitch);
-        this.play(spec.id, pos, { gain: spec.gain, pitch: spec.pitch, offset, duration: spec.duration });
+        this.play(spec.id, pos, { gain: spec.gain, pitch: spec.pitch, duration: spec.duration });
       }
     }
 

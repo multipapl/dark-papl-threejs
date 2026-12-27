@@ -41,7 +41,6 @@ const HURT: Record<'light' | 'heavy', Record<Side, Part>> = {
 };
 
 const CHAIN_FADE = 0.15; // out of one blow into the next: long enough to read as one motion
-const CHARGE_FADE = 0.2; // into the gathering of a charged blow and out of it
 const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.15, backstep: 0.15, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1 }; // a bounce starts in the very pose of the contact
 
 // Written by the export of clips.blend for every walk and run: how far a loop really goes, how many pairs of steps are in it,
@@ -165,9 +164,8 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
   const { state, attack, twoHanded, blocking, time, movingOut } = fighter;
   const moving = locomotion(fighter, steps, clock);
   const free = state === 'free' || movingOut;
-  const { gathering, charge } = fighter;
-  const key = [free ? 'free' : state, state === 'attack' && attack, gathering, twoHanded, blocking, free && hipsBack(fighter.character)].join();
-  const fade = fighter.chained ? CHAIN_FADE : charge > 0 ? CHARGE_FADE : FADE[free ? 'free' : state] ?? 0.1;
+  const key = [free ? 'free' : state, state === 'attack' && attack, twoHanded, blocking, free && hipsBack(fighter.character)].join();
+  const fade = fighter.chained ? CHAIN_FADE : FADE[free ? 'free' : state] ?? 0.1;
 
   const { tail } = fighter;
   if (state === 'free' && tail) {
@@ -175,8 +173,7 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
     return { key: ['tail', tail.clip, twoHanded].join(), fade: 0.1, lower: rest, upper: rest };
   }
   if (state === 'free') return { key, fade: blocking ? 0.15 : fade, lower: moving, upper: moving };
-  // The gathering clip is a second long, spread over however long a full charge takes.
-  const { clip, at } = gathering ? { clip: chargeClip(swingClip(attack, fighter.weapon, twoHanded)), at: FIRST + charge } : moveClip(fighter, time);
+  const { clip, at } = moveClip(fighter, time);
   const whole: Sample = { clip, weight: 1, at };
   if (movingOut) {
     // The dodge goes on getting up while the walk or run takes the body over, all of it by the end of the dodge.
@@ -188,16 +185,12 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
   return { key, fade, lower: state === 'tonic' ? moving : [whole], upper: [whole] };
 }
 
-/** The clip that plays while a swing with a mark "hold" is held. */
-const chargeClip = (swing: string) => `${swing}_charge`;
-
 /** Every clip the game can ask for. */
 export const CLIP_NAMES: string[] = [
   ...new Set([
     'idle', 'idle_2h', 'block',
     ...Object.keys(STRIDES),
     ...Object.keys(MARKS),
-    ...Object.entries(MARKS).filter(([, marks]) => 'hold' in marks).map(([clip]) => chargeClip(clip)),
     ...[WHOLE, HURT.light, HURT.heavy].flatMap((parts) => Object.values(parts).map(({ clip }) => clip)),
   ]),
 ];

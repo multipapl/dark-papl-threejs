@@ -60,40 +60,32 @@ test('one swing hits once and costs stamina', () => {
   assert.equal(player.stamina, FIGHTERS.player.stamina - ATTACKS.light1.stamina);
 });
 
-test('light attacks chain, a charged strong attack hits harder', () => {
+test('light attacks chain', () => {
   const combo = duel();
   combo.run(0.5, once('light'));
   combo.run(0.1, once('light'));
   assert.equal(combo.player.attack, 'light2');
-
-  const charged = duel();
-  charged.run(2, once('strong', { charge: true }));
-  const damage = FIGHTERS.sentry.health - charged.enemy.health;
-  assert.ok(Math.abs(damage - ATTACKS.strong.damage * COMBAT.chargeDamage) < 1, `damage ${damage}`);
 });
 
-test('a held strong attack gathers early in the swing while a tap strikes as soon as ever', () => {
-  for (const weapon of WEAPON_IDS) {
-    const { player, results, run } = duel();
-    player.weapon = weapon;
-    const held = () => ({ ...IDLE, charge: true });
-    run(1 / 60, once('strong', { charge: true }));
-    const { hold, windup } = player.timing;
-    assert.ok(hold !== undefined && hold > 0.1 && hold < windup - 0.2, `${weapon} holds at ${hold} of ${windup}`);
-    run(hold + 0.2, held);
-    assert.deepEqual([player.gathering, player.time], [true, hold], weapon);
-    assert.equal(choosePose(player, 0, 0).upper[0].clip, `${swingClip('strong', weapon, false)}_charge`);
-    // Let go, the blow comes after the rest of the windup.
-    run(windup - hold - 0.03);
-    assert.deepEqual([player.gathering, player.attackPhase, results], [false, 'windup', []], weapon);
-    run(0.3);
-    assert.deepEqual(results, ['hit'], weapon);
-  }
-  // A button let go before the mark changes nothing.
-  const tap = duel();
-  tap.run(1 / 60, once('strong', { charge: true }));
-  tap.run(tap.player.timing.windup);
-  assert.deepEqual([tap.player.charge, tap.player.attackPhase], [0, 'active']);
+test('a held strong attack is slow to lift but never stands still, a tap goes as ever', () => {
+  const swingFor = (held: number) => {
+    const { player, enemy, run } = duel();
+    let slowest = 1;
+    let landed = 0;
+    for (let i = 0; i < 120; i++) {
+      const before = player.time;
+      run(1 / 60, () => ({ ...IDLE, action: i === 0 ? 'strong' : undefined, charge: i < held }));
+      if (player.state === 'attack' && i > 0) slowest = Math.min(slowest, (player.time - before) * 60);
+      if (!landed && enemy.sinceHit === 0) landed = i / 60;
+    }
+    return { slowest, landed, damage: FIGHTERS.sentry.health - enemy.health };
+  };
+  const [tap, full] = [swingFor(5), swingFor(120)];
+  assert.ok(tap.landed > 0 && tap.landed < ATTACKS.strong.windup + 0.1, `a tap lands at ${tap.landed}`);
+  assert.ok(Math.abs(tap.damage - ATTACKS.strong.damage) < 1.5, `a tap does ${tap.damage}`);
+  assert.ok(full.slowest > COMBAT.chargeSlowest * 0.95 && full.slowest < 0.5, `slowest ${full.slowest}`);
+  assert.ok(full.landed > tap.landed + 0.3, `held lands at ${full.landed}`);
+  assert.ok(Math.abs(full.damage - ATTACKS.strong.damage * COMBAT.chargeDamage) < 1.5, `held does ${full.damage}`);
 });
 
 test('a roll passes through a swing, standing still does not', () => {

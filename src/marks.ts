@@ -25,15 +25,14 @@ export function swingClip(attack: AttackName, weapon: WeaponId, twoHanded: boole
   return moves.light[Number(attack.at(-1)) - 1] ?? moves.light[0];
 }
 
-type SwingMarks = { speed: number; start: number; chain?: number; hold?: number; hit: number; hit_end: number; next: number; move?: number; end: number };
+type SwingMarks = { speed: number; start: number; chain?: number; hit: number; hit_end: number; next: number; move?: number; end: number };
 
 export const swingMarks = (clip: SwingClip): SwingMarks => MARKS[clip];
 
 /** How long the parts of a swing last in the game. */
 export function swing(clip: SwingClip) {
-  const { speed, start, chain = start, hold, hit, hit_end, next, end, move = end } = swingMarks(clip);
+  const { speed, start, chain = start, hit, hit_end, next, end, move = end } = swingMarks(clip);
   return {
-    hold: hold === undefined ? undefined : (hold - start) / speed, // where a held swing gathers its charge
     windup: (hit - start) / speed,
     chained: (hit - chain) / speed, // the windup when the swing comes out of another move
     active: (hit_end - hit) / speed,

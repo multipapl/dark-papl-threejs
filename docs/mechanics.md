@@ -13,7 +13,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Stamina | Attack until the green bar is empty: nothing works until it recovers |
 | Roll with safe frames | Roll through a swing. The body is blue while nothing can hit it |
 | Step back | Roll without moving the stick |
-| Light combo, strong attack | Press light again and again: two or three swings, by the weapon; hold strong to charge it: past the draw-back the body sinks and takes the blade further back for up to a second, letting go (or the full second) strikes with what was gathered. One may turn slowly meanwhile. With the sword each blow comes out of the one before. Hold the stick after a blow and you walk out of it early |
+| Light combo, strong attack | Press light again and again: two or three swings, by the weapon; hold strong and the same swing is heavier: slower to lift, up to 1.8 times the damage. With the sword each blow comes out of the one before. Hold the stick after a blow and you walk out of it early |
 | Running and rolling attack | Light attack during a sprint, or during a roll or right after it: it comes out of the roll's end |
 | Block and guard break | Block with little stamina left: the guard breaks |
 | Enemies that aim | Walk or run round a sentry while it swings: it turns after you until just before the blade, as fast as its weapon lets it. Roll, block, parry or step out of reach |
@@ -21,7 +21,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Backstab | Light attack from close behind an enemy that is not attacking |
 | Poise | A light hit does not always interrupt a sentry, the maul does |
 | Moves of each weapon | With one hand every weapon swings its own way (dagger and sword share the first two cuts), with both hands they share one. The body goes exactly as far as the feet step |
-| A blow on a shield | Hit a sentry that holds its shield up: a light, running or rolling swing bounces back, a charged one does not. Block with your own shield and answer at once |
+| A blow on a shield | Hit a sentry that holds its shield up: a light, running or rolling swing bounces back, a strong one does not. Block with your own shield and answer at once |
 | Hit reactions | Get hit from the front, the side or behind: each reads differently, a heavy blow pushes further |
 | Lock-on | Lock, then flick the right stick to change the target |
 | Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |

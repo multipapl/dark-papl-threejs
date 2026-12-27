@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BoxGeometry, GridHelper, Group, Mesh, MeshStandardMaterial, OctahedronGeometry, PointLight, TorusGeometry, type Scene, type Vector3Tuple } from 'three';
+import { BoxGeometry, GridHelper, Mesh, MeshStandardMaterial, OctahedronGeometry, PointLight, type Scene, type Vector3Tuple } from 'three';
 import type { BodyId } from '../characters/models.ts';
 import type { FighterKind } from '../config.ts';
 import type { Loot, WeaponId } from '../items.ts';
@@ -43,18 +43,6 @@ export function addBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector
   const light = new PointLight(0x5fe0c4, 8, 8);
   light.position.copy(crystal.position);
   scene.add(crystal, light);
-}
-
-/** What a dead player leaves behind: a ring of light with the lost motes. */
-export function createRemnant(scene: Scene): Group {
-  const ring = new Mesh(new TorusGeometry(0.38, 0.03, 8, 40), new MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa63d, emissiveIntensity: 4 }));
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.45;
-  const light = new PointLight(0xffb45a, 6, 6);
-  light.position.y = 0.6;
-  const remnant = new Group().add(ring, light);
-  scene.add(remnant);
-  return remnant;
 }
 
 /** Test ground, 40 m wide with its top at y = 0. For tests, for trying things out, and when the real level is not on the disk. */

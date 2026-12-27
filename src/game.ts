@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Vector3, type Group, type Scene, type Vector3Tuple } from 'three';
+import { Vector3, type Scene, type Vector3Tuple } from 'three';
 import type { SoundEvent } from './audio.ts';
 import { canSee, EnemyBrain } from './combat/enemy-brain.ts';
 import { Fighter, type HitResult } from './combat/fighter.ts';
@@ -14,9 +14,10 @@ import type { Menu } from './core/menu.ts';
 import { beaconMenu, mainMenu } from './game-menus.ts';
 import { describeLoot, type Loot, type WeaponId } from './items.ts';
 import type { Progress } from './progress.ts';
-import { createLevel, createRemnant, type Level, type Spot } from './world/level.ts';
+import { createLevel, type Level, type Spot } from './world/level.ts';
 import type { Mover } from './world/mover.ts';
 import { createPickup, type PickupVisual } from './world/pickup.ts';
+import { createRemnant, type RemnantVisual } from './world/remnant.ts';
 
 type Enemy = { fighter: Fighter; body: BodyId; brain: EnemyBrain; spawn: Spot; paid: boolean };
 
@@ -40,7 +41,7 @@ export class Game {
   private sinceSave = 0;
   private level: Level;
   private trail: Vector3[] = []; // where the player walked, enemies follow it
-  private remnant: Group;
+  private remnant: RemnantVisual;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
   private fallen = false;
   private hitStop = 0;
@@ -147,6 +148,7 @@ export class Game {
     for (const mover of this.level.movers) mover.render(alpha);
     this.projectiles.render(alpha);
     const playerPos = this.player.character.position;
+    this.remnant.update(frameTime, playerPos);
     for (const { visual } of this.pickups) visual.update(frameTime, playerPos);
     for (let i = this.fadingPickups.length - 1; i >= 0; i--) {
       if (this.fadingPickups[i].update(frameTime, playerPos)) {
@@ -269,10 +271,15 @@ export class Game {
     return this.physics.castRay(ray, 0.4, true, RAPIER.QueryFilterFlags.ONLY_FIXED) !== null;
   }
 
+  private sampleFloor = (x: number, z: number, refY: number): number | undefined => {
+    const hit = this.physics.castRay(new RAPIER.Ray({ x, y: refY + 0.55, z }, { x: 0, y: -1, z: 0 }), 1.3, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+    return hit ? refY + 0.55 - hit.timeOfImpact : undefined;
+  };
+
   private placeRemnant(): void {
     const { remnant } = this.progress;
-    this.remnant.visible = remnant !== undefined;
-    if (remnant) this.remnant.position.set(...remnant.position);
+    if (remnant) this.remnant.place(remnant.position, this.sampleFloor);
+    else this.remnant.hide();
   }
 
   private updateInteraction(): void {
@@ -293,7 +300,7 @@ export class Game {
     if (!this.interaction || !this.input.pressed('interact')) return;
     if (this.interaction === 'remnant') {
       this.progress.recover();
-      this.placeRemnant();
+      this.remnant.collect(this.player.character.position);
       this.onSound?.({ kind: 'motes', at: this.player.character.position });
       this.save();
     } else if (this.interaction === 'pickup' && pickup) {

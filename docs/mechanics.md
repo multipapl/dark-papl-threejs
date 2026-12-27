@@ -26,7 +26,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |
 | Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |
 | Beacon | Rest: heals, refills tonics, brings enemies back, opens levelling |
-| Motes and the remnant | Die, then return to the ring of light. Die again first and they are gone |
+| Motes and the remnant | Die, then return to the blood stain and its rising crimson wisp. Die again first and they are gone |
 | Levels | At a beacon: Body, Breath, Force |
 | Five weapons | Sword from the start. Thorn: over the beacon. Hewer: under the upper floor of the workshop. Bell Maul: the undercroft. Crescent Bardiche: under the bell. Or "All weapons" on the debug panel |
 | Two weapon slots, items | Switch with the D-pad, choose in the equipment menu |

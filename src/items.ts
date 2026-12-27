@@ -39,7 +39,7 @@ export const WEAPONS = {
   thorn: { name: 'Thorn', note: 'quick, short, deadly from behind', time: 0.7, damage: 0.65, poise: 0.5, stamina: 0.65, critical: 1.7, moves: DAGGER, look: { length: 0.42, width: 0.045 } },
   maul: { name: 'Bell Maul', note: 'slow, breaks any stance', time: 1.5, damage: 1.9, poise: 2.6, stamina: 1.6, critical: 0.9, moves: HAMMER, look: { length: 1.15, width: 0.05, head: 0.3 } },
   axe: { name: 'Hewer', note: 'heavy cuts, long handle', time: 1.15, damage: 1.35, poise: 1.6, stamina: 1.2, critical: 1, moves: AXE, look: { length: 0.84, width: 0.05, head: 0.2 } },
-  glaive: { name: 'Crescent Bardiche', note: 'long reach, weak critical', time: 1.2, damage: 1.1, poise: 1.1, stamina: 1.15, critical: 0.8, moves: POLEARM, look: { length: 1.2, width: 0.05 } },
+  glaive: { name: 'Crescent Bardiche', note: 'long reach, weak critical', time: 1.2, damage: 1.1, poise: 1.1, stamina: 1.15, critical: 0.8, moves: POLEARM, look: { length: 1.5, width: 0.05 } },
 } satisfies Record<string, Weapon>;
 
 export type WeaponId = keyof typeof WEAPONS;

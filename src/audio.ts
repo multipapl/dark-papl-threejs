@@ -6,7 +6,7 @@ import type { Game } from './game.ts';
 import type { WeaponId } from './items.ts';
 
 /** Master volume and selectable kill sound (1-6) edited live by the debug panel. */
-export const AUDIO = { volume: 0.8, killSound: 2 };
+export const AUDIO = { volume: 0.8, killSound: 0 }; // 0: none, the first six were rejected
 
 export type SoundEvent =
   | { kind: 'hit'; result: Exclude<HitResult, 'missed'>; at: Vector3; weapon?: WeaponId; broken?: boolean }

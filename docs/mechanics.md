@@ -31,8 +31,9 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Thrown shards | A light on the ground near the start gives 4, enemies sometimes drop 2 |
 | Saving | Reload the page in a fight: same place, same health, but enemies are back |
 | Level from Blender | The Bell Foundry, a blockout. `?test` in the address is the old flat ground, with its own save |
-| Doors from one side | The orange door in the north-west of the yard, the gate next to the beacon |
-| Lift | From the terrace under the bell down to the beacon. After the first ride it can be called |
+| Doors from one side | From the gallery the tower goes only down: first its door to the yard, then through the undercroft the gate next to the beacon |
+| Lifts | From the bottom of the tower to the high bridge, and from the terrace down to the beacon. After the first ride a lift can be called |
+| Training yard | The door behind the beacon: a straight run with a stripe every 5 m, slalom, slopes of 10, 20 and 34 degrees, stairs, drops of 1, 2 and 4 m, the white dummy that never hits back, and one sentry in a pen that does |
 | Falls | Up to 4.5 m is free, 13 m kills. Drop from the gallery on the crates, or through the hole over the beacon |
 
 ## 2. Depth for items

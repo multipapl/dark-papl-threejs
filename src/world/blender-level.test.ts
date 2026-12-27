@@ -72,6 +72,15 @@ test('a lift carries the player, and answers a call only after the first ride', 
   assert.ok(position.y > 7.9, 'the lift came up when it was called');
 });
 
+test('a lift that starts below takes the player up on the first ride', async () => {
+  const lift = marker([0, 0, 5], { marker: 'lift', id: 'lift', rise: 8, starts: 'down' }, box([3, 0.3, 3], [0, -0.14, 0]));
+  const { game, walk, wait, progress } = await start(new Progress(), level(lift));
+  walk(0, 5);
+  wait(5);
+  assert.ok(game.player.character.position.y > 7.9);
+  assert.deepEqual(progress.opened, ['lift']);
+});
+
 test('an enemy follows the player round a wall, does not see through it, and goes home', async () => {
   CHEATS.invincible = true;
   const enemy = marker([0, 0, 6], { marker: 'enemy', kind: 'sentry', body: 'hood', weapon: 'sword', shards: 0 });

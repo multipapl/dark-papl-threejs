@@ -5,7 +5,7 @@ import { Fighter } from '../combat/fighter.ts';
 import { ATTACKS, PHYSICS, type AttackName } from '../config.ts';
 import { createPhysics } from '../core/physics.ts';
 import bodyPaths from '../body-paths.json' with { type: 'json' };
-import { choosePose, CLIP_NAMES, swingTime } from './moves.ts';
+import { choosePose, CLIP_NAMES, footwork, swingTime } from './moves.ts';
 
 const physics = await createPhysics();
 
@@ -47,6 +47,21 @@ test('moving to the left plays the step to the left', () => {
   fighter.character.step(PHYSICS.step, left.multiplyScalar(4), { snap: true, face: new Vector3() });
   const main = choosePose(fighter, 0, 0).lower.reduce((a, b) => (b.weight > a.weight ? b : a));
   assert.equal(main.clip, 'run_l');
+});
+
+test('the feet go as fast as the body', () => {
+  const fighter = new Fighter(physics, 'player', [0, 0, 0]);
+  const ways = { ahead: 0, 'ahead and left': 0.5, left: Math.PI / 2, back: Math.PI, right: -Math.PI / 2 };
+  for (const twoHanded of [false, true]) {
+    for (const [way, angle] of Object.entries(ways)) {
+      if (twoHanded && (way !== 'ahead' && way !== 'back')) continue; // shortcut: these clips only shuffle, check them when there are better ones
+      for (const speed of [0.5, 1.7, 2.5, 4]) {
+        fighter.twoHanded = twoHanded;
+        fighter.character.step(PHYSICS.step, new Vector3(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(speed), { snap: true, face: new Vector3() });
+        assert.ok(Math.abs(footwork(fighter).speed - speed) < 0.01, `${way} at ${speed}, both hands ${twoHanded}: ${footwork(fighter).speed}`);
+      }
+    }
+  }
 });
 
 test('the rules know where the body is in every clip', () => {

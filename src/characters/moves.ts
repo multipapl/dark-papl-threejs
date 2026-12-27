@@ -1,5 +1,6 @@
 import type { Fighter, StateName } from '../combat/fighter.ts';
 import { MARKS, swingClip } from '../marks.ts';
+import strides from '../strides.json' with { type: 'json' };
 
 /** One clip in a blend: at a moment in seconds, or at a part of its loop (0..1, any number). */
 export type Sample = { clip: string; weight: number } & ({ at: number } | { loop: number });
@@ -30,11 +31,11 @@ const WHOLE: Record<Exclude<StateName, 'free' | 'attack'>, Part> = {
 
 const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.06, stagger: 0.05, dead: 0.1 };
 
-// Steps. `offset` is the part of the step when the left foot is highest, so that blended clips keep the same foot up.
-type Steps = { metres: number; perClip: number; offset: Record<'f' | 'b' | 'l' | 'r', number> }; // metres covered by a left and a right step
-const WALK: Steps = { metres: 1.85, perClip: 1, offset: { f: 0, b: 0, l: 0, r: 0 } };
-const RUN: Steps = { metres: 2.1, perClip: 2, offset: { f: 0.37, b: 0.41, l: 0.32, r: 0.48 } };
-const RUN_2H: Steps = { metres: 4.2, perClip: 1, offset: { f: 0.41, b: 0.47, l: 0.95, r: 0.52 } };
+// Written by the export of clips.blend for every walk and run: how far a loop really goes, how many pairs of steps are in it,
+// and the part of a pair when the left foot is highest, so that blended clips keep the same foot up.
+const STRIDES: Record<string, { seconds: number; metres: number; pairs: number; left: number }> = strides;
+const FASTEST = 1.7; // legs may go this many times faster than in the clip, above that the feet slide
+
 const WALK_SPEED = 1.7;
 const RUN_SPEED = 3.2;
 
@@ -45,31 +46,40 @@ function gait(speed: number): { idle: number; walk: number; run: number } {
   return { idle: 1 - walking, walk: walking - run, run };
 }
 
-/** Steps per second, so that the feet do not slide. */
-export function stepRate({ character, twoHanded, blocking }: Fighter): number {
-  const { speed } = character;
-  const run = blocking ? 0 : gait(speed).run;
-  const metres = WALK.metres + ((twoHanded ? RUN_2H : RUN).metres - WALK.metres) * run;
-  return speed / (metres * Math.sqrt(Math.max(speed / RUN_SPEED, 1))); // a faster run has longer steps
+/** Pairs of steps per second that keep the feet still on the ground, and how fast the ground then goes by, m/s. */
+export function footwork(fighter: Fighter): { rate: number; speed: number } {
+  // shortcut: a run between two directions still slides by a third, its blended steps are shorter. Clips made for diagonals would fix it.
+  let metres = 0; // in a pair of steps. A blend with standing makes the steps shorter
+  let limit = 0;
+  let moving = 0;
+  for (const { clip, weight } of locomotion(fighter, 0, 0)) {
+    const stride = STRIDES[clip];
+    if (!stride || !weight) continue;
+    metres += (weight * stride.metres) / stride.pairs;
+    moving += weight;
+    limit += (weight * FASTEST * stride.pairs) / stride.seconds;
+  }
+  const rate = metres > 0 ? Math.min(fighter.character.speed / metres, limit / moving) : 0;
+  return { rate, speed: rate * metres };
 }
 
-/** Standing, walking and running in any direction. `steps` counts the steps made, `clock` is seconds. */
+/** Standing, walking and running in any direction. `steps` counts the pairs of steps made, `clock` is seconds. */
 function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, clock: number): Sample[] {
   const { idle, walk, run } = gait(character.speed);
   const { ahead, left } = character.drift;
   const length = Math.hypot(ahead, left) || 1;
   const parts = { f: Math.max(ahead, 0), b: Math.max(-ahead, 0), l: Math.max(left, 0), r: Math.max(-left, 0) };
-  const go = (name: string, { offset, perClip }: Steps, weight: number): Sample[] =>
-    (['f', 'b', 'l', 'r'] as const).map((side) => ({
-      clip: `${name}_${side}`,
-      weight: weight * (parts[side] / length) ** 2, // squares of a sine and a cosine, so they add up to one
-      loop: (steps + offset[side]) / perClip,
-    }));
+  const go = (name: string, weight: number): Sample[] =>
+    (['f', 'b', 'l', 'r'] as const).map((side) => {
+      const clip = `${name}_${side}`;
+      const { pairs, left } = STRIDES[clip];
+      return { clip, weight: weight * (parts[side] / length) ** 2, loop: (steps + left) / pairs }; // squares of a sine and a cosine add up to one
+    });
   // Nobody runs behind a shield, a faster walk is enough.
-  if (blocking) return [{ clip: 'block', at: 0.5, weight: idle }, ...go('guard_walk', WALK, walk + run)];
+  if (blocking) return [{ clip: 'block', at: 0.5, weight: idle }, ...go('guard_walk', walk + run)];
   return twoHanded
-    ? [{ clip: 'idle_2h', at: clock, weight: idle }, ...go('walk_2h', WALK, walk), ...go('run_2h', RUN_2H, run)]
-    : [{ clip: 'idle', at: clock, weight: idle }, ...go('walk', WALK, walk), ...go('run', RUN, run)];
+    ? [{ clip: 'idle_2h', at: clock, weight: idle }, ...go('walk_2h', walk), ...go('run_2h', run)]
+    : [{ clip: 'idle', at: clock, weight: idle }, ...go('walk', walk), ...go('run', run)];
 }
 
 /** Where the clip of the current swing is: a slow weapon or enemy stretches its windup and recovery. */

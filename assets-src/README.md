@@ -27,6 +27,9 @@ skeleton, so all animations are there.
   `hit_end`, `next` (the following move may begin) and `end`; `tools/marks.py` lists the rest. "Speed in the game"
   makes the whole move faster, and Blender plays it at that speed too.
 - A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
+- A walk or run (`walk`, `run`, `guard_walk`, `walk_2h`, `run_2h`, each with `_f`, `_b`, `_l`, `_r`) is one loop on the spot that starts and ends
+  in the same pose. The export measures how far it really goes and the game steps at that rate, so a new clip needs no numbers. "feet, m/s" on the
+  debug panel below "speed, m/s" means the clip is too slow for that speed.
 - The `_twist_` bones of the arms turn by themselves (`tools/twist.py`), so shoulders and wrists do not wring.
   Do not key them.
 - Old copies are in `.old/`.
@@ -41,6 +44,7 @@ game, by "Save and send to the game" in the Dark Papl tab or `sh tools/export-le
 - `enemy`: `kind` (sentry, dummy), `body` (hood, charcoal, paper), `weapon` (sword, thorn, maul, axe, glaive), `shards`.
   `pickup`: `weapon`, or `consumable` and `count`.
 - `door` and `lift` move the meshes that are their children up by `rise` metres. A door opens only from its front.
+- A lift starts at the top, with `starts` = `down` at the bottom.
 - `id` of a pickup, door or lift is in the save: every one has its own, and an old one is never used again.
 - Point lights go to the game as they are.
 

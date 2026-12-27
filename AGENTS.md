@@ -154,7 +154,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 How a fighter works: the player's input or `EnemyBrain` produces an `Intent`, `Fighter.step` applies
 the rules, `Body` only reads the state and shows it. The timing of a move (windup, hit, parry window, safe
 part of a roll) comes from the markers in `clips.blend`, which the owner moves by feel. The export writes them to
-`src/marks.json`, `src/marks.ts` turns them into seconds, and both the rules and the picture use them. Do not put
+`src/marks.json` (and the length of every walk and run to `src/strides.json`), `src/marks.ts` turns them into seconds, and both the rules and the picture use them. Do not put
 such times into `config.ts`. A slow weapon or enemy only stretches the windup and recovery.
 
 How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).

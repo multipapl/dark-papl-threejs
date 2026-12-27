@@ -30,7 +30,7 @@ export function readLevel(root: Object3D, scene: Scene, physics: RAPIER.World): 
 
   const level: Level = { spawn: { position: [0, 0, 0], yaw: 0 }, beacons: [], enemies: [], pickups: [], movers: [] };
   for (const marker of markers) {
-    const { marker: what, id, rise, kind, body, weapon, shards, consumable, count } = marker.userData;
+    const { marker: what, id, rise, kind, body, weapon, shards, consumable, count, starts } = marker.userData;
     const spot = spotOf(marker);
     if (what === 'spawn') level.spawn = spot;
     else if (what === 'enemy') level.enemies.push({ kind, body, spot, weapon, shards });
@@ -42,7 +42,7 @@ export function readLevel(root: Object3D, scene: Scene, physics: RAPIER.World): 
       level.beacons.push({ position: spot.position, spawn: { position: front, yaw: spot.yaw } });
     } else if (what === 'door' || what === 'lift') {
       const parts = [...colliders].filter(([part]) => isInside(part, marker)).map(([, collider]) => collider);
-      level.movers.push(new Mover(what, id, rise, marker, parts));
+      level.movers.push(new Mover(what, id, rise, marker, parts, what === 'lift' && starts !== 'down'));
     } else throw new Error(`The level has a marker of an unknown kind: ${what}`);
   }
   return level;

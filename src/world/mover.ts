@@ -21,7 +21,7 @@ export class Mover {
   private ridden = 0; // seconds somebody has been standing on it
   private waiting = true; // for the rider to leave after a ride
 
-  constructor(kind: 'door' | 'lift', id: string, rise: number, object: Object3D, colliders: RAPIER.Collider[]) {
+  constructor(kind: 'door' | 'lift', id: string, rise: number, object: Object3D, colliders: RAPIER.Collider[], startsUp = kind === 'lift') {
     this.kind = kind;
     this.id = id;
     this.rise = rise;
@@ -30,7 +30,7 @@ export class Mover {
     this.forward = object.getWorldDirection(new Vector3());
     this.floor = new Box3().setFromObject(object);
     this.colliders = colliders.map((collider) => ({ collider, rest: new Vector3().copy(collider.translation()) }));
-    this.up = kind === 'lift'; // shortcut: every lift starts at the top, add a property when one has to start below
+    this.up = startsUp;
     this.shift = this.previous = this.up ? rise : 0;
     this.place();
   }

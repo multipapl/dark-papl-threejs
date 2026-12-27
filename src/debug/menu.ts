@@ -1,3 +1,4 @@
+import { footwork } from '../characters/moves.ts';
 import { CHEATS, FIGHTERS, ROLL } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
@@ -9,13 +10,14 @@ import { createPanel } from './panel.ts';
  * delete what is not. One folder per config object, with the same name.
  */
 export function createDebugMenu(game: Game, eraseSave: () => void) {
-  const stats = { fps: 0, state: '', speed: 0, stamina: 0 };
+  const stats = { fps: 0, state: '', speed: 0, feet: 0, stamina: 0 };
 
   createPanel((gui) => {
     const monitor = gui.addFolder('Monitor');
     monitor.add(stats, 'fps').decimals(0).disable().listen();
     monitor.add(stats, 'state').disable().listen();
     monitor.add(stats, 'speed').name('speed, m/s').decimals(2).disable().listen();
+    monitor.add(stats, 'feet').name('feet, m/s').decimals(2).disable().listen(); // less than the speed: they slide
     monitor.add(stats, 'stamina').decimals(0).disable().listen();
 
     const cheats = gui.addFolder('CHEATS');
@@ -48,6 +50,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     if (time < 0.25) return; // four readable updates a second
     stats.fps = frames / time;
     stats.speed = game.player.character.speed;
+    stats.feet = footwork(game.player).speed;
     stats.stamina = game.player.stamina;
     time = frames = 0;
   };

@@ -4,7 +4,7 @@ import type { Fighter } from '../combat/fighter.ts';
 import { CHEATS } from '../config.ts';
 import type { WeaponId } from '../items.ts';
 import type { BodyId, Models, Socket } from './models.ts';
-import { choosePose, stepRate, type Sample } from './moves.ts';
+import { choosePose, footwork, type Sample } from './moves.ts';
 
 const FLASH_TIME = 0.15;
 const HIT_COLOR = 0xff5533;
@@ -62,7 +62,7 @@ export class Body {
     this.glow();
 
     this.clock += dt;
-    this.steps += stepRate(fighter) * dt;
+    this.steps += footwork(fighter).rate * dt;
     const pose = choosePose(fighter, this.steps, this.clock);
 
     // A cut (a new state, or the same one again): remember how the body stands now and leave that pose smoothly.

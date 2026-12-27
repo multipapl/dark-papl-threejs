@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type Camera } from 'three';
+import { MathUtils, Vector3, type Camera, type Object3D } from 'three';
 import { footwork } from './characters/moves.ts';
 import type { Fighter, HitResult, StateName } from './combat/fighter.ts';
 import { FALL } from './config.ts';
@@ -24,6 +24,12 @@ const LOOP_TRIM = 0.04; // trims LAME MP3 priming/padding so crossfaded loops wr
 // Average peak time (seconds from start) of the swing recordings, used to align the peak with the start of the active phase.
 const SWING_PEAK = { sword: 0.072, hammer: 0.175 } as const;
 
+// Footstep bone detection (heights relative to the character's origin at the feet, metres).
+const FOOT_LIFT = 0.05; // foot must rise this high before a landing counts
+const FOOT_LAND = 0.018; // landing triggers as a lifted foot drops onto the floor
+const FOOT_MIN_GAP = 0.22; // minimum seconds between two steps of the same foot
+const ROLL_CONTACT_Y = 0.30; // torso height (spine_03 / pelvis) where the back meets the floor in a roll
+
 const takes = (prefix: string, nums: readonly number[]): string[] => nums.map((n) => `sfx/${prefix}-${n}.mp3`);
 
 /** Every sound effect and its takes (normalized to uniform active RMS). Delete a number here to cut a take. */
@@ -32,7 +38,7 @@ const SOUNDS = {
   stepRun: { gain: 0.24, pitch: 0.07, files: takes('step-stone-run', [2, 3, 6]) },
   landLight: { gain: 0.32, pitch: 0.07, files: takes('land-light', [1, 2, 3, 4]) },
   landHeavy: { gain: 0.72, pitch: 0.05, files: takes('land-heavy', [1, 2, 3, 4]), ref: 7 },
-  roll: { gain: 0.34, pitch: 0.06, files: takes('roll-stone', [1, 2, 3, 4]) },
+  roll: { gain: 0.44, pitch: 0.06, files: takes('roll-thump', [1, 2, 3, 4]) },
   weaponSwap: { gain: 0.30, pitch: 0.05, files: takes('weapon-swap', [1, 2, 3, 4]) },
   tonic: { gain: 0.42, pitch: 0.05, files: takes('tonic-drink', [1, 2, 3, 4]) },
   shardThrow: { gain: 0.44, pitch: 0.07, files: takes('shard-throw', [1, 2, 3, 4]) },
@@ -57,19 +63,30 @@ const SOUNDS = {
   motes: { gain: 0.58, pitch: 0.04, files: takes('motes-recover', [1, 2, 3, 4]), ref: 8 },
 } satisfies Record<string, SoundDef>;
 
-/** Non-positional ambience layers (normalized to uniform RMS). Delete a filename here to cut a take. */
+/** Non-positional ambience layers (unchanged per owner feedback). Delete a filename here to cut a take. */
 const AMBIENT = {
   wind: { gain: 0.14, files: ['ambient/foundry-wind-1-loop.mp3', 'ambient/foundry-wind-2-loop.mp3'] },
   drone: { gain: 0.08, files: ['ambient/foundry-dark-drone-1-loop.mp3', 'ambient/foundry-dark-drone-2-loop.mp3'] },
   undercroft: { gain: 0.18, files: ['ambient/foundry-undercroft-1-loop.mp3', 'ambient/foundry-undercroft-2-loop.mp3'] },
 } satisfies Record<string, { gain: number; files: readonly string[] }>;
 
+type FootTracker = {
+  bone: Object3D;
+  lifted: boolean;
+  sinceStep: number;
+  peakSpeed: number;
+  prev: Vector3;
+};
+
 type Tracker = {
-  steps: number;
+  feet?: [FootTracker, FootTracker]; // posed ball_l / ball_r bones when real models are loaded
+  torso?: Object3D; // spine_03 or pelvis for roll ground-contact detection
+  steps: number; // fallback counter when using box Mannequin without bones
   stepMark: number;
   state: StateName;
   time: number;
   swung: boolean;
+  rolled: boolean;
   weapon: WeaponId;
   onGround: boolean;
   airPeakY: number;
@@ -81,6 +98,7 @@ type AmbientLayer = { gain: GainNode; started: boolean };
 const forward = new Vector3();
 const up = new Vector3();
 const soundPos = new Vector3();
+const bonePos = new Vector3();
 
 /** Web Audio mixer: spatial SFX driven by fighter state and events, plus non-positional ambience. */
 export class GameAudio {
@@ -190,7 +208,7 @@ export class GameAudio {
     }
   }
 
-  /** Call once per frame from render. Reads fighter state and camera without touching game rules. */
+  /** Call once per frame from render. Reads fighter state, posed bones, and camera without touching game rules. */
   update(game: Game, camera: Camera, frameTime: number): void {
     const dt = Math.min(frameTime, 0.1);
     this.checkGamepadWake();
@@ -243,15 +261,29 @@ export class GameAudio {
 
   private trackFighter(fighter: Fighter, dt: number): void {
     // Use the rendered interpolated position so sounds match the picture and stay centered on the player.
-    const pos = fighter.character.object.position;
+    const root = fighter.character.object;
+    const pos = root.position;
     let t = this.trackers.get(fighter);
     if (!t) {
+      const ballL = root.getObjectByName('ball_l');
+      const ballR = root.getObjectByName('ball_r');
+      const torso = root.getObjectByName('spine_03') ?? root.getObjectByName('pelvis') ?? undefined;
+      const makeFoot = (bone: Object3D): FootTracker => ({
+        bone,
+        lifted: false,
+        sinceStep: FOOT_MIN_GAP,
+        peakSpeed: 0,
+        prev: boneInCharacter(bone, root, new Vector3()),
+      });
       this.trackers.set(fighter, {
+        feet: ballL && ballR ? [makeFoot(ballL), makeFoot(ballR)] : undefined,
+        torso,
         steps: 0,
         stepMark: 0,
         state: fighter.state,
         time: fighter.time,
         swung: fighter.attackPhase === 'active',
+        rolled: fighter.state === 'roll',
         weapon: fighter.weapon,
         onGround: fighter.character.onGround,
         airPeakY: pos.y,
@@ -260,19 +292,14 @@ export class GameAudio {
       return;
     }
 
-    // Footsteps: driven by the same footwork() step counter as Body, never by a timer.
-    const { rate } = footwork(fighter);
-    const walking = (fighter.state === 'free' || fighter.state === 'tonic') && fighter.character.onGround;
-    if (walking && rate > 0) {
-      t.steps += rate * dt;
-      const mark = Math.floor(t.steps * 2 + 0.5);
-      if (mark > t.stepMark) {
-        t.stepMark = mark;
-        const speed = fighter.character.speed;
-        if (speed < 2.6) this.play('stepWalk', pos, { gain: MathUtils.clamp(speed / 1.5, 0.5, 1) });
-        else if (speed < 5.0) this.play('stepRun', pos);
-        else this.play('stepRun', pos, { gain: 1.15, pitch: 1.06 });
-      }
+    const moved = Math.hypot(pos.x - t.pos.x, pos.z - t.pos.z);
+    const teleported = moved > 3 || (t.state === 'dead' && fighter.state !== 'dead');
+
+    // Footsteps: listen directly to the posed ball_l / ball_r bones; keep the counter only for box Mannequin.
+    if (t.feet) {
+      this.trackBoneFeet(fighter, t.feet, root, pos, dt, teleported);
+    } else {
+      this.trackFallbackSteps(fighter, t, pos, dt);
     }
 
     // Weapon swings: align the recording's peak with the start of the active phase using live fighter.timing.windup.
@@ -293,11 +320,24 @@ export class GameAudio {
       }
     }
 
+    // Roll body thump: trigger when the posed torso drops to the floor (adapts to clip changes without fixed timing).
+    if (fighter.state !== 'roll' || fighter.time < t.time) t.rolled = false;
+    if (fighter.state === 'roll' && !t.rolled && fighter.character.onGround) {
+      if (t.torso) {
+        if (boneInCharacter(t.torso, root, bonePos).y <= ROLL_CONTACT_Y) {
+          t.rolled = true;
+          this.play('roll', pos);
+        }
+      } else if (fighter.time >= fighter.duration * 0.45) {
+        t.rolled = true;
+        this.play('roll', pos);
+      }
+    }
+
     // State entry sounds.
     const entered = fighter.state !== t.state || (fighter.state !== 'free' && fighter.time < t.time);
     if (entered) {
-      if (fighter.state === 'roll') this.play('roll', pos);
-      else if (fighter.state === 'backstep') this.play('stepRun', pos, { gain: 0.55, pitch: 0.94 });
+      if (fighter.state === 'backstep' && !t.feet) this.play('stepRun', pos, { gain: 0.55, pitch: 0.94 });
       else if (fighter.state === 'tonic') this.play('tonic', pos);
       else if (fighter.state === 'stagger') this.play('staggerGrunt', pos);
       else if (fighter.state === 'guardBreak') this.play('guardBreak', pos);
@@ -307,8 +347,6 @@ export class GameAudio {
     if (fighter.weapon !== t.weapon) this.play('weaponSwap', pos);
 
     // Landings (ignore teleports and respawns).
-    const moved = Math.hypot(pos.x - t.pos.x, pos.z - t.pos.z);
-    const teleported = moved > 3 || (t.state === 'dead' && fighter.state !== 'dead');
     if (!fighter.character.onGround) {
       t.airPeakY = t.onGround || teleported ? pos.y : Math.max(t.airPeakY, pos.y);
     } else if (!t.onGround && !teleported) {
@@ -322,6 +360,72 @@ export class GameAudio {
     t.weapon = fighter.weapon;
     t.onGround = fighter.character.onGround;
     t.pos.copy(pos);
+  }
+
+  /** Plays a step when a lifted foot bone lands back near the ground, with hysteresis and per-foot cooldown. */
+  private trackBoneFeet(fighter: Fighter, feet: [FootTracker, FootTracker], root: Object3D, pos: Vector3, dt: number, teleported: boolean): void {
+    const canStep = fighter.character.onGround && fighter.alive && !teleported;
+    for (const foot of feet) {
+      boneInCharacter(foot.bone, root, bonePos);
+      foot.sinceStep += dt;
+      const vy = dt > 0 ? (bonePos.y - foot.prev.y) / dt : 0;
+      const footSpeed = dt > 0 ? bonePos.distanceTo(foot.prev) / dt : 0;
+
+      if (!canStep) {
+        foot.lifted = false;
+        foot.peakSpeed = 0;
+        foot.prev.copy(bonePos);
+        continue;
+      }
+
+      if (bonePos.y >= FOOT_LIFT) foot.lifted = true;
+      if (foot.lifted && vy < 0) foot.peakSpeed = Math.max(foot.peakSpeed, footSpeed);
+
+      if (foot.lifted && bonePos.y <= FOOT_LAND && vy < -0.1 && foot.sinceStep >= FOOT_MIN_GAP) {
+        foot.lifted = false;
+        foot.sinceStep = 0;
+        this.playFootstep(fighter, pos, foot.peakSpeed);
+        foot.peakSpeed = 0;
+      }
+      foot.prev.copy(bonePos);
+    }
+  }
+
+  private playFootstep(fighter: Fighter, pos: Vector3, footSpeed: number): void {
+    if (fighter.state === 'free' || fighter.state === 'tonic') {
+      const bodySpeed = fighter.character.speed;
+      if (bodySpeed < 0.25) {
+        // Settling foot at the edge of a stop/blend: only play quietly if the foot actually came down firmly.
+        if (footSpeed > 0.7) this.play('stepWalk', pos, { gain: MathUtils.clamp(footSpeed / 3.5, 0.28, 0.55) });
+      } else if (bodySpeed < 2.6) {
+        this.play('stepWalk', pos, { gain: MathUtils.clamp(bodySpeed / 1.5, 0.5, 1) });
+      } else if (bodySpeed < 5.0) {
+        this.play('stepRun', pos);
+      } else {
+        this.play('stepRun', pos, { gain: 1.15, pitch: 1.06 });
+      }
+      return;
+    }
+    // Steps during attacks, backsteps, hits, and getting up from a roll: quieter, scaled by foot speed.
+    if (footSpeed < 2.2) {
+      this.play('stepWalk', pos, { gain: MathUtils.clamp(footSpeed / 3.2, 0.28, 0.65) });
+    } else {
+      this.play('stepRun', pos, { gain: MathUtils.clamp(footSpeed / 7.5, 0.38, 0.68), pitch: 0.96 });
+    }
+  }
+
+  /** Fallback step counter used only when box Mannequins stand in without skeleton bones. */
+  private trackFallbackSteps(fighter: Fighter, t: Tracker, pos: Vector3, dt: number): void {
+    const { rate } = footwork(fighter);
+    t.steps += rate * dt;
+    const mark = Math.floor(t.steps * 2 + 0.5);
+    if (mark <= t.stepMark) return;
+    t.stepMark = mark;
+    if ((fighter.state !== 'free' && fighter.state !== 'tonic') || !fighter.character.onGround) return;
+    const speed = fighter.character.speed;
+    if (speed < 2.6) this.play('stepWalk', pos, { gain: MathUtils.clamp(speed / 1.5, 0.5, 1) });
+    else if (speed < 5.0) this.play('stepRun', pos);
+    else this.play('stepRun', pos, { gain: 1.15, pitch: 1.06 });
   }
 
   private play(id: SoundId, at: Vector3, tweak: PlayTweak = {}): void {
@@ -384,6 +488,16 @@ export class GameAudio {
     this.lastTake.set(id, chosen);
     return this.buffers.get(files[chosen]) ?? null;
   }
+}
+
+/** Bone position in the character's own space (origin at feet, Y up), using the pose Body just wrote. */
+function boneInCharacter(bone: Object3D, root: Object3D, out: Vector3): Vector3 {
+  out.set(0, 0, 0);
+  for (let node: Object3D | null = bone; node && node !== root; node = node.parent) {
+    node.updateMatrix();
+    out.applyMatrix4(node.matrix);
+  }
+  return out;
 }
 
 function swingSpec(fighter: Fighter): { id: 'swingSword' | 'swingHammer'; peak: number; pitch: number; gain: number; duration?: number } {

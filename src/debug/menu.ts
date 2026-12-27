@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, FIGHTERS, ROLL } from '../config.ts';
+import { CHEATS, FIGHTERS, ROLL, SKY, SUN } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { TRIAL } from '../marks.ts';
@@ -48,6 +48,16 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     const sentry = gui.addFolder('FIGHTERS.sentry');
     sentry.add(FIGHTERS.sentry, 'windup', 1, 4, 0.1).name('windup (slower)');
     sentry.add(FIGHTERS.sentry, 'damage', 0, 3, 0.1);
+
+    // Now tuning: the cold mood.
+    const sun = gui.addFolder('SUN');
+    sun.add(SUN, 'intensity', 0, 8, 0.1).name('daylight');
+    sun.add(SUN, 'ambient', 0, 16, 0.5).name('sky light');
+    sun.add(SUN, 'indoor', 0, 1, 0.02).name('under a roof');
+
+    const sky = gui.addFolder('SKY');
+    sky.add(SKY, 'fogFar', 40, 500, 10).name('haze ends, m');
+    sky.add(SKY, 'exposure', 0.2, 1.2, 0.02);
 
     const roll = gui.addFolder('ROLL');
     roll.add(ROLL, 'distance', 1, 8, 0.1);

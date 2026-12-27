@@ -110,6 +110,7 @@ export function addGroundLayer(
     opacity,
     depthWrite: false,
     toneMapped: !additive,
+    fog: !additive, // what glows is seen from any distance
     blending: additive ? AdditiveBlending : NormalBlending,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -140,6 +141,7 @@ export function addGlowSprite(
     depthWrite: false,
     depthTest: true,
     toneMapped: false,
+    fog: false,
     blending: AdditiveBlending,
   });
   const sprite = new Sprite(mat);

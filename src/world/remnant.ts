@@ -240,6 +240,7 @@ export function createRemnant(scene: Scene): RemnantVisual {
   track(stainPlane.geo);
   const stainMat = track(
     new MeshBasicMaterial({
+      fog: false,
       map: sharedStainTex ?? null,
       color: 0xffffff,
       transparent: true,
@@ -259,6 +260,7 @@ export function createRemnant(scene: Scene): RemnantVisual {
   track(glowPlane.geo);
   const glowMat = track(
     new MeshBasicMaterial({
+      fog: false,
       map: assets.glowTex ?? null,
       color: REMNANT.lightColor,
       transparent: true,

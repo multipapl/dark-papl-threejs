@@ -52,7 +52,7 @@ game, by "Save and send to the game" in the Dark Papl tab or `sh tools/export-le
 - `door` and `lift` move the meshes that are their children up by `rise` metres. A door opens only from its front.
 - A lift starts at the top, with `starts` = `down` at the bottom.
 - `id` of a pickup, door or lift is in the save: every one has its own, and an old one is never used again.
-- Point lights go to the game as they are.
+- Point lights go to the game as they are. Give a lamp a custom distance, or it shines through walls.
 
 The tab is our add-on "Dark Papl Tools", `F:/repositories/addons/dark-papl-tools`.
 

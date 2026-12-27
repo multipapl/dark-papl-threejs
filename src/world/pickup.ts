@@ -117,7 +117,7 @@ export function createPickup(scene: Scene, [x, y, z]: Vector3Tuple, loot: Loot, 
   group.add(knot);
 
   // toneMapped: false keeps the white-hot pearl brighter than its warm halo under ACES exposure 0.5.
-  const coreMat = track(new MeshBasicMaterial({ color: look.core, transparent: true, opacity: 0.98, toneMapped: false }));
+  const coreMat = track(new MeshBasicMaterial({ color: look.core, transparent: true, opacity: 0.98, toneMapped: false, fog: false }));
   const core = new Mesh(knotGeo, coreMat);
   core.scale.set(...look.coreScale);
   knot.add(core);
@@ -136,7 +136,7 @@ export function createPickup(scene: Scene, [x, y, z]: Vector3Tuple, loot: Loot, 
       ]
     : [{ geo: ringInner, color: look.ringInner, opacity: 0.82, rot: [0.56, 0, 0.34], speed: PICKUP.ringTurnSpeed, shrink: 0.65 }];
   const rings = ringSpecs.map((spec) => {
-    const mat = track(new MeshBasicMaterial({ color: spec.color, transparent: true, opacity: spec.opacity }));
+    const mat = track(new MeshBasicMaterial({ color: spec.color, transparent: true, opacity: spec.opacity, fog: false }));
     const mesh = new Mesh(spec.geo, mat);
     mesh.rotation.set(spec.rot[0], spec.rot[1], spec.rot[2]);
     knot.add(mesh);

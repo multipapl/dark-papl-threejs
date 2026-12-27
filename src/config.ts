@@ -148,11 +148,24 @@ export const CAMERA = {
 };
 
 export const SUN = {
-  elevation: 0.45,
+  elevation: 0.7,
   azimuth: 2.4,
-  color: 0xffe2bd,
-  intensity: 6,
-  ambient: 0.45, // strength of the light coming from the sky
+  color: 0xc4dcdc,
+  intensity: 3, // a weak daylight through the clouds
+  ambient: 7, // strength of the light coming from the sky, which is dim
+  indoor: 0.42, // the part of it that reaches under a roof
+};
+
+/** The overcast sky and the haze, colours as the screen shows them. The stone and the lamps are in the level's .blend. */
+export const SKY = {
+  zenith: 0x2e3f44,
+  horizon: 0x697b7e, // also the colour of the haze
+  depths: 0x202b2e, // below the horizon, where the cliffs end
+  clouds: 0.8, // how much the heaps differ from the sky between them
+  fogNear: 12,
+  fogFar: 200,
+  exposure: 0.5,
+  lampHalo: 0.4, // opacity of the glow around a lamp, read when the level loads
 };
 
 export const RULES = {

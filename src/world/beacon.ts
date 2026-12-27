@@ -7,7 +7,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addGlowSprite, addGroundLayer, getMarkAssets, makeTexture } from './ground-mark.ts';
 
-/** Visual and physical tuning for the Foundryman's Brazier beacon (`public/assets/props/beacon.glb`, 1.3x scale). */
+/** Visual and physical tuning for the beacon, a brazier (`public/assets/props/beacon.glb`, 1.3x scale). */
 const BEACON = {
   lightColor: 0xff8228, poolColor: 0xc25410, haloColor: 0xff9438,
   lightPos: [0, 1.05, 0] as Vector3Tuple, lightIntensity: 20.5, lightDistance: 16, lightDecay: 1.85,
@@ -111,7 +111,7 @@ function makeSparks() {
   return { points, mat, step };
 }
 
-/** A realistic foundryman's brazier loaded from `public/assets/props/beacon.glb` with a looping fire flipbook. */
+/** A brazier loaded from `public/assets/props/beacon.glb` with a looping fire flipbook. */
 export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector3Tuple, yaw = 0): BeaconVisual {
   const assets = getMarkAssets(), group = new Group();
   group.position.set(x, y, z); group.rotation.y = yaw; scene.add(group);

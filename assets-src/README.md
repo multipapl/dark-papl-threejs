@@ -27,6 +27,8 @@ skeleton, so all animations are there.
   `hit_end`, `next` (the following move may begin) and `end`; `tools/marks.py` lists the rest. "Speed in the game"
   makes the whole move faster, and Blender plays it at that speed too.
 - A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
+- The body goes where the root bone of a move goes, and only there: a swing with a step needs the root to travel. A clip
+  made on the spot gets its root from the planted foot, in Blender.
 - A walk or run (`walk`, `run`, `guard_walk`, `walk_2h`, `run_2h`, each with `_f`, `_b`, `_l`, `_r`, and `_bl`, `_br`: sideways with the hips
   turned back; `sprint` and `sprint_2h` only `_f`) is one loop on the spot that starts and ends in the same pose.
   The export measures how far it really goes and the game steps at that rate, so a new clip needs no numbers. "feet, m/s" on the

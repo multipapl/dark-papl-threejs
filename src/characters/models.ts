@@ -51,7 +51,7 @@ export async function loadModels(): Promise<Models> {
 
 const MOVING = new Set(['pelvis', 'weapon_l', 'weapon_r']);
 
-/** Where the root goes is left out: `Fighter` decides how far a move goes. How it turns stays: some swings spin the whole body. */
+/** Where the root goes is left out: `Fighter` moves the whole body by it. How it turns stays: some swings spin the whole body. */
 function readClip({ duration, tracks }: AnimationClip): Clip {
   const turns = new Map<string, Interpolant>();
   const places = new Map<string, Interpolant>();

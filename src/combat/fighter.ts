@@ -1,6 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { MathUtils, Matrix4, Vector3, type Line3, type Vector3Tuple } from 'three';
 import { Character } from '../characters/character.ts';
+import { moveClip, rootAt } from '../characters/moves.ts';
 import {
   ATTACKS, BACKSTEP, CHEATS, COMBAT, FALL, FIGHTERS, PARRY, ROLL, STAMINA, THROW, TONIC, TWO_HANDED,
   type Attack, type AttackName, type FighterKind, type FighterStats,
@@ -137,7 +138,7 @@ export class Fighter {
     this.blocking = this.state === 'free' && !!intent.block && this.stamina > 0;
     this.updateSprint(dt, intent);
     this.regenerate(dt);
-    this.move(dt, intent);
+    this.move(dt, intent, Math.min(before, this.time)); // a new state starts at zero, a held charge stays
     this.land(this.character.fall);
     this.cut = this.swingBlade(before);
     this.hurtbox.update(this, dt, this.place);
@@ -366,32 +367,42 @@ export class Fighter {
     this.stamina = Math.min(this.stamina + rate * dt, this.stats.stamina);
   }
 
-  private move(dt: number, intent: Intent): void {
+  private move(dt: number, intent: Intent, since: number): void {
     const { moveSpeed, sprintSpeed } = this.stats;
-    const { character } = this;
+    const { character, state } = this;
 
-    if (this.state === 'free' || this.state === 'tonic') {
+    if (state === 'free' || state === 'tonic') {
       let speed = this.sprinting ? sprintSpeed : moveSpeed;
       if (this.blocking) speed *= COMBAT.blockSpeed;
-      if (this.state === 'tonic') speed *= TONIC.speed;
+      if (state === 'tonic') speed *= TONIC.speed;
       const velocity = intent.move.clone().multiplyScalar(speed);
       character.step(dt, velocity, { face: this.sprinting ? undefined : intent.face });
-    } else if (this.state === 'roll' || this.state === 'backstep') {
-      const { distance, duration } = this.state === 'roll' ? ROLL : BACKSTEP;
-      // Starts fast and slows down, and still covers exactly `distance`.
-      const speed = (distance / duration) * (1.5 - this.time / duration);
-      const velocity = this.direction.clone().multiplyScalar(speed);
-      character.step(dt, velocity, { snap: true, turnRate: 30, face: this.state === 'roll' ? this.direction : NOWHERE });
-    } else if (this.state === 'throw') {
-      character.step(dt, NOWHERE, { face: this.threw || this.time > THROW.at ? NOWHERE : (intent.face ?? intent.move) });
-    } else if (this.attackPhase === 'windup') {
-      const aiming = this.time < this.timing.windup * COMBAT.aimPart;
-      character.step(dt, NOWHERE, { face: aiming ? (intent.face ?? intent.move) : NOWHERE, turnRate: COMBAT.attackTurnRate });
-    } else if (this.attackPhase === 'active') {
-      const { lunge, active } = this.timing;
-      character.step(dt, character.forward.multiplyScalar(lunge / active), { face: NOWHERE, snap: true });
-    } else {
-      character.step(dt, NOWHERE);
+      return;
     }
+
+    // Every other state is a move with a clip: the body goes where the root of the clip goes, at the moment that plays.
+    const { clip, from, to, at } = moveClip(this, this.time);
+    const [was, is] = [rootAt(clip, moveClip(this, since).at), rootAt(clip, at)];
+    const [x, z] = [(is[0] - was[0]) / dt, (is[1] - was[1]) / dt];
+    const { forward } = character;
+    let velocity = new Vector3(forward.z * x + forward.x * z, 0, forward.z * z - forward.x * x);
+    let face = NOWHERE;
+    let turnRate: number | undefined;
+
+    if (state === 'roll' || state === 'backstep') {
+      // A dodge goes in any direction and as far as the panel says: the clip only gives how that is spread over time.
+      const [start, end] = [rootAt(clip, from), rootAt(clip, to)];
+      const whole = [end[0] - start[0], end[1] - start[1]];
+      const part = (x * whole[0] + z * whole[1]) / (whole[0] ** 2 + whole[1] ** 2);
+      velocity = this.direction.clone().multiplyScalar(part * (state === 'roll' ? ROLL : BACKSTEP).distance);
+      if (state === 'roll') face = this.direction;
+      turnRate = 30;
+    } else if (state === 'throw') {
+      if (!this.threw && this.time <= THROW.at) face = intent.face ?? intent.move;
+    } else if (this.attackPhase === 'windup' && this.time < this.timing.windup * COMBAT.aimPart) {
+      face = intent.face ?? intent.move;
+      turnRate = COMBAT.attackTurnRate;
+    }
+    character.step(dt, velocity, { face, turnRate, snap: true });
   }
 }

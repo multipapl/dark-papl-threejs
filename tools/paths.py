@@ -1,5 +1,6 @@
 """Where the weapon and the body are in the clips. The rules of the game move their hitboxes along these paths, so they see
-the same as the player without any models. And how far every walk and run really goes, so the feet of a new clip do not slide."""
+the same as the player without any models. How far every walk and run really goes, so the feet of a new clip do not slide.
+And where the root goes in every move, so the body goes exactly where the animation takes it."""
 import bpy, cmath, json, math, os, re
 from mathutils import Matrix
 from marks import NEEDED, SWING
@@ -28,7 +29,7 @@ def write(folder):
     scene = bpy.context.scene; arm = bpy.data.objects['Skeleton']; socket = bpy.data.objects['socket_weapon']
     for o in bpy.data.objects:
         if o.type == 'MESH': o.hide_viewport = True   # bending the body would only cost time
-    bones = arm.pose.bones; blades = {}; bodies = {}; strides = {}
+    bones = arm.pose.bones; blades = {}; bodies = {}; strides = {}; roots = {}
     # The game leaves out where the root bone goes, but not how it turns. It has Y up instead of Z.
     still = lambda: Matrix.Translation(-bones['root'].matrix.translation)
     for action in bpy.data.actions:
@@ -46,6 +47,12 @@ def write(folder):
                 scene.frame_set(frame); m = still()
                 for foot, side in zip(feet, 'lr'): foot.append(m @ bones[f'ball_{side}'].head)
             strides[name] = stride(feet, (end - 1) / 60, FORWARD[gait[2]])
+        else:
+            places = []   # of the root in every frame, from the first one, as x and z of the game
+            for frame in range(1, round(action.frame_range[1]) + 1):
+                scene.frame_set(frame); places.append(bones['root'].matrix.translation.copy())
+            way = [(p - places[0]) for p in places]
+            if max(math.hypot(p.x, p.y) for p in way) > .01: roots[name] = [[round(p.x, 4) + 0, round(-p.y, 4) + 0] for p in way]
         # The weapon: the place and the rotation of the hand in every frame between "hit" and "hit_end".
         if NEEDED.get(name) != SWING: continue
         frames = {m.name: m.frame for m in action.pose_markers}; blades[name] = []
@@ -53,6 +60,6 @@ def write(folder):
             scene.frame_set(frame); m = still() @ arm.matrix_world.inverted() @ socket.matrix_world
             (x, y, z), q = m.translation, m.to_quaternion()
             blades[name].append([round(v, 4) for v in (x, z, -y, q.x, q.z, -q.y, q.w)])
-    for file, paths in (('blade-paths.json', blades), ('body-paths.json', bodies), ('strides.json', strides)):
+    for file, paths in (('blade-paths.json', blades), ('body-paths.json', bodies), ('strides.json', strides), ('root-paths.json', roots)):
         with open(os.path.join(folder, file), 'w', encoding='utf-8', newline='\n') as out:
             out.write('{\n' + ',\n'.join(f'  {json.dumps(n)}: {json.dumps(paths[n], separators=(",", ":"))}' for n in sorted(paths)) + '\n}\n')

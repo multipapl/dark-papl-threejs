@@ -5,7 +5,7 @@ import { Fighter } from '../combat/fighter.ts';
 import { ATTACKS, PHYSICS, type AttackName } from '../config.ts';
 import { createPhysics } from '../core/physics.ts';
 import bodyPaths from '../body-paths.json' with { type: 'json' };
-import { choosePose, CLIP_NAMES, footwork, swingTime } from './moves.ts';
+import { choosePose, CLIP_NAMES, footwork, rootAt, swingTime } from './moves.ts';
 
 const physics = await createPhysics();
 
@@ -65,4 +65,13 @@ test('the feet go as fast as the body', () => {
 
 test('the rules know where the body is in every clip', () => {
   for (const clip of CLIP_NAMES) assert.ok(clip in bodyPaths, clip);
+});
+
+test('the root of a clip is followed between its frames and stays at its ends', () => {
+  assert.deepEqual(rootAt('light1', 0.5), [0, 0]); // on the spot: no path
+  const end = rootAt('roll', 10);
+  assert.ok(end[1] > 2, `rolls ${end[1]} m ahead`);
+  assert.deepEqual(rootAt('roll', 0), [0, 0]);
+  const [a, b, between] = [rootAt('roll', 11 / 60), rootAt('roll', 12 / 60), rootAt('roll', 11.5 / 60)];
+  assert.ok(Math.abs(between[1] - (a[1] + b[1]) / 2) < 1e-9);
 });

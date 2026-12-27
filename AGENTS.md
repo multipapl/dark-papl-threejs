@@ -63,8 +63,8 @@ placeholders, add each new one there.
   controls on the debug panel, for what is being tried right now.
 - **Real animations with root motion**, not poses made by code: the movement of a roll or a swing
   comes from the clip itself. Sources to try: AI motion capture, or a generated video used as
-  reference for hand keys in Blender. The clips we have now are placeholders, and `Fighter` still decides
-  how far they move.
+  reference for hand keys in Blender. The body moves by the root bone of the clip (a dodge keeps
+  the shape and takes its length from the panel). The clips we have now are placeholders.
 - **3D work happens in Blender, not in the game.** Clips, poses and the way things are held are edited in
   `clips.blend`, which is the owner's working file. The game plays what is there: do not add offsets or poses
   in code. A pose that needs two clips mixed gets baked into a clip of its own.
@@ -158,6 +158,11 @@ the rules, `Body` only reads the state and shows it. The timing of a move (windu
 part of a roll) comes from the markers in `clips.blend`, which the owner moves by feel. The export writes them to
 `src/marks.json` (and the length of every walk and run to `src/strides.json`), `src/marks.ts` turns them into seconds, and both the rules and the picture use them. Do not put
 such times into `config.ts`. A slow weapon or enemy only stretches the windup and recovery.
+
+How a move carries the body: the export writes where the root bone goes in every clip that travels (`src/root-paths.json`),
+and `Fighter` moves the body by it at the same clip time the picture shows, so the feet do not skate. There is no push made
+by code: a clip made on the spot does not move anybody. Roll and backstep go in any direction for `distance` metres, the
+clip only says how that is spread over time. `Body` leaves the root out of the pose.
 
 How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).
 It exists between the marks `hit` and `hit_end` and follows the hand through the clip (`src/blade-paths.json`).

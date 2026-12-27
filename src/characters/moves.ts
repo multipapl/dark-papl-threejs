@@ -1,5 +1,6 @@
 import type { Fighter, StateName } from '../combat/fighter.ts';
 import { MARKS, swingClip } from '../marks.ts';
+import roots from '../root-paths.json' with { type: 'json' };
 import strides from '../strides.json' with { type: 'json' };
 
 /** One clip in a blend: at a moment in seconds, or at a part of its loop (0..1, any number). */
@@ -101,19 +102,44 @@ export function swingTime({ attack, twoHanded, time, timing }: Pick<Fighter, 'at
   return between(hit_end, end, (time - windup - active) / recovery);
 }
 
+// Written by the export of clips.blend for every move whose root travels: where it is in every frame, as x and z in the
+// space of the character. The rules move the body by it and `Body` leaves it out, so the feet stay where the clip puts them.
+const ROOTS: Record<string, number[][]> = roots;
+const ROOT_RATE = 60;
+const FIRST = 1 / 60; // clips begin at frame 1
+
+/** How far the root of a clip is from where it began, at a moment of the clip. */
+export function rootAt(clip: string, seconds: number): [x: number, z: number] {
+  const path = ROOTS[clip];
+  if (!path) return [0, 0];
+  const frame = Math.min(Math.max((seconds - FIRST) * ROOT_RATE, 0), path.length - 1);
+  const [a, b] = [path[Math.floor(frame)], path[Math.ceil(frame)]];
+  return [a[0] + (b[0] - a[0]) * (frame % 1), a[1] + (b[1] - a[1]) * (frame % 1)];
+}
+
+type Move = Pick<Fighter, 'state' | 'attack' | 'twoHanded' | 'timing' | 'duration'>;
+
+/** For any state but free: the clip, the part of it the state plays, and the moment in it `time` seconds into the state. */
+export function moveClip(fighter: Move, time: number): Part & { at: number } {
+  const { state, attack, twoHanded } = fighter;
+  if (state === 'attack') {
+    const clip = swingClip(attack, twoHanded);
+    return { clip, from: MARKS[clip].start, to: MARKS[clip].end, at: swingTime({ attack, twoHanded, time, timing: fighter.timing }) };
+  }
+  const part = WHOLE[state as keyof typeof WHOLE];
+  const { duration } = fighter;
+  const { from, to } = part;
+  return { ...part, at: duration === Infinity ? Math.min(from + time, to) : from + ((to - from) * time) / duration };
+}
+
 export function choosePose(fighter: Fighter, steps: number, clock: number): Pose {
-  const { state, attack, twoHanded, blocking, time, duration } = fighter;
+  const { state, attack, twoHanded, blocking, time } = fighter;
   const moving = locomotion(fighter, steps, clock);
   const key = [state, state === 'attack' && attack, twoHanded, blocking, state === 'free' && hipsBack(fighter.character)].join();
   const fade = FADE[state] ?? 0.1;
 
   if (state === 'free') return { key, fade: blocking ? 0.15 : fade, lower: moving, upper: moving };
-  if (state === 'attack') {
-    const swing: Sample = { clip: swingClip(attack, twoHanded), weight: 1, at: swingTime(fighter) };
-    return { key, fade, lower: [swing], upper: [swing] };
-  }
-  const { clip, from, to } = WHOLE[state];
-  const at = duration === Infinity ? Math.min(from + time, to) : from + ((to - from) * time) / duration;
+  const { clip, at } = moveClip(fighter, time);
   const whole: Sample = { clip, weight: 1, at };
   return { key, fade, lower: state === 'tonic' ? moving : [whole], upper: [whole] };
 }

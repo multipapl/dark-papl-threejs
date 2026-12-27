@@ -187,8 +187,8 @@ test('the blade itself has to touch: an overhead chop misses to the side, a long
   };
   assert.deepEqual(swingAt(0, 1.8, 'sword', true, 'strong'), ['hit']);
   assert.deepEqual(swingAt(1.3, 1.3, 'sword', true, 'strong'), []);
-  assert.deepEqual(swingAt(0, 2.8, 'glaive', false, 'light'), ['hit']);
-  assert.deepEqual(swingAt(0, 2.8, 'thorn', false, 'light'), []);
+  assert.deepEqual(swingAt(0, 2.2, 'glaive', false, 'light'), ['hit']);
+  assert.deepEqual(swingAt(0, 2.2, 'thorn', false, 'light'), []);
   for (const weapon of WEAPON_IDS) assert.deepEqual(swingAt(0, 0.75, weapon, false, 'light'), ['hit'], `${weapon} up close`);
 });
 

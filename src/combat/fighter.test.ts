@@ -330,3 +330,18 @@ test('a roll out of a run flows back into it without a stop, and nothing else st
     assert.ok(Math.abs(speeds.length - 6 - ROLL.duration / PHYSICS.step) <= 2, 'the roll is as long as it was');
   }
 });
+
+test('a run over a flat floor never loses a step', () => {
+  for (const angle of [0, 0.6]) {
+    const { player } = duel();
+    player.reset([-15, 0.05, -15], angle);
+    const move = new Vector3(Math.sin(angle), 0, Math.cos(angle));
+    for (let i = 0; i < 400; i++) {
+      const from = player.character.position.clone();
+      player.step(PHYSICS.step, { move });
+      physics.step();
+      const speed = player.character.position.distanceTo(from) / PHYSICS.step;
+      if (i > 40) assert.ok(speed > 3.5, `step ${i} at ${speed.toFixed(1)} m/s`);
+    }
+  }
+});

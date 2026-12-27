@@ -118,7 +118,8 @@ export class Character {
     this.position.add(this.controller.computedMovement());
     this.body.setNextKinematicTranslation(this.position);
 
-    // Gravity is added after the move, so a grounded character still presses down a little each step.
+    // No gravity on the ground: pressed into the floor, the controller of Rapier drops about one step in fifty, a visible hitch.
+    // `enableSnapToGround` holds the character on stairs and slopes.
     this.peak = Math.max(this.peak, this.position.y);
     this.fall = 0;
     if (this.controller.computedGrounded()) {
@@ -128,8 +129,8 @@ export class Character {
       this.airTime = 0;
     } else {
       this.airTime += dt;
+      this.velocity.y += PHYSICS.gravity * dt;
     }
-    this.velocity.y += PHYSICS.gravity * dt;
   }
 
   /** Places the visible object between the last two steps. */

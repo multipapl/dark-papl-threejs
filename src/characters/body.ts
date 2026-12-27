@@ -128,9 +128,9 @@ export class Body {
   }
 
   private glow(): void {
-    const { inSafeFrames, sinceHit, charge } = this.fighter;
+    const { inSafeFrames, sinceHit } = this.fighter;
     const safe = CHEATS.showSafeFrames && inSafeFrames;
     this.material.emissive.set(safe ? SAFE_COLOR : HIT_COLOR);
-    this.material.emissiveIntensity = safe ? 0.6 : Math.max(0, 1 - sinceHit / FLASH_TIME) * 0.4 + charge * 0.15;
+    this.material.emissiveIntensity = safe ? 0.6 : Math.max(0, 1 - sinceHit / FLASH_TIME) * 0.4;
   }
 }

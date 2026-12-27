@@ -76,13 +76,13 @@ export class Mannequin {
   }
 
   update(dt: number): void {
-    const { state, time, character, blocking, sinceHit, charge, twoHanded } = this.fighter;
+    const { state, time, character, blocking, sinceHit, twoHanded } = this.fighter;
     this.showWeapon(WEAPONS[this.fighter.weapon]);
     this.shield.visible = !twoHanded;
     const { speed } = character;
     const safe = CHEATS.showSafeFrames && this.fighter.inSafeFrames;
     this.material.emissive.set(safe ? SAFE_COLOR : HIT_COLOR);
-    this.material.emissiveIntensity = safe ? 1.5 : Math.max(0, 1 - sinceHit / FLASH_TIME) + charge * 0.25;
+    this.material.emissiveIntensity = safe ? 1.5 : Math.max(0, 1 - sinceHit / FLASH_TIME);
 
     // Resting pose, changed below by the state.
     let rate = 14;

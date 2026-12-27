@@ -312,16 +312,12 @@ export class GameAudio {
     if (fighter.state === 'attack' && !t.swung) {
       const spec = swingSpec(fighter);
       const lead = spec.peak / spec.pitch;
-      // Strong attacks can pause at the top of the windup while charging, so start them on active with trimmed lead-in.
-      if (fighter.attack === 'strong') {
-        if (fighter.attackPhase === 'active') {
-          t.swung = true;
-          const offset = Math.max(0, spec.peak - 0.04 * spec.pitch);
-          this.play(spec.id, pos, { gain: spec.gain, pitch: spec.pitch, offset, duration: spec.duration });
-        }
-      } else if (fighter.time >= Math.max(0, fighter.timing.windup - lead)) {
+      // A charged swing is held at its mark "hold": the sound waits until it goes on, and starts further in if it has to.
+      const { windup, hold = -1 } = fighter.timing;
+      if (fighter.time > hold && fighter.time >= Math.max(0, windup - lead)) {
         t.swung = true;
-        this.play(spec.id, pos, { gain: spec.gain, pitch: spec.pitch, duration: spec.duration });
+        const offset = hold < 0 ? 0 : Math.max(0, spec.peak - Math.max(windup - fighter.time, 0.04) * spec.pitch);
+        this.play(spec.id, pos, { gain: spec.gain, pitch: spec.pitch, offset, duration: spec.duration });
       }
     }
 

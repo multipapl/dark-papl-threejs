@@ -72,6 +72,30 @@ test('light attacks chain, a charged strong attack hits harder', () => {
   assert.ok(Math.abs(damage - ATTACKS.strong.damage * COMBAT.chargeDamage) < 1, `damage ${damage}`);
 });
 
+test('a held strong attack gathers early in the swing while a tap strikes as soon as ever', () => {
+  for (const weapon of WEAPON_IDS) {
+    const { player, results, run } = duel();
+    player.weapon = weapon;
+    const held = () => ({ ...IDLE, charge: true });
+    run(1 / 60, once('strong', { charge: true }));
+    const { hold, windup } = player.timing;
+    assert.ok(hold !== undefined && hold > 0.1 && hold < windup - 0.2, `${weapon} holds at ${hold} of ${windup}`);
+    run(hold + 0.2, held);
+    assert.deepEqual([player.gathering, player.time], [true, hold], weapon);
+    assert.equal(choosePose(player, 0, 0).upper[0].clip, `${swingClip('strong', weapon, false)}_charge`);
+    // Let go, the blow comes after the rest of the windup.
+    run(windup - hold - 0.03);
+    assert.deepEqual([player.gathering, player.attackPhase, results], [false, 'windup', []], weapon);
+    run(0.3);
+    assert.deepEqual(results, ['hit'], weapon);
+  }
+  // A button let go before the mark changes nothing.
+  const tap = duel();
+  tap.run(1 / 60, once('strong', { charge: true }));
+  tap.run(tap.player.timing.windup);
+  assert.deepEqual([tap.player.charge, tap.player.attackPhase], [0, 'active']);
+});
+
 test('a roll passes through a swing, standing still does not', () => {
   const windup = ATTACKS.light1.windup * FIGHTERS.sentry.windup;
   const still = duel();

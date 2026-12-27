@@ -167,7 +167,8 @@ such times into `config.ts`. A slow weapon or enemy only stretches the windup an
 
 One blow flows into the next by two optional marks of a swing. `chain`: a blow of the player that comes out of another blow
 or a roll starts here and not at `start` (enemies keep the whole windup, to be read). `move`: from here a held stick walks
-out of the swing. `next` sits where the pack's series hands over, just after `hit_end`, and the blade does not stop
+out of the swing. `hold` (the strong attacks): a button still held there makes the swing wait while `<clip>_charge`, a second
+of gathering force, plays. `next` sits where the pack's series hands over, just after `hit_end`, and the blade does not stop
 there (see the passages below). A light attack may also begin at the
 mark `move` of a roll. Only the sword's clips are tuned this way so far.
 

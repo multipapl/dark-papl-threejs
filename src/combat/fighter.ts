@@ -52,6 +52,7 @@ export class Fighter {
   time = 0; // seconds in the current state
   attack: AttackName = 'light1';
   charge = 0; // 0..1
+  gathering = false; // the strong attack is held at its mark "hold", the charge grows
   chained = false; // the swing came straight out of another blow or a roll: it starts at its mark "chain"
   blocking = false;
   sinceHit = Infinity;
@@ -107,6 +108,7 @@ export class Fighter {
     return {
       ...attack,
       windup: (this.chained ? times.chained : attack.windup) * weapon.time * this.stats.windup,
+      hold: times.hold === undefined ? undefined : times.hold * weapon.time * this.stats.windup,
       recovery: attack.recovery * weapon.time,
       cancel: attack.cancel * weapon.time,
       move: attack.move * weapon.time,
@@ -308,6 +310,7 @@ export class Fighter {
     this.state = state;
     this.time = 0;
     this.charge = 0;
+    this.gathering = false;
     this.chained = false;
     this.blocking = false;
     this.tail = undefined;
@@ -348,12 +351,14 @@ export class Fighter {
     const before = this.time;
     this.time += dt;
 
-    // A held strong attack waits at the top of the swing.
+    // Held past its mark "hold", a strong swing waits there for the rules, and the picture plays the gathering of force.
+    this.gathering = false;
     if (this.state === 'attack' && this.attack === 'strong' && intent.charge && this.charge < 1) {
-      const { windup } = this.timing;
-      if (before < windup && this.time >= windup) {
-        this.time = before;
+      const { hold } = this.timing;
+      if (hold !== undefined && before <= hold && this.time >= hold) {
+        this.time = hold;
         this.charge = Math.min(this.charge + dt / COMBAT.chargeTime, 1);
+        this.gathering = true;
       }
     }
     if (this.state === 'tonic' && before < TONIC.at && this.time >= TONIC.at) {
@@ -523,7 +528,7 @@ export class Fighter {
       if (!this.threw && this.time <= THROW.at) face = intent.face ?? intent.move;
     } else if (this.attackPhase === 'windup' && this.time < this.timing.windup * COMBAT.aimPart) {
       face = intent.face ?? intent.move;
-      turnRate = COMBAT.attackTurnRate;
+      turnRate = this.gathering ? COMBAT.chargeTurnRate : COMBAT.attackTurnRate;
     }
     // A blow out of a roll does not stop dead: the run of the roll dies away in its windup, under the step of the blow.
     if (state === 'attack' && this.entry > 0) {

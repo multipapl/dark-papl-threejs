@@ -73,8 +73,11 @@ placeholders, add each new one there.
   Placeholder clips came from an Unreal course; check their licences before anything is published.
 - **First the feel of the classic, then our own.** We bring the base mechanics to where the genre's best stand, one good fight
   first, and only then throw out, add and change.
-- **Few animations, each polished.** Three kinds of weapon: balanced, slow and heavy, quick and light. A new clip or weapon comes in only when the ones we have feel good. Variety
-  comes from situations, enemies, levels and the world, not from the number of moves.
+- **Few animations, each polished.** Three move sets for weapons and no more: balanced, slow and heavy, quick and light. A move
+  set may have any number of weapons that look different. Variety comes from situations, enemies, levels and the world, not
+  from the number of moves.
+- **A cold world with warm accents.** What the player should notice is warm.
+- **A pickup is seen from any distance.** If it should be hidden, the level hides it: a column, a wall, a corner.
 - **Look matters as much as feel**, but it comes after the base mechanics.
 - **Weapons look real, not cartoonish**: PBR, metal that shines, wood that is wood, true proportions, a grip that fits the
   hand. The paper-like characters, Thorn and the Bell Maul are older placeholders.

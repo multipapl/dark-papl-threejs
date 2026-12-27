@@ -15,6 +15,15 @@ export type Pose = {
   upper: Sample[];
 };
 
+const LOOPS = new Set(['idle', 'idle_2h', 'block', 'sit']); // played `at` a running time, they start over
+
+/** The moment of its clip a sample shows. Past its end a clip holds the last pose, only a loop goes round. */
+export function clipTime(sample: Sample, duration: number): number {
+  if ('loop' in sample) return (sample.loop * duration) % duration;
+  // A mark at the very end is rounded and may be a hair past the clip: that must not show the first frame.
+  return LOOPS.has(sample.clip) ? sample.at % duration : Math.min(sample.at, duration);
+}
+
 type Part = { clip: string; from: number; to: number }; // seconds inside the clip
 
 const marked = (clip: string): Part => {

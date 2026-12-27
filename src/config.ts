@@ -143,7 +143,7 @@ export const TONIC = { ...use('drink'), heal: 55, speed: 0.35 };
 
 export const ENEMY = {
   sight: 9, // in front of it, with nothing in between
-  hearing: 3.5, // all around
+  hearing: 3.5, // all around, of somebody running: in proportion for other speeds, nothing of somebody standing
   viewAngle: 1.3, // to each side
   patience: 5, // seconds without seeing the player before it gives up
   leash: 20, armReach: 1, waitDistance: 2.8, minPause: 0.6, maxPause: 2, throwFrom: 4, strongChance: 0.3, comboChance: 0.4, guardChance: 0.35,

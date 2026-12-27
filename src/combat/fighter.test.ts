@@ -6,9 +6,10 @@ import { createPhysics } from '../core/physics.ts';
 import { separate } from '../game.ts';
 import { WEAPON_IDS, type WeaponId } from '../items.ts';
 import { addBox } from '../world/level.ts';
+import { EnemyBrain } from './enemy-brain.ts';
 import { Fighter, type Clash, type HitResult, type Intent } from './fighter.ts';
 import { findTarget, switchTarget } from './lock-on.ts';
-import { choosePose, moveClip, partOf } from '../characters/moves.ts';
+import { choosePose, clipTime, moveClip, partOf } from '../characters/moves.ts';
 import { MARKS, moveMark, pairTimes, swing, swingClip } from '../marks.ts';
 
 const physics = await createPhysics();
@@ -731,4 +732,37 @@ test('sitting by a fire: turned to it and out of it, out of reach, and the stick
   run(0.1);
   player.standUp();
   assert.equal(player.state, 'free', 'barely bent');
+});
+
+test('past its end a clip holds its last pose, only a loop goes round', () => {
+  const end = Math.fround(1.4166666); // a mark rounded to 1.4167 lies past it
+  assert.equal(clipTime({ clip: 'sit_down', weight: 1, at: 1.4167 }, end), end);
+  assert.equal(clipTime({ clip: 'idle', weight: 1, at: 2.5 }, 2), 0.5);
+  assert.equal(clipTime({ clip: 'walk_f', weight: 1, loop: 1.25 }, 2), 0.5);
+});
+
+test('a sentry with its back turned hears a run, but is walked up on and struck from behind', () => {
+  const ways = { walk: [0.35, false], run: [1, false], sprint: [1, true] } as const;
+  const struck = Object.entries(ways).map(([way, [stick, sprint]]) => {
+    let count = 0;
+    for (let i = 0; i < 20; i++) {
+      const { player, enemy, run } = duel();
+      enemy.reset([0, 0.05, 6]);
+      player.reset([(i - 10) * 0.03, 0.05, -i * 0.05]); // never quite the same way up
+      const brain = new EnemyBrain(enemy, physics); // where it stands and looks now is its post
+      for (let step = 0; step < 600 && player.state === 'free' && player.alive; step++) {
+        const to = enemy.character.position.clone().sub(player.character.position).setY(0);
+        const close = to.length() < COMBAT.backstabRange - 0.05;
+        // A sprint would give the running attack, so it is let go just before the blow.
+        const fast = sprint && to.length() > 2;
+        run(PHYSICS.step, () => ({ move: to.normalize().multiplyScalar(stick), sprint: fast, prey: [enemy], action: close ? 'light' : undefined }), () => brain.think(PHYSICS.step, player, []));
+      }
+      if (enemy.state === 'executed') count++;
+      enemy.reset([30, 0.05, 30]); // out of the way of the next one
+      player.reset([-30, 0.05, 30]);
+    }
+    return [way, count] as const;
+  });
+  const { walk, run, sprint } = Object.fromEntries(struck);
+  assert.ok(walk >= 18 && run <= 2 && sprint <= 2, JSON.stringify(struck));
 });

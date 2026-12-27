@@ -5,7 +5,7 @@ import type { Fighter } from '../combat/fighter.ts';
 import { CHEATS, RAGDOLL } from '../config.ts';
 import type { WeaponId } from '../items.ts';
 import type { BodyId, Models, Socket } from './models.ts';
-import { choosePose, footwork, ROLL_OUT_STEPS, type Sample } from './moves.ts';
+import { choosePose, clipTime, footwork, ROLL_OUT_STEPS, type Sample } from './moves.ts';
 import { Ragdoll, readBones, readSkeleton, type Skeleton } from './ragdoll.ts';
 
 const FLASH_TIME = 0.15;
@@ -174,8 +174,7 @@ export class Body {
       total += sample.weight;
       const part = sample.weight / total;
       const clip = this.models.clips.get(sample.clip)!;
-      const time = 'at' in sample ? sample.at : sample.loop * clip.duration;
-      const at = 'at' in sample && sample.at <= clip.duration ? time : time % clip.duration;
+      const at = clipTime(sample, clip.duration);
       for (const { bone, legs: isLeg } of this.bones) {
         if (isLeg !== legs) continue;
         bone.quaternion.slerp(turn.fromArray(clip.turns.get(bone.name)!.evaluate(at)), part);

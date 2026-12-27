@@ -70,7 +70,8 @@ export class EnemyBrain {
 
     // One that gave up goes half of the way home before it notices anybody, or it would change its mind every step.
     const settled = toHome.length() < ENEMY.leash / 2;
-    const inView = this.self.character.forward.angleTo(toPlayer) < ENEMY.viewAngle || range < ENEMY.hearing;
+    const heard = range < (ENEMY.hearing * player.character.speed) / player.stats.moveSpeed; // a walk carries less far
+    const inView = this.self.character.forward.angleTo(toPlayer) < ENEMY.viewAngle || heard;
     const wasAlerted = this.alerted;
     if (!player.alive || toHome.length() > ENEMY.leash || (this.sinceSeen > ENEMY.patience && this.self.sinceHit > ENEMY.patience)) this.alerted = false;
     else if (settled && ((this.seen && inView) || this.self.sinceHit < 1)) this.alerted = true;

@@ -18,7 +18,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Block and guard break | Block with little stamina left: the guard breaks |
 | Enemies that aim | Walk or run round a sentry while it swings: it turns after you until just before the blade, as fast as its weapon lets it. Roll, block, parry or step out of reach |
 | Parry and riposte | Parry just before the hit lands, then light attack within 1.4 m in front of it: a paired blow, three times the damage of a light one. The same after breaking a guard. Any other swing on an open enemy is still critical |
-| Backstab | Light attack from close behind, standing, walking or running up, also while it swings, drinks or throws, not while it dodges: a paired blow. Either it dies, or it lies and gets up and cannot be hurt until it stands. It needs 1.9 m of floor behind it, or it is an ordinary swing. A sprint gives the running attack. The classic way, only with the stick let go: debug panel, COMBAT, "backstab: stick let go". A strong swing from behind still does triple damage |
+| Backstab | Walk up from behind (slight tilt of the stick: a run is heard, the keyboard has no walk) and press light attack close behind, also while it swings, drinks or throws, not while it dodges: a paired blow. Either it dies, or it lies and gets up and cannot be hurt until it stands. It needs 1.9 m of floor behind it, or it is an ordinary swing. A sprint gives the running attack. The classic way, only with the stick let go: debug panel, COMBAT, "backstab: stick let go". A strong swing from behind still does triple damage |
 | Poise | A light hit does not always interrupt a sentry, the maul does |
 | Moves of each weapon | With one hand every weapon swings its own way (dagger and sword share the first two cuts), with both hands they share one. The body goes exactly as far as the feet step |
 | A blow on a shield | Hit a sentry that holds its shield up: a light, running or rolling swing bounces back, a strong one does not. Block with your own shield and answer at once |
@@ -26,7 +26,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | A swing that is not taken back | Trade blows: hit a sentry when its blade is all but coming, the swing still lands and it reels after. The same for you |
 | Hit reactions | Get hit from the front, the side or behind: each reads differently, a heavy blow pushes further |
 | Lock-on | Lock, then flick the right stick to change the target |
-| Enemies | They notice you in front of them at 9 m, behind their back only at 3.5 m, never through a wall. They follow you round corners and up stairs, and go home if they lose you |
+| Enemies | They see you in front of them at 9 m. Behind their back they only hear you, by your speed: a run at 3.5 m, a sprint at 5.7 m, a walk at 1.3 m, standing not at all. Never through a wall. They follow you round corners and up stairs, and go home if they lose you |
 | Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |
 | Limp corpses | Kill a sentry and run or roll through it: it catches on the legs, drags a few steps and slides off. Kick one down stairs or off a ledge, the yard behind the beacon has both. Debug panel, RAGDOLL: how heavy, how hard the blow pushes (for those killed afterwards) |
 | Beacon | Rest: you turn to the fire and sit while the menu is open; it heals, refills tonics, brings enemies back, opens levelling. Leave and push the stick to get up sooner |

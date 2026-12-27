@@ -14,7 +14,7 @@ The exported file goes to `public/assets/<category>/<asset-name>.glb`.
 Characters are rebuilt from `raw/` and exported by the scripts in `tools/`. Do not edit their .blend files by hand: the
 next rebuild overwrites them.
 
-A weapon is made from `raw/` once (`tools/build-weapons.sh`), then its .blend is a working file. Its hitbox is a capsule
+A weapon is made from `raw/` once (`tools/build-weapons.sh`; the bardiche was modelled by `glaive/model.py`), then its .blend is a working file. Its hitbox is a capsule
 between the empties `hitbox_start` and `hitbox_end`. In the N panel, Dark Papl tab: its radius and "Save and send to the game".
 
 `characters/clips/clips.blend` is the opposite, a working file edited by hand. All characters share one
@@ -29,9 +29,9 @@ skeleton, so all animations are there.
 - A new animation: `sh tools/add-clip.sh <name> <file.FBX>`, then say when it plays in `src/characters/moves.ts`.
 - A walk or run (`walk`, `run`, `guard_walk`, `walk_2h`, `run_2h`, each with `_f`, `_b`, `_l`, `_r`, and `_bl`, `_br`: sideways with the hips
   turned back; `sprint` and `sprint_2h` only `_f`) is one loop on the spot that starts and ends in the same pose.
-- The clips of the pack "Simple Sword and Shield" are in `characters/clips/raw/simple-sword-shield/`, `import.py` there says how they came in.
   The export measures how far it really goes and the game steps at that rate, so a new clip needs no numbers. "feet, m/s" on the
   debug panel below "speed, m/s" means the clip is too slow for that speed.
+- The clips of the pack "Simple Sword and Shield" are in `characters/clips/raw/simple-sword-shield/`, `import.py` there says how they came in.
 - The `_twist_` bones of the arms turn by themselves (`tools/twist.py`), so shoulders and wrists do not wring.
   Do not key them.
 - Old copies are in `.old/`.

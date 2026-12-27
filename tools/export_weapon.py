@@ -18,7 +18,7 @@ def export(project):
             file.write('{\n' + ',\n'.join(f'  {json.dumps(n)}: {json.dumps(h)}' for n, h in known.items()) + '\n}\n')
     for o in bpy.data.objects: o.select_set(o.type == 'MESH')
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=out, export_animations=False, use_selection=True)
+    bpy.ops.export_scene.gltf(filepath=out, export_animations=False, use_selection=True, export_image_format='JPEG', export_image_quality=90)
     print('WEAPON', name, os.path.getsize(out) // 1024, 'KB')
 
 if __name__ == '__main__': export(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

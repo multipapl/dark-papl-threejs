@@ -26,7 +26,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Beacon | Rest: heals, refills tonics, brings enemies back, opens levelling |
 | Motes and the remnant | Die, then return to the ring of light. Die again first and they are gone |
 | Levels | At a beacon: Body, Breath, Force |
-| Five weapons | Sword from the start. Thorn: over the beacon. Hewer: under the upper floor of the workshop. Bell Maul: the undercroft. Leaf Glaive: under the bell. Or "All weapons" on the debug panel |
+| Five weapons | Sword from the start. Thorn: over the beacon. Hewer: under the upper floor of the workshop. Bell Maul: the undercroft. Crescent Bardiche: under the bell. Or "All weapons" on the debug panel |
 | Two weapon slots, items | Switch with the D-pad, choose in the equipment menu |
 | Thrown shards | A light on the ground near the start gives 4, enemies sometimes drop 2 |
 | Saving | Reload the page in a fight: same place, same health, but enemies are back |

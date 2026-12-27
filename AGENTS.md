@@ -20,7 +20,7 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 
 Playable in the Bell Foundry, a level blocked out in Blender without art: full melee combat, enemies, and the loop around it (earn
 motes, die, go back for them, level up at a beacon, saved between visits), five weapons, thrown
-shards, pickups and an equipment menu. Low-poly characters and weapons with placeholder animations. No
+shards, pickups and an equipment menu. Realistic PBR weapons, paper-like placeholder characters and mostly placeholder animations. No
 sound yet.
 
 `docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
@@ -72,6 +72,8 @@ placeholders, add each new one there.
   it, and Tripo can rig to it. Clips made for another skeleton are retargeted to it in Blender.
   Placeholder clips came from an Unreal course; check their licences before anything is published.
 - **Look matters as much as feel**, but it comes after the base mechanics.
+- **Weapons look real, not cartoonish**: PBR, metal that shines, wood that is wood, true proportions, a grip that fits the
+  hand. The paper-like characters, Thorn and the Bell Maul are older placeholders.
 
 ## Controls
 

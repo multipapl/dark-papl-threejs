@@ -7,15 +7,15 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addGlowSprite, addGroundLayer, getMarkAssets, makeTexture } from './ground-mark.ts';
 
-/** Visual and physical tuning for the Foundryman's Brazier beacon (`public/assets/props/beacon.glb`). */
+/** Visual and physical tuning for the Foundryman's Brazier beacon (`public/assets/props/beacon.glb`, 1.3x scale). */
 const BEACON = {
   lightColor: 0xff8228, poolColor: 0xc25410, haloColor: 0xff9438,
-  lightPos: [0, 0.72, 0] as Vector3Tuple, lightIntensity: 14.5, lightDistance: 14, lightDecay: 1.85,
-  colliderRadius: 0.56, colliderHalfHeight: 0.8,
-  sootSize: 1.18, sootY: 0.014, poolSize: 4.0, farHaloMinPx: 22, farHaloLift: 0.16,
-  fireFile: 'beacon-fire.webp', fireCols: 8, fireRows: 8, fireFrames: 64, fireFps: 24,
-  firePos: [0, 0.28, 0] as Vector3Tuple, fireWidth: 0.68, fireAspect: 1.08, fireGain: 0.92,
-  sparkCount: 10, sparkHeight: 1.35, flareDecay: 0.76, calmStrength: 0.18,
+  lightPos: [0, 1.05, 0] as Vector3Tuple, lightIntensity: 20.5, lightDistance: 16, lightDecay: 1.85,
+  colliderRadius: 0.72, colliderHalfHeight: 0.85,
+  sootSize: 1.56, sootY: 0.014, poolSize: 5.2, farHaloMinPx: 22, farHaloLift: 0.18,
+  fireFile: 'beacon-fire.webp', fireCols: 8, fireRows: 8, fireFrames: 64, fireFps: 18,
+  firePos: [0, 0.28, 0] as Vector3Tuple, fireWidth: 1.12, fireAspect: 1.18, fireGain: 0.96,
+  sparkCount: 12, sparkHeight: 1.75, flareDecay: 0.76, calmStrength: 0.18,
 };
 
 export type BeaconVisual = {
@@ -70,7 +70,9 @@ function makeFireMat(phase: number): ShaderMaterial {
         float p = mod(uPhase, uFrames), i0 = floor(p);
         vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
         vec3 col = mix(texture2D(uMap, frameUv(i0, uv)).rgb, texture2D(uMap, frameUv(mod(i0 + 1.0, uFrames), uv)).rgb, fract(p)) * uStrength;
-        col *= smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x) * smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.84, vUv.y);
+        float edgeX = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
+        float baseMask = 1.0 - smoothstep(0.68, 0.96, abs(vUv.x - 0.5) * 2.0 + (1.0 - smoothstep(0.0, 0.30, vUv.y)) * 0.16);
+        col *= edgeX * baseMask * smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
         float lum = max(col.r, max(col.g, col.b));
         if (lum < 0.008) discard;
         gl_FragColor = vec4(col, lum);
@@ -99,8 +101,8 @@ function makeSparks() {
   const step = (dt: number, mul: number) => {
     for (let i = 0; i < n; i++) {
       const t = (life[i] = (life[i] + dt * speed[i] * mul) % 1);
-      const a = i * 2.399 + t * 2.4, r = (0.08 + ((i * 19) % 10) * 0.022) * (0.7 + t * 1.3);
-      pos.set([Math.cos(a) * r, BEACON.firePos[1] + 0.08 + Math.pow(t, 0.88) * BEACON.sparkHeight, Math.sin(a) * r], i * 3);
+      const a = i * 2.399 + t * 2.4, r = (0.12 + ((i * 19) % 10) * 0.032) * (0.7 + t * 1.2);
+      pos.set([Math.cos(a) * r, BEACON.firePos[1] + 0.18 + Math.pow(t, 0.88) * BEACON.sparkHeight, Math.sin(a) * r], i * 3);
       alpha[i] = Math.sin(t * Math.PI);
     }
     posAttr.needsUpdate = alphaAttr.needsUpdate = true;
@@ -119,7 +121,7 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
   const track = <T extends { dispose: () => void }>(item: T): T => (disposables.push(item), item);
   const soot = addGroundLayer(group, getSootTex(), BEACON.sootSize, 0xffffff, 0.82, false, BEACON.sootY);
   const pool = addGroundLayer(group, assets.glowTex, BEACON.poolSize, BEACON.poolColor, 0.16, true, 0.015);
-  const farHalo = addGlowSprite(assets.glowTex, BEACON.haloColor, 1.3, 1.1, 0.11, BEACON.farHaloMinPx, BEACON.farHaloLift);
+  const farHalo = addGlowSprite(assets.glowTex, BEACON.haloColor, 1.65, 1.4, 0.11, BEACON.farHaloMinPx, BEACON.farHaloLift);
   farHalo.position.set(...BEACON.lightPos);
   track(soot.mat); track(pool.mat); track(farHalo.material);
   group.add(farHalo);
@@ -154,7 +156,7 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
 
   const fireH = BEACON.fireWidth * BEACON.fireAspect;
   const fireGeo = track(new PlaneGeometry(BEACON.fireWidth, fireH));
-  fireGeo.translate(0, fireH * 0.42, 0);
+  fireGeo.translate(0, fireH * 0.48, 0);
   const fireOffsets = [0, 23.7];
   const fireMats = fireOffsets.map((offset, i) => {
     const mat = track(makeFireMat(offset)), plane = new Mesh(fireGeo, mat);

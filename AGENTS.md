@@ -20,8 +20,8 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 
 Playable in the Bell Foundry, a level blocked out in Blender without art: full melee combat, enemies, and the loop around it (earn
 motes, die, go back for them, level up at a beacon, saved between visits), five weapons, thrown
-shards, pickups and an equipment menu. Realistic PBR weapons, paper-like placeholder characters and mostly placeholder animations. No
-sound yet.
+shards, pickups and an equipment menu. Realistic PBR weapons, paper-like placeholder characters and mostly placeholder animations. Basic
+spatial sound effects and ambience (generated takes, still to be culled).
 
 `docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
 up to date when a mechanic is finished, with a way to try it: the owner does not want to miss things
@@ -135,6 +135,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 
 - `src/main.ts`: creates everything and wires it together. No game logic here.
 - `src/game.ts`: the rules: who hits whom, lock-on, beacons, motes, death.
+- `src/audio.ts`: Web Audio spatial effects and ambience, driven by fighter state and game events.
 - `src/items.ts`: every weapon and consumable, as data. A weapon multiplies the numbers of `ATTACKS`.
 - `src/game-menus.ts`: what the beacon and equipment menus contain.
 - `src/progress.ts`: what outlives a death or a reload, and the save format (in `localStorage`).

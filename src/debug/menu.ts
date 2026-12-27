@@ -1,3 +1,4 @@
+import { AUDIO } from '../audio.ts';
 import { footwork } from '../characters/moves.ts';
 import { CHEATS, FIGHTERS, ROLL } from '../config.ts';
 import type { Game } from '../game.ts';
@@ -29,6 +30,8 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     cheats.add({ give: () => WEAPON_IDS.forEach((weapon) => game.progress.take({ weapon })) }, 'give').name('All weapons');
     cheats.add({ erase: eraseSave }, 'erase').name('Erase save');
     cheats.add(CHEATS, 'timeScale', 0.05, 1.5, 0.05);
+
+    gui.addFolder('AUDIO').add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
 
     gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
 

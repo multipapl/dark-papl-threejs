@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, type Group, type Mesh, type Scene, type Vector3Tuple } from 'three';
+import type { SoundEvent } from './audio.ts';
 import { canSee, EnemyBrain } from './combat/enemy-brain.ts';
 import { Fighter, type HitResult } from './combat/fighter.ts';
 import { findTarget, switchTarget } from './combat/lock-on.ts';
@@ -11,7 +12,7 @@ import type { FollowCamera } from './core/follow-camera.ts';
 import type { Input } from './core/input.ts';
 import type { Menu } from './core/menu.ts';
 import { beaconMenu, mainMenu } from './game-menus.ts';
-import { describeLoot, type Loot } from './items.ts';
+import { describeLoot, type Loot, type WeaponId } from './items.ts';
 import type { Progress } from './progress.ts';
 import { createLevel, createPickup, createRemnant, type Level, type Spot } from './world/level.ts';
 import type { Mover } from './world/mover.ts';
@@ -31,6 +32,7 @@ export class Game {
   readonly progress: Progress;
   readonly save: () => void;
   readonly projectiles: Projectiles;
+  onSound?: (event: SoundEvent) => void;
   private pickups: Pickup[];
   private scene: Scene;
   private sinceSave = 0;
@@ -168,19 +170,31 @@ export class Game {
 
   private resolveHits(dt: number): void {
     const enemies = this.enemies.map((enemy) => enemy.fighter);
-    if (this.player.threw) this.projectiles.throw(this.player, this.target);
-    for (const enemy of enemies) if (enemy.threw) this.projectiles.throw(enemy, this.player);
+    if (this.player.threw) {
+      this.projectiles.throw(this.player, this.target);
+      this.onSound?.({ kind: 'throw', at: this.player.character.position });
+    }
+    for (const enemy of enemies) {
+      if (!enemy.threw) continue;
+      this.projectiles.throw(enemy, this.player);
+      this.onSound?.({ kind: 'throw', at: enemy.character.position });
+    }
     const hits = this.projectiles.step(dt, (owner) => (owner === this.player ? enemies : [this.player]));
-    hits.forEach((hit) => this.react(hit));
+    hits.forEach((hit) => this.react(hit, this.fighters.find((f) => f.sinceHit === 0)?.character.position ?? this.player.character.position));
 
     for (const { fighter } of this.enemies) {
-      if (this.player.cut.length && canSee(this.physics, this.player, fighter)) this.react(this.player.tryHit(fighter));
-      if (fighter.cut.length && canSee(this.physics, fighter, this.player)) this.react(fighter.tryHit(this.player));
+      if (this.player.cut.length && canSee(this.physics, this.player, fighter)) {
+        this.react(this.player.tryHit(fighter), fighter.character.position, this.player.weapon, fighter.state === 'guardBreak');
+      }
+      if (fighter.cut.length && canSee(this.physics, fighter, this.player)) {
+        this.react(fighter.tryHit(this.player), this.player.character.position, fighter.weapon, this.player.state === 'guardBreak');
+      }
     }
   }
 
-  private react(result: HitResult): void {
+  private react(result: HitResult, at: Vector3, weapon?: WeaponId, broken = false): void {
     if (result === 'missed') return;
+    this.onSound?.({ kind: 'hit', result, at, weapon, broken });
     const heavy = result === 'critical' || result === 'parried';
     this.hitStop = IMPACT.hitStop * (heavy ? 2 : 1);
     this.view.shake(IMPACT.shake * (heavy ? 2 : 1));
@@ -261,12 +275,14 @@ export class Game {
     if (this.interaction === 'remnant') {
       this.progress.recover();
       this.placeRemnant();
+      this.onSound?.({ kind: 'motes', at: this.player.character.position });
       this.save();
     } else if (this.interaction === 'pickup' && pickup) {
       this.progress.take(pickup.loot);
       if (pickup.id) this.progress.taken.push(pickup.id);
       this.pickups = this.pickups.filter((item) => item !== pickup);
       this.scene.remove(pickup.mesh);
+      this.onSound?.({ kind: 'pickup', at: pickup.mesh.position });
       this.message = { text: describeLoot(pickup.loot), age: 0 };
       this.save();
     } else if (this.interaction === 'beacon') {
@@ -281,6 +297,7 @@ export class Game {
     const works = isDoor ? mover.forward.dot(this.player.character.position.clone().sub(mover.at)) > 0 : this.progress.opened.includes(mover.id);
     if (works) {
       mover.up = !mover.up;
+      if (isDoor) this.onSound?.({ kind: 'door', at: mover.at });
       this.remember(mover);
     } else {
       this.message = { text: isDoor ? 'Does not open from this side' : 'The lift does not answer', age: 0 };
@@ -293,6 +310,7 @@ export class Game {
     this.player.restore();
     this.player.character.halt();
     this.resetEnemies();
+    this.onSound?.({ kind: 'beacon', at: new Vector3(...this.level.beacons[beacon].position) });
     this.menu = beaconMenu(this);
   }
 

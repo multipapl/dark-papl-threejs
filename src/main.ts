@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, Scene, WebGLRenderer } from 'three';
+import { GameAudio } from './audio.ts';
 import { Body } from './characters/body.ts';
 import { Mannequin } from './characters/mannequin.ts';
 import { loadModels } from './characters/models.ts';
@@ -35,6 +36,8 @@ const level = onTestGround ? undefined : await loadLevel('bell-foundry', scene, 
   return undefined;
 });
 const game = new Game(scene, physics, input, view, progress, save, level);
+const audio = new GameAudio();
+game.onSound = (event) => audio.handle(event);
 const models = await loadModels().catch((error) => console.warn('No models, showing box mannequins instead.', error));
 const bodies = [{ fighter: game.player, body: 'mannequin' as const }, ...game.enemies].map(({ fighter, body }) =>
   models ? new Body(fighter, models, body) : new Mannequin(fighter),
@@ -68,6 +71,7 @@ function render(alpha: number, frameTime: number) {
   for (const body of bodies) body.update(frameTime);
   view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
   view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this
+  audio.update(game, view.camera, frameTime);
   environment.follow(game.player.character.object.position);
   updateHitboxes();
   updateHud();

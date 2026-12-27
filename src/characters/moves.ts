@@ -79,7 +79,7 @@ export function footwork(fighter: Fighter): { rate: number; speed: number } {
 }
 
 /** The part of a pair of steps closest to the getting up at the end of a roll, so the walk or run grows out of it. */
-export const ROLL_OUT_STEPS = 0.05;
+export const ROLL_OUT_STEPS = 0.3;
 
 /** Standing, walking and running in any direction. `steps` counts the pairs of steps made, `clock` is seconds. */
 function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, clock: number): Sample[] {

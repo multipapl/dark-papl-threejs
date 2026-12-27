@@ -11,7 +11,7 @@ const TWO_HANDS: Grip = { light: ['light1_2h', 'light2_2h', 'rolling_2h'], stron
 const moves = (oneHand: Omit<Grip, 'parry'>): MoveSet => ({ oneHand: { ...oneHand, parry: 'guard_parry' }, twoHands: TWO_HANDS });
 
 /** Balanced: a wide cut, the backhand back, a turning finisher. */
-const SWORD = moves({ light: ['attack_a1', 'attack_a2', 'attack_b3a'], strong: 'attack_slam', running: 'attack_run_thrust', rolling: 'attack_d1' });
+const SWORD = moves({ light: ['attack_a1', 'attack_a2', 'attack_a3'], strong: 'attack_slam', running: 'attack_run_thrust', rolling: 'attack_d1' });
 /** Quick and short: the same two tight cuts and a stab. */
 const DAGGER = moves({ light: ['attack_a1', 'attack_a2', 'attack_thrust'], strong: 'attack_stab', running: 'attack_run_thrust', rolling: 'attack_a2' });
 /** Wide and heavy: low sweeps with the whole body. */

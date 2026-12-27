@@ -80,14 +80,25 @@ export class Body {
     this.lastTime = fighter.time;
     this.sinceCut += dt;
 
+    const cut = this.sinceCut === dt;
     this.apply(pose.lower, true);
     this.apply(pose.upper, false);
     const t = Math.min(this.sinceCut / pose.fade, 1);
     if (t === 1) return;
     const left = 1 - t * t * (3 - 2 * t);
     for (const { bone, from, placeFrom } of this.bones) {
-      bone.quaternion.slerp(from, left);
-      bone.position.lerp(placeFrom, left);
+      if (!pose.flows) {
+        bone.quaternion.slerp(from, left);
+        bone.position.lerp(placeFrom, left);
+        continue;
+      }
+      // A blade that waits for the fade stands still: keep what is left between the old pose and the new clip instead.
+      if (cut) {
+        from.multiply(turn.copy(bone.quaternion).invert());
+        placeFrom.sub(bone.position);
+      }
+      bone.quaternion.premultiply(turn.identity().slerp(from, left));
+      bone.position.addScaledVector(placeFrom, left);
     }
   }
 

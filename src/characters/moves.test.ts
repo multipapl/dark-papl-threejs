@@ -18,9 +18,11 @@ test('a swing never plays backwards and cuts exactly while the hit is active, wi
         const clip = swingClip(attack, weapon, twoHanded);
         assert.ok(CLIP_NAMES.includes(clip), clip);
         const timing = { ...ATTACKS[attack], ...swing(clip), windup: 1 }; // a slow enemy
-        const at = (time: number) => swingTime({ attack, weapon, twoHanded, timing, time });
-        const total = 1 + timing.active + timing.recovery;
-        for (let t = 0; t < total; t += 0.01) assert.ok(at(t + 0.01) > at(t), `${clip} at ${t}`);
+        for (const chained of [false, true]) {
+          const at = (time: number) => swingTime({ attack, weapon, twoHanded, timing, time, chained });
+          for (let t = 0; t < 1 + timing.active + timing.recovery; t += 0.01) assert.ok(at(t + 0.01) > at(t), `${clip} at ${t}`);
+        }
+        const at = (time: number) => swingTime({ attack, weapon, twoHanded, timing, time, chained: false });
         const cut = at(1 + timing.active) - at(1);
         assert.ok(cut > 0.1 && cut < 0.3, `${clip} cuts for ${cut}`);
         if (attack !== 'strong') assert.ok(react(`${clip}_recoil`) > 0.3, `${clip} has no recoil`);

@@ -13,8 +13,8 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Stamina | Attack until the green bar is empty: nothing works until it recovers |
 | Roll with safe frames | Roll through a swing. The body is blue while nothing can hit it |
 | Step back | Roll without moving the stick |
-| Light combo, strong attack | Press light again and again: two or three swings, by the weapon; hold strong to charge it |
-| Running and rolling attack | Light attack during a sprint, or right after a roll |
+| Light combo, strong attack | Press light again and again: two or three swings, by the weapon; hold strong to charge it. With the sword each blow comes out of the one before. Hold the stick after a blow and you walk out of it early |
+| Running and rolling attack | Light attack during a sprint, or during a roll or right after it: it comes out of the roll's end |
 | Block and guard break | Block with little stamina left: the guard breaks |
 | Parry and critical hit | Parry just before the hit lands, then attack |
 | Backstab | Light attack from close behind an enemy that is not attacking |

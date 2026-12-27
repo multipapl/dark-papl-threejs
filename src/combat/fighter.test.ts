@@ -9,7 +9,7 @@ import { addBox } from '../world/level.ts';
 import { Fighter, type HitResult, type Intent } from './fighter.ts';
 import { findTarget, switchTarget } from './lock-on.ts';
 import { choosePose, moveClip, partOf } from '../characters/moves.ts';
-import { MARKS, swingClip } from '../marks.ts';
+import { MARKS, swing, swingClip } from '../marks.ts';
 
 const physics = await createPhysics();
 addBox(new Scene(), physics, [40, 1, 40], [0, -0.5, 0], new MeshStandardMaterial());
@@ -343,5 +343,65 @@ test('a run over a flat floor never loses a step', () => {
       const speed = player.character.position.distanceTo(from) / PHYSICS.step;
       if (i > 40) assert.ok(speed > 3.5, `step ${i} at ${speed.toFixed(1)} m/s`);
     }
+  }
+});
+
+test("the player's next blow starts further into its clip, an enemy keeps the whole windup", () => {
+  const { player, enemy } = duel();
+  player.reset([8, 0.05, 0]);
+  enemy.reset([-8, 0.05, 0]);
+  const whole = swing(swingClip('light2', 'sword', false)).windup;
+  for (const fighter of [player, enemy]) {
+    for (let i = 0; i < 300 && fighter.attack !== 'light2'; i++) {
+      fighter.stamina = 100;
+      fighter.step(PHYSICS.step, { move: new Vector3(), action: i % 6 === 0 ? 'light' : undefined });
+    }
+    assert.equal(fighter.attack, 'light2');
+  }
+  assert.ok(player.timing.windup < whole - 0.05, `player ${player.timing.windup} of ${whole}`);
+  assert.equal(enemy.timing.windup, whole * FIGHTERS.sentry.windup);
+});
+
+test('a held stick walks out of the follow-through of a swing, but never out of a blow already asked for', () => {
+  const { player, run } = duel();
+  player.reset([8, 0.05, 0]);
+  const move = new Vector3(1, 0, 0);
+  run(1 / 60, once('light'));
+  const { windup, active, move: from, recovery } = player.timing;
+  assert.ok(from < recovery - 0.05);
+  run(windup + active + from - 0.05, () => ({ ...IDLE, move }));
+  assert.equal(player.state, 'attack');
+  run(0.1, () => ({ ...IDLE, move }));
+  assert.equal(player.state, 'free');
+
+  run(1);
+  run(1 / 60, once('light'));
+  run(1, (i) => ({ move, action: i === 0 || i % 6 ? undefined : 'light' }));
+  assert.notEqual(player.attack, 'light1');
+});
+
+test('a light attack pressed in a roll comes out of its end', () => {
+  const { player, run } = duel();
+  player.reset([8, 0.05, 0]);
+  const move = new Vector3(0, 0, 1);
+  run(ROLL.moveFrom - 3 / 60, (i) => ({ move, action: i === 0 ? 'dodge' : i === 12 ? 'light' : undefined }));
+  assert.equal(player.state, 'roll');
+  run(6 / 60, () => ({ ...IDLE, move }));
+  assert.deepEqual([player.state, player.attack, player.chained], ['attack', 'rolling', true]);
+});
+
+test('every blow of the sword chain reaches somebody standing in front, the travelling last one too', () => {
+  for (const distance of [1.2, 1.8, 2.4]) {
+    const { player, enemy, results, run } = duel();
+    enemy.reset([0, 0.05, distance], Math.PI);
+    enemy.readStats = () => ({ ...FIGHTERS.dummy, health: 9999 });
+    enemy.restore();
+    const blows: string[] = [];
+    run(1.6, (i) => {
+      player.stamina = 100;
+      if (results.length > blows.length) blows.push(player.attack);
+      return { ...IDLE, action: i < 60 && i % 6 === 0 ? 'light' : undefined };
+    });
+    assert.deepEqual(blows, ['light1', 'light2', 'light3'], `from ${distance} m: ${results}`);
   }
 });

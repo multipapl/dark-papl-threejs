@@ -50,6 +50,7 @@ export class Fighter {
   time = 0; // seconds in the current state
   attack: AttackName = 'light1';
   charge = 0; // 0..1
+  chained = false; // the swing came straight out of another blow or a roll: it starts at its mark "chain"
   blocking = false;
   sinceHit = Infinity;
   // About the last blow that met this fighter, on the body or on the shield.
@@ -96,14 +97,16 @@ export class Fighter {
 
   /** The current attack with the weapon, the grip and the fighter's own windup applied. */
   get timing(): Attack {
-    const attack = { ...ATTACKS[this.attack], ...swing(swingClip(this.attack, this.weapon, this.twoHanded)) };
+    const times = swing(swingClip(this.attack, this.weapon, this.twoHanded));
+    const attack = { ...ATTACKS[this.attack], ...times };
     const weapon = WEAPONS[this.weapon];
     const grip = this.twoHanded ? TWO_HANDED : { damage: 1, poise: 1 };
     return {
       ...attack,
-      windup: attack.windup * weapon.time * this.stats.windup,
+      windup: (this.chained ? times.chained : attack.windup) * weapon.time * this.stats.windup,
       recovery: attack.recovery * weapon.time,
       cancel: attack.cancel * weapon.time,
+      move: attack.move * weapon.time,
       damage: attack.damage * weapon.damage * grip.damage,
       poise: attack.poise * weapon.poise * grip.poise,
       stamina: attack.stamina * weapon.stamina,
@@ -144,7 +147,7 @@ export class Fighter {
 
     const before = this.time;
     this.advance(dt, intent);
-    if (this.queued && this.canAct() && this.start(this.queued.action, intent)) this.queued = undefined;
+    if (this.queued && this.canAct(this.queued.action) && this.start(this.queued.action, intent)) this.queued = undefined;
 
     this.blocking = (this.state === 'free' || this.state === 'guardHit') && !!intent.block && this.stamina > 0;
     const { tail } = this;
@@ -302,6 +305,7 @@ export class Fighter {
     this.state = state;
     this.time = 0;
     this.charge = 0;
+    this.chained = false;
     this.blocking = false;
     this.tail = undefined;
     this.movingOut = false;
@@ -356,6 +360,11 @@ export class Fighter {
       this.supplies.shard--;
       this.threw = true;
     }
+    // Out of the follow-through a held stick walks, unless the next blow is already asked for.
+    if (this.state === 'attack' && !this.queued && intent.move.lengthSq() > 0) {
+      const { windup, active, move } = this.timing;
+      if (this.time >= windup + active + move) this.enter('free');
+    }
     if (this.time >= this.duration) {
       const tail = this.rest(before);
       this.enter('free');
@@ -371,8 +380,10 @@ export class Fighter {
     return { clip, at, rate, end: clipEnd(clip), weapon: this.weapon, twoHanded: this.twoHanded };
   }
 
-  private canAct(): boolean {
+  private canAct(action: Action): boolean {
     if (!this.character.grounded) return false;
+    // A blow comes out of the end of a roll, from the moment the body is up and going.
+    if (this.state === 'roll') return this.time >= ROLL.moveFrom && (action === 'light' || action === 'strong');
     if (this.state !== 'attack') return this.state === 'free';
     const { windup, active, cancel } = this.timing;
     return this.time >= windup + active + cancel;
@@ -401,8 +412,11 @@ export class Fighter {
       this.useStamina(PARRY.stamina);
     } else {
       const light = this.chooseLight();
+      const from = this.state;
       this.enter('attack');
       this.attack = action === 'strong' ? 'strong' : light;
+      // Only the player's: whoever has to be read and dodged keeps the whole windup.
+      this.chained = this.kind === 'player' && (from === 'attack' || from === 'roll' || this.attack === 'rolling');
       this.useStamina(this.timing.stamina);
     }
     return true;
@@ -413,6 +427,7 @@ export class Fighter {
       const { next } = ATTACKS[this.attack];
       return next === 'light3' && grip(this.weapon, this.twoHanded).light.length < 3 ? 'light1' : next;
     }
+    if (this.state === 'roll') return 'rolling';
     if (this.sprinting) return 'running';
     return this.sinceRoll < COMBAT.rollFollowUp ? 'rolling' : 'light1';
   }

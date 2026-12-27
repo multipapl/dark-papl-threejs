@@ -25,14 +25,20 @@ export function swingClip(attack: AttackName, weapon: WeaponId, twoHanded: boole
   return moves.light[Number(attack.at(-1)) - 1] ?? moves.light[0];
 }
 
+type SwingMarks = { speed: number; start: number; chain?: number; hit: number; hit_end: number; next: number; move?: number; end: number };
+
+export const swingMarks = (clip: SwingClip): SwingMarks => MARKS[clip];
+
 /** How long the parts of a swing last in the game. */
 export function swing(clip: SwingClip) {
-  const { speed, start, hit, hit_end, next, end } = MARKS[clip];
+  const { speed, start, chain = start, hit, hit_end, next, end, move = end } = swingMarks(clip);
   return {
     windup: (hit - start) / speed,
+    chained: (hit - chain) / speed, // the windup when the swing comes out of another move
     active: (hit_end - hit) / speed,
     recovery: (end - hit_end) / speed,
     cancel: (next - hit_end) / speed, // seconds of recovery before the next action may start
+    move: (move - hit_end) / speed, // seconds of recovery before a held stick walks out
   };
 }
 

@@ -4,12 +4,14 @@ import json
 
 FPS = 60
 SWING = ('start', 'hit', 'hit_end', 'next', 'end')   # next: from here the following move may begin
+# A swing may also have `chain`, where it is entered out of a blow or a roll (before `hit`), and `move`, from where a held
+# stick walks out of it (after `hit_end`).
 DODGE = ('start', 'safe', 'safe_end', 'move', 'end')   # move: from here a held stick takes the body into its walk or run
 PARRY = ('start', 'parry', 'parry_end', 'end')
 REACT = ('start', 'end')   # the length of a blow on a shield, for the one behind it and for the one whose swing bounces
 # The swings that bounce off a shield, each has a recoil of its own: `<name>_recoil`.
 BOUNCE = ('attack_a1', 'attack_a2', 'attack_b1', 'attack_b2', 'attack_b3a', 'attack_thrust', 'attack_d1', 'attack_d2',
-          'attack_run_thrust', 'running', 'light1_2h', 'light2_2h', 'rolling_2h', 'running_2h')
+          'attack_run_thrust', 'running', 'attack_a3', 'light1_2h', 'light2_2h', 'rolling_2h', 'running_2h')
 NEEDED = {
     **{name: SWING for name in BOUNCE}, 'attack_stab': SWING, 'attack_slam': SWING, 'strong_2h': SWING,
     'strong_video': SWING,   # the strong attack made from a generated video, on trial
@@ -31,6 +33,10 @@ def read(actions):
         order = [frames[mark] for mark in needed]
         if any(a >= b for a, b in zip(order, order[1:])): raise SystemExit(f'MARKS: "{name}" needs this order: {", ".join(needed)}')
         if order[0] < 1 or order[-1] > action.frame_range[1]: raise SystemExit(f'MARKS: "{name}" has markers outside of the animation')
+        if needed == SWING:
+            if 'chain' in frames and not order[0] <= frames['chain'] < order[1]: raise SystemExit(f'MARKS: "{name}" needs "chain" between start and hit')
+            if 'move' in frames and not order[2] < frames['move'] <= order[-1]: raise SystemExit(f'MARKS: "{name}" needs "move" between hit_end and end')
+            needed += tuple(mark for mark in ('chain', 'move') if mark in frames)
         if not action.get('speed', 1) > 0: raise SystemExit(f'MARKS: "{name}" needs a speed above zero')
         result[name] = {'speed': round(action.get('speed', 1), 4), **{mark: round(frames[mark] / FPS, 4) for mark in needed}}
     return result

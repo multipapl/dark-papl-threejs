@@ -69,6 +69,7 @@ export type Attack = {
   active: number;
   recovery: number;
   cancel: number; // seconds of recovery before the next action may start
+  move: number; // seconds of recovery before a held stick walks out of it
   damage: number;
   poise: number;
   stamina: number;
@@ -78,7 +79,7 @@ export type Attack = {
 export const ATTACKS = {
   light1: { ...swing('attack_a1'), damage: 22, poise: 14, stamina: 18, next: 'light2' },
   light2: { ...swing('attack_a2'), damage: 24, poise: 14, stamina: 18, next: 'light3' },
-  light3: { ...swing('attack_b3a'), damage: 24, poise: 14, stamina: 18, next: 'light1' },
+  light3: { ...swing('attack_a3'), damage: 24, poise: 14, stamina: 18, next: 'light1' },
   strong: { ...swing('attack_slam'), damage: 42, poise: 35, stamina: 30, next: 'light1' },
   running: { ...swing('attack_run_thrust'), damage: 30, poise: 24, stamina: 24, next: 'light2' },
   rolling: { ...swing('attack_d1'), damage: 20, poise: 12, stamina: 18, next: 'light2' },

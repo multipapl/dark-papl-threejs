@@ -165,6 +165,12 @@ part of a roll) comes from the markers in `clips.blend`, which the owner moves b
 `src/marks.json` (and the length of every walk and run to `src/strides.json`), `src/marks.ts` turns them into seconds, and both the rules and the picture use them. Do not put
 such times into `config.ts`. A slow weapon or enemy only stretches the windup and recovery.
 
+One blow flows into the next by two optional marks of a swing. `chain`: a blow of the player that comes out of another blow
+or a roll starts here and not at `start` (enemies keep the whole windup, to be read). `move`: from here a held stick walks
+out of the swing. `next` sits where the pack's series hands over, just after `hit_end`, and `Body` carries only the
+difference between the two poses over the cut (`flows`), so the blade does not stop. A light attack may also begin at the
+mark `move` of a roll. Only the sword's clips are tuned this way so far.
+
 Which clip an action plays is data: a weapon names a move set in `src/items.ts` (light chain, strong, running, rolling, parry,
 each for one hand and for two), and weapons may share a set. Player and enemies use the same. A new swing needs its marks and,
 unless it is a strong attack, a recoil clip `<name>_recoil` (`tools/marks.py` lists both).

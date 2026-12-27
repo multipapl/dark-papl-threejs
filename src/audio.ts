@@ -73,6 +73,10 @@ const AMBIENT = {
   undercroft: { gain: 0.18, files: ['ambient/foundry-undercroft-1-loop.mp3', 'ambient/foundry-undercroft-2-loop.mp3'] },
 } satisfies Record<string, { gain: number; files: readonly string[] }>;
 
+/** The fire at every beacon: one looping source each, heard within FIRE.refDistance, gone at FIRE.maxDistance. Change FIRE_TAKE (1-5) to switch the take. */
+const FIRE_TAKE = 5;
+const FIRE = { gain: 0.3, refDistance: 4, maxDistance: 18, file: `ambient/fire-${FIRE_TAKE}-loop.mp3` };
+
 type FootTracker = {
   bone: Object3D;
   lifted: boolean;
@@ -113,6 +117,7 @@ export class GameAudio {
   private lastTake = new Map<string, number>();
   private trackers = new WeakMap<Fighter, Tracker>();
   private ambient = new Map<AmbientId, AmbientLayer>();
+  private fireStarted = false;
   private listenerPos = new Vector3();
   private preloaded = false;
 
@@ -152,6 +157,7 @@ export class GameAudio {
       const file = pickOne(AMBIENT[id].files);
       if (file) void this.load(file).then(() => this.startAmbient(id, file));
     }
+    void this.load(FIRE.file);
   }
 
   private async load(file: string): Promise<AudioBuffer | null> {
@@ -179,16 +185,36 @@ export class GameAudio {
     const layer = this.ambient.get(id);
     const buffer = this.buffers.get(file);
     if (!this.ctx || !layer || layer.started || !buffer) return;
-    const source = this.ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    if (buffer.duration > LOOP_TRIM * 4) {
-      source.loopStart = LOOP_TRIM;
-      source.loopEnd = buffer.duration - LOOP_TRIM;
-    }
+    const source = loopSource(this.ctx, buffer);
     source.connect(layer.gain);
     source.start();
     layer.started = true;
+  }
+
+  /** Starts the beacon fire once its take has loaded. A missing file leaves the beacons silent. */
+  private startFires(game: Game): void {
+    const buffer = this.buffers.get(FIRE.file);
+    if (!this.ctx || !this.master || !buffer) return;
+    this.fireStarted = true;
+    for (const beacon of game.level.beacons) {
+      const panner = this.ctx.createPanner();
+      panner.panningModel = 'equalpower';
+      panner.distanceModel = 'linear'; // reaches exactly zero at maxDistance, unlike 'inverse'
+      panner.refDistance = FIRE.refDistance;
+      panner.maxDistance = FIRE.maxDistance;
+      panner.rolloffFactor = 1;
+      const [x, y, z] = beacon.position;
+      panner.positionX.value = x;
+      panner.positionY.value = y + 1;
+      panner.positionZ.value = z;
+      const gain = this.ctx.createGain();
+      gain.gain.value = FIRE.gain;
+      const source = loopSource(this.ctx, buffer);
+      source.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.master);
+      source.start();
+    }
   }
 
   /** Receives combat and world events from Game. */
@@ -218,6 +244,7 @@ export class GameAudio {
     this.checkGamepadWake();
     this.updateListener(camera);
     this.updateMix(game.player.character.position.y);
+    if (!this.fireStarted) this.startFires(game);
     for (const fighter of game.fighters) this.trackFighter(fighter, dt);
   }
 
@@ -542,6 +569,18 @@ function swingSpec(fighter: Fighter): { id: 'swingSword' | 'swingHammer'; peak: 
   }
   // sword and axe
   return { id: 'swingSword', peak: SWING_PEAK.sword, pitch: 1 * strongPitch, gain: 1 * strongGain };
+}
+
+/** A source that loops the buffer, trimmed by LOOP_TRIM at both ends (MP3 padding). */
+function loopSource(ctx: AudioContext, buffer: AudioBuffer): AudioBufferSourceNode {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  if (buffer.duration > LOOP_TRIM * 4) {
+    source.loopStart = LOOP_TRIM;
+    source.loopEnd = buffer.duration - LOOP_TRIM;
+  }
+  return source;
 }
 
 function pickOne<T>(list: readonly T[]): T | undefined {

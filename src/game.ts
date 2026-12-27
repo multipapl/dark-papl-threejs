@@ -39,7 +39,7 @@ export class Game {
   private fadingPickups: PickupVisual[] = [];
   private scene: Scene;
   private sinceSave = 0;
-  private level: Level;
+  level: Level; // public for audio: the beacon positions for the fire
   private trail: Vector3[] = []; // where the player walked, enemies follow it
   private remnant: RemnantVisual;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it

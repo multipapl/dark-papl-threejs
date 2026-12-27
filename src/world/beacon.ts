@@ -13,7 +13,7 @@ const BEACON = {
   lightPos: [0, 1.05, 0] as Vector3Tuple, lightIntensity: 20.5, lightDistance: 16, lightDecay: 1.85,
   colliderRadius: 0.72, colliderHalfHeight: 0.85,
   sootSize: 1.56, sootY: 0.014, poolSize: 5.2, farHaloMinPx: 22, farHaloLift: 0.18,
-  fireFile: 'beacon-fire.webp', fireCols: 8, fireRows: 8, fireFrames: 64, fireFps: 18,
+  fireFile: 'beacon-fire.webp', fireCols: 8, fireRows: 8, fireFrames: 64, fireFps: 24,
   firePos: [0, 0.28, 0] as Vector3Tuple, fireWidth: 1.12, fireAspect: 1.18, fireGain: 0.96,
   sparkCount: 12, sparkHeight: 1.75, flareDecay: 0.76, calmStrength: 0.18,
 };

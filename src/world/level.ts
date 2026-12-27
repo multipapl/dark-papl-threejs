@@ -35,7 +35,7 @@ export function addBox(
   return mesh;
 }
 
-/** A checkpoint: a warm foundryman's brazier camp beacon. */
+/** A checkpoint: a warm foundryman's brazier beacon. */
 export function addBeacon(scene: Scene, physics: RAPIER.World, position: Vector3Tuple, yaw = 0): BeaconVisual {
   return createBeacon(scene, physics, position, yaw);
 }

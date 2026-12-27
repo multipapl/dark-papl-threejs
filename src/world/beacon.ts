@@ -10,11 +10,11 @@ import { addGlowSprite, addGroundLayer, getMarkAssets, makeTexture } from './gro
 /** Visual and physical tuning for the Foundryman's Brazier beacon (`public/assets/props/beacon.glb`). */
 const BEACON = {
   lightColor: 0xff8228, poolColor: 0xc25410, haloColor: 0xff9438,
-  lightPos: [0, 0.78, 0] as Vector3Tuple, lightIntensity: 14.5, lightDistance: 14, lightDecay: 1.85,
+  lightPos: [0, 0.72, 0] as Vector3Tuple, lightIntensity: 14.5, lightDistance: 14, lightDecay: 1.85,
   colliderRadius: 0.56, colliderHalfHeight: 0.8,
-  sootSize: 1.18, sootY: 0.047, poolSize: 4.0, farHaloMinPx: 22, farHaloLift: 0.16,
+  sootSize: 1.18, sootY: 0.014, poolSize: 4.0, farHaloMinPx: 22, farHaloLift: 0.16,
   fireFile: 'beacon-fire.webp', fireCols: 8, fireRows: 8, fireFrames: 64, fireFps: 24,
-  firePos: [0, 0.34, 0] as Vector3Tuple, fireWidth: 0.72, fireAspect: 1.08, fireGain: 0.90,
+  firePos: [0, 0.28, 0] as Vector3Tuple, fireWidth: 0.68, fireAspect: 1.08, fireGain: 0.92,
   sparkCount: 10, sparkHeight: 1.35, flareDecay: 0.76, calmStrength: 0.18,
 };
 
@@ -109,7 +109,7 @@ function makeSparks() {
   return { points, mat, step };
 }
 
-/** A realistic foundryman's brazier camp loaded from `public/assets/props/beacon.glb` with a looping fire flipbook. */
+/** A realistic foundryman's brazier loaded from `public/assets/props/beacon.glb` with a looping fire flipbook. */
 export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vector3Tuple, yaw = 0): BeaconVisual {
   const assets = getMarkAssets(), group = new Group();
   group.position.set(x, y, z); group.rotation.y = yaw; scene.add(group);

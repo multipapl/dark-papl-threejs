@@ -4,7 +4,7 @@ import json
 
 FPS = 60
 SWING = ('start', 'hit', 'hit_end', 'next', 'end')   # next: from here the following move may begin
-DODGE = ('start', 'safe', 'safe_end', 'end')
+DODGE = ('start', 'safe', 'safe_end', 'move', 'end')   # move: from here a held stick takes the body into its walk or run
 PARRY = ('start', 'parry', 'parry_end', 'end')
 REACT = ('start', 'end')   # the length of a blow on a shield, for the one behind it and for the one whose swing bounces
 # The swings that bounce off a shield, each has a recoil of its own: `<name>_recoil`.

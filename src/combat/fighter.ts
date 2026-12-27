@@ -62,6 +62,7 @@ export class Fighter {
   private cutTimes = [0, 0]; // the moments of the clip it goes from and to
   bounceFrom = 0; // where the recoil clip starts: the pose the blade had when the shield stopped it
   tail?: Tail;
+  movingOut = false; // the end of a dodge with the stick held: already walking or running, though nothing else may start
   readonly hurtbox = new Hurtbox();
   private poiseDamage = 0;
   private sinceStaminaUse = 0;
@@ -303,6 +304,7 @@ export class Fighter {
     this.charge = 0;
     this.blocking = false;
     this.tail = undefined;
+    this.movingOut = false;
     this.alreadyHit.clear();
   }
 
@@ -469,6 +471,7 @@ export class Fighter {
     let velocity = this.carried(rootAt(clip, moveClip(this, since).at), rootAt(clip, at), dt);
     let face = NOWHERE;
     let turnRate: number | undefined;
+    let snap = true;
 
     if (state === 'roll' || state === 'backstep') {
       // A dodge goes in any direction and as far as the panel says: the clip only gives how that is spread over time.
@@ -479,12 +482,26 @@ export class Fighter {
       velocity = this.direction.clone().multiplyScalar(part * (state === 'roll' ? ROLL : BACKSTEP).distance);
       if (state === 'roll') face = this.direction;
       turnRate = 30;
+
+      const stick = intent.move.length();
+      const pace = stick * (intent.sprint && !this.exhausted ? sprintSpeed : moveSpeed);
+      this.movingOut = stick > 0 && this.time >= (state === 'roll' ? ROLL : BACKSTEP).moveFrom;
+      if (this.movingOut) {
+        velocity = intent.move.clone().normalize().multiplyScalar(pace);
+        face = intent.face ?? velocity;
+        turnRate = undefined;
+        snap = false;
+      } else if (state === 'roll') {
+        // A roll keeps the speed it was started with, and past its peak never gets slower than the stick asks for.
+        if (this.time === 0) velocity = this.direction.clone().multiplyScalar(character.speed);
+        else if (this.time > ROLL.duration * 0.3 && velocity.length() < pace) velocity = this.direction.clone().multiplyScalar(pace);
+      }
     } else if (state === 'throw') {
       if (!this.threw && this.time <= THROW.at) face = intent.face ?? intent.move;
     } else if (this.attackPhase === 'windup' && this.time < this.timing.windup * COMBAT.aimPart) {
       face = intent.face ?? intent.move;
       turnRate = COMBAT.attackTurnRate;
     }
-    character.step(dt, velocity, { face, turnRate, snap: true });
+    character.step(dt, velocity, { face, turnRate, snap });
   }
 }

@@ -43,8 +43,8 @@ export function react(clip: string): number {
 }
 
 export function dodge(clip: 'dodge_roll' | 'dodge_back') {
-  const { speed, start, safe, safe_end, end } = MARKS[clip];
-  return { duration: (end - start) / speed, safeFrom: (safe - start) / speed, safeTo: (safe_end - start) / speed };
+  const { speed, start, safe, safe_end, move, end } = MARKS[clip];
+  return { duration: (end - start) / speed, safeFrom: (safe - start) / speed, safeTo: (safe_end - start) / speed, moveFrom: (move - start) / speed };
 }
 
 export function parry(clip: Grip['parry']) {

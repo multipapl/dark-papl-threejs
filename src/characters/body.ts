@@ -4,7 +4,7 @@ import type { Fighter } from '../combat/fighter.ts';
 import { CHEATS } from '../config.ts';
 import type { WeaponId } from '../items.ts';
 import type { BodyId, Models, Socket } from './models.ts';
-import { choosePose, footwork, type Sample } from './moves.ts';
+import { choosePose, footwork, ROLL_OUT_STEPS, type Sample } from './moves.ts';
 
 const FLASH_TIME = 0.15;
 const HIT_COLOR = 0xff5533;
@@ -27,6 +27,7 @@ export class Body {
   private lastTime = 0;
   private sinceCut = Infinity;
   private steps = 0;
+  private movingOut = false;
   private clock = Math.random() * 4; // or everybody breathes together
 
   constructor(fighter: Fighter, models: Models, id: BodyId) {
@@ -62,6 +63,8 @@ export class Body {
     this.glow();
 
     this.clock += dt;
+    if (fighter.movingOut && !this.movingOut) this.steps = ROLL_OUT_STEPS;
+    this.movingOut = fighter.movingOut;
     this.steps += footwork(fighter).rate * dt;
     const pose = choosePose(fighter, this.steps, this.clock);
 

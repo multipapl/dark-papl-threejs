@@ -177,7 +177,9 @@ How a move carries the body: the export writes where the root bone goes in every
 and `Fighter` moves the body by it at the same clip time the picture shows, so the feet do not skate. There is no push made
 by code: a clip made on the spot does not move anybody. A swing or a hit is over at its mark `end`, and the rest of its clip
 (`Fighter.tail`) plays on for as long as the fighter does nothing, with its own steps, so a clip has to end in the idle stance. Roll and backstep go in any direction for `distance` metres, the
-clip only says how that is spread over time. `Body` leaves the root out of the pose.
+clip only says how that is spread over time. With the stick held a roll never gets slower than the walk or run it
+asks for, and from the mark `move` the body is already running (`Fighter.movingOut`) while nothing else may start yet: the
+`distance` is that of a dodge with the stick let go. `Body` leaves the root out of the pose.
 
 How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).
 It exists between the marks `hit` and `hit_end` and follows the hand through the clip (`src/blade-paths.json`).

@@ -77,6 +77,9 @@ export function footwork(fighter: Fighter): { rate: number; speed: number } {
   return { rate, speed: rate * metres };
 }
 
+/** The part of a pair of steps that looks like the end of a roll: the run out of it starts with the right foot in front. */
+export const ROLL_OUT_STEPS = 0.15;
+
 /** Standing, walking and running in any direction. `steps` counts the pairs of steps made, `clock` is seconds. */
 function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, clock: number): Sample[] {
   const { idle, walk, run, sprint } = gait(character.speed);
@@ -168,6 +171,7 @@ export function choosePose(fighter: Fighter, steps: number, clock: number): Pose
     return { key: ['tail', tail.clip, twoHanded].join(), fade: 0.1, lower: rest, upper: rest };
   }
   if (state === 'free') return { key, fade: blocking ? 0.15 : fade, lower: moving, upper: moving };
+  if (fighter.movingOut) return { key: ['out', twoHanded].join(), fade: 0.15, lower: moving, upper: moving };
   const { clip, at } = moveClip(fighter, time);
   const whole: Sample = { clip, weight: 1, at };
   return { key, fade, lower: state === 'tonic' ? moving : [whole], upper: [whole] };

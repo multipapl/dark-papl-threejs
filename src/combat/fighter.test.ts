@@ -44,7 +44,8 @@ test('roll goes the given distance in any direction', () => {
     run(0.2);
     const start = player.character.position.clone();
     const move = new Vector3(Math.sin(angle), 0, Math.cos(angle));
-    run(ROLL.duration - PHYSICS.step, (i) => ({ move, action: i === 0 ? 'dodge' : undefined }));
+    // The stick is let go: held, it takes the body on into the run before the roll is over.
+    run(ROLL.duration - PHYSICS.step, (i) => (i === 0 ? { move, action: 'dodge' } : IDLE));
     const moved = player.character.position.clone().sub(start);
     assert.ok(Math.abs(moved.length() - ROLL.distance) < 0.4, `distance ${moved.length()}`);
     assert.ok(moved.angleTo(move) < 0.05, `off by ${moved.angleTo(move)}`);
@@ -307,4 +308,25 @@ test('a raised shield stops the blade in front of the body, and the recoil start
 
   run(1, undefined, () => IDLE);
   assert.equal(enemy.hurtbox.shield, undefined);
+});
+
+test('a roll out of a run flows back into it without a stop, and nothing else starts sooner', () => {
+  for (const sprint of [false, true]) {
+    const { player } = duel();
+    player.reset([-12, 0.05, -12]);
+    const go = { move: new Vector3(0, 0, 1), sprint };
+    const step = (action?: Intent['action']) => {
+      const from = player.character.position.z;
+      player.stamina = 100;
+      player.step(PHYSICS.step, { ...go, action });
+      return (player.character.position.z - from) / PHYSICS.step;
+    };
+    let pace = 0;
+    for (let i = 0; i < 40; i++) pace = step();
+    const speeds = [step('dodge')];
+    while (player.state === 'roll') speeds.push(step());
+    for (let i = 0; i < 6; i++) speeds.push(step());
+    assert.ok(Math.min(...speeds) > pace - 0.3, `${sprint ? 'sprint' : 'run'} ${speeds.map((v) => v.toFixed(1))}`);
+    assert.ok(Math.abs(speeds.length - 6 - ROLL.duration / PHYSICS.step) <= 2, 'the roll is as long as it was');
+  }
 });

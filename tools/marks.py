@@ -19,6 +19,10 @@ NEEDED = {
     'dodge_roll': DODGE, 'dodge_back': DODGE,
     'guard_parry': PARRY, 'parry': PARRY,   # with a shield and with both hands on the weapon
     'throw': ('start', 'use', 'end'), 'drink': ('start', 'use', 'end'),
+    # The paired blow: the attacker's marks time both sides. stab: the blade goes in; release: the victim is let go.
+    'execute': ('start', 'stab', 'release', 'end'), 'executed_front': REACT, 'executed_back': REACT,
+    'rise_from_back': REACT, 'rise_from_face': REACT,
+    'sit_down': REACT, 'stand_up': ('start', 'move', 'end'),   # move: from here a held stick walks out of getting up
 }
 
 def read(actions):

@@ -40,5 +40,12 @@
   "guard_parry": {"speed": 1.33, "start": 0.3, "parry": 0.3667, "parry_end": 0.6667, "end": 1.1},
   "parry": {"speed": 1.3333, "start": 0.1833, "parry": 0.25, "parry_end": 0.55, "end": 0.9833},
   "throw": {"speed": 1.0769, "start": 0.1833, "use": 0.4833, "end": 0.8833},
-  "drink": {"speed": 1.4615, "start": 1.0833, "use": 2.1833, "end": 2.9833}
+  "drink": {"speed": 1.4615, "start": 1.0833, "use": 2.1833, "end": 2.9833},
+  "execute": {"speed": 1.0, "start": 0.0167, "stab": 0.25, "release": 1.7667, "end": 2.1167},
+  "executed_front": {"speed": 1.0, "start": 0.0167, "end": 2.4167},
+  "executed_back": {"speed": 1.0, "start": 0.0167, "end": 2.4167},
+  "rise_from_back": {"speed": 1.0, "start": 0.0167, "end": 1.5167},
+  "rise_from_face": {"speed": 1.0, "start": 0.0167, "end": 1.5167},
+  "sit_down": {"speed": 1.0, "start": 0.0167, "end": 1.4167},
+  "stand_up": {"speed": 1.0, "start": 0.3167, "move": 1.3167, "end": 1.65}
 }

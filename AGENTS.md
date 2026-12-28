@@ -247,10 +247,12 @@ has no recoil, so it swings on but cannot hurt that opponent. A blow that alread
 
 A paired blow (`Fighter.execute`): a light attack of a fighter with `executes` in `FIGHTERS` (only the player) on somebody in
 `Intent.prey` who is seen from close behind, or is parried or guard-broken, is two clips instead of a swing, `front` or `back`
-of the weapon's move set (`src/items.ts`, with the floor they need). Both get into place in `COMBAT.pairSlide`, then only
-the roots move them, and nobody else can hurt or push them (`Fighter.apart`). The marks `stab` and `release` of `execute` time
-both sides: the damage, and when a killed one goes limp (`letGo`: no death clip, only the push). A survivor lies, gets up
-(`rise`) and is safe until it stands.
+of the weapon's move set (`src/items.ts`, with the floor they need). Both get into place in `COMBAT.pairSlide` or a little longer
+(`pairSpeed`), then only the roots move them, and nobody else can hurt or push them (`Fighter.apart`). The marks `stab` and
+`release` of the one who strikes time both sides: the damage, and when a killed one goes limp (`letGo`: no death clip, only the
+push). `cut`, before the stab, is a first blow with a part of the damage (`pairCut`). A survivor lies, gets up (`rise`) and is safe
+until it stands. After a parry that met a blow (`deflected`) a light attack may start as soon as the parry stops working, and from
+`COMBAT.riposteRange`: the enemy reels back, and who parried must not have to run after it.
 
 Resting (`Fighter.sit`, `standUp`): `sit_down`, the loop `sit` (no marks) while the beacon menu is open, the only time the
 player steps in a paused game, then `stand_up`, which the stick cuts from its mark `move`.

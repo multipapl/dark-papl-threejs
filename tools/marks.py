@@ -21,6 +21,8 @@ NEEDED = {
     # The paired blow: the attacker's marks time both sides. stab: the blade goes in; release: the victim is let go.
     'execute': ('start', 'stab', 'release', 'end'), 'executed_front': REACT, 'executed_back': REACT,
     'rise_from_back': REACT, 'rise_from_face': REACT,
+    # The one after a parry has two blows. cut: the first one, which throws the victim down.
+    'riposte': ('start', 'cut', 'stab', 'release', 'end'), 'riposted': REACT, 'rise_from_side': REACT,
     'sit_down': REACT, 'stand_up': ('start', 'move', 'end'),   # move: from here a held stick walks out of getting up
 }
 

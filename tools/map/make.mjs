@@ -30,8 +30,8 @@ const KEY_SOUNDS = {
   kill: ['Enemy dies', 'Together with a quieter body fall.'], deathCollapse: ['Body fall', 'All there is when you die.'],
   beaconRest: ['Rest at a beacon', 'When you sit down.'], motes: ['Motes recovered', 'Back at the place you died.'],
   swingSword: ['Blade swing', 'Every weapon but the maul, in another pitch.'], swingHammer: ['Maul swing', ''],
-  hitSlash: ['Blade hits a body', 'Also a shard.'], hitBlunt: ['Maul hits a body', ''], hitCritical: ['Critical', 'Backstab and riposte.'],
-  blockShield: ['Shield block', ''], guardBreak: ['Guard broken', ''], parryDeflect: ['Parry', ''], clash: ['Blades clash', 'Lower when one is heavy.'],
+  hitSlash: ['Blade hits a body', 'Also a shard.'], hitBlunt: ['Maul hits a body', ''], hitCritical: ['Critical', 'Backstab and the end of a riposte.'],
+  blockShield: ['Shield block', ''], guardBreak: ['Guard broken', ''], parry: ['Parry', 'One of them, chosen on the debug panel: deep, bell, anvil, hall.'], parryDeflect: ['Parry of a shard', ''], clash: ['Blades clash', 'Lower when one is heavy.'],
   tonic: ['Tonic drink', ''], pickup: ['Pickup', ''], doorOpen: ['Door', ''],
 };
 // Keys to press in the running game before each picture, and how long to wait after them.

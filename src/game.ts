@@ -261,8 +261,8 @@ export class Game {
     }
 
     for (const fighter of this.fighters.filter(({ stabbed }) => stabbed)) {
-      this.react('critical', fighter.contact);
-      this.wound('critical', fighter, this.player); // nobody else does paired blows
+      this.react(fighter.stabbed!, fighter.contact, this.player.weapon); // nobody else does paired blows
+      this.wound(fighter.stabbed!, fighter, this.player);
     }
 
     for (const fighter of this.fighters) this.strike(fighter);
@@ -296,7 +296,12 @@ export class Game {
   /** What a blow leaves behind: sparks on a shield, blood in the air, on the level, on both of them and on the blade. */
   private wound(result: HitResult, victim: Fighter, by?: Fighter): void {
     const { heavyBlow } = victim;
-    if (result === 'blocked' || result === 'parried') this.sparks.burst(victim.contact, result === 'parried' ? 1.4 : 0.4);
+    if (result === 'blocked') this.sparks.burst(victim.contact, 0.4);
+    if (result === 'parried') {
+      // The blade may have been let through to the body: the shield that threw it aside is out in front.
+      const met = by ? victim.character.forward.multiplyScalar(0.5).add(victim.character.position).setY(victim.character.position.y + 1.25) : victim.contact;
+      this.sparks.burst(met, 2.2);
+    }
     if (result !== 'hit' && result !== 'critical') return;
     // The blade may have met only the air before the body or a foot: nearer to the middle of it.
     const contact = victim.contact.clone().lerp(victim.hurtbox.lines[1].closestPointToPoint(victim.contact, true, new Vector3()), 0.6);

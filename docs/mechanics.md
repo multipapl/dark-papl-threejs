@@ -17,7 +17,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Running and rolling attack | Light attack during a sprint, or during a roll or right after it: it comes out of the roll's end |
 | Block and guard break | Block with little stamina left: the guard breaks |
 | Enemies that aim | Walk or run round a sentry while it swings: it turns after you until just before the blade, as fast as its weapon lets it. Roll, block, parry or step out of reach |
-| Parry and riposte | Parry just before the hit lands, then light attack within 1.4 m in front of it: a paired blow, three times the damage of a light one. The same after breaking a guard. Any other swing on an open enemy is still critical |
+| Parry and riposte | Parry just before the hit lands: a ring with a deep blow under it, sparks, and the enemy is flung open and sinks down. Then light attack within 2.7 m, at once or in the next second and a half: you step in, cut it down and stab it on the ground, three times the damage of a light blow in two bites. The same after breaking a guard. Any other swing on an open enemy is still critical. If a wall is right beside it there is no room to fall, and light is an ordinary swing. Four sounds of the parry to choose from: AUDIO on the debug panel |
 | Backstab | Roll past an enemy as it swings: for a moment after the swing it does not turn. Or walk up from behind (slight tilt of the stick: a run is heard, the keyboard has no walk). Press light attack close behind, also while it swings, drinks or throws, not while it dodges: a paired blow. Either it dies, or it lies and gets up and cannot be hurt until it stands. It needs 1.9 m of floor behind it, or it is an ordinary swing. A sprint gives the running attack. A strong swing from behind still does triple damage |
 | Poise | A light hit does not always interrupt a sentry, the maul does |
 | Moves of each weapon | Every weapon has a light series of its own (dagger and sword share the first two cuts), all but the dagger share the strong attack. The body goes exactly as far as the feet step |
@@ -59,5 +59,5 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
   really hold it. The shield then goes on the back
 - A throw (now it is the old parry), a two-handed block, two-handed and heavy-weapon attacks, a straight step back (made here
   from a diagonal hop), a recoil off a shield (made here from each swing)
-- One pair of paired blows serves every weapon: with the maul and the bardiche it reads badly
+- One riposte and one backstab serve every weapon: with the maul and the bardiche it reads badly
 - In the bought pack with no mechanic yet: jump, air and plunging attacks, buff, knockdown, equip, pick up, heal, interaction

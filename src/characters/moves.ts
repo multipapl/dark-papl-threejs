@@ -39,7 +39,7 @@ const WHOLE: Record<'roll' | 'backstep' | 'throw' | 'tonic' | 'guardBreak' | 'pa
   throw: marked('throw'),
   tonic: marked('drink'),
   guardBreak: part('guard_break', 1 / 60, 1.35),
-  parried: part('parried', 0, 1.43),
+  parried: part('guard_break', 1 / 60, 1.35), // flung open and down on its knees: nobody has to guess that it is the moment
   dead: part('death', 1 / 60, 1.42),
   sitDown: marked('sit_down'),
   sit: part('sit', 0, Infinity), // a loop: a time past its end goes round
@@ -53,7 +53,7 @@ const HURT: Record<'light' | 'heavy', Record<Side, Part>> = {
 };
 
 const CHAIN_FADE = 0.15; // out of one blow into the next: long enough to read as one motion
-const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.15, backstep: 0.15, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1, execute: 0.15, sitDown: 0.2, standUp: 0.15 }; // a bounce starts in the very pose of the contact
+const FADE: Partial<Record<StateName, number>> = { free: 0.2, roll: 0.15, backstep: 0.15, stagger: 0.05, guardHit: 0.04, bounce: 0.001, dead: 0.1, execute: 0.15, executed: 0.2, sitDown: 0.2, standUp: 0.15 }; // a bounce starts in the very pose of the contact
 
 // Written by the export of clips.blend for every walk and run: how far a loop really goes, how many pairs of steps are in it,
 // and the part of a pair when the left foot is highest, so that blended clips keep the same foot up.

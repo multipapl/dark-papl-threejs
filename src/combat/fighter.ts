@@ -77,8 +77,9 @@ export class Fighter {
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
   paired?: Pair; // the paired blow this fighter is in, on either side of it
-  stabbed = false; // true in the step when the blade of a paired blow goes in
+  stabbed?: 'hit' | 'critical'; // in the step when the blade of a paired blow goes in: by the first of two, by the last one
   letGo = false; // died on that blade and was let go: limp as it is, no death clip
+  private deflected = false; // this parry has met a blow
   private wound = 0; // health the blade of a paired blow is going to take
   private settle?: { face: Vector3; slide: Vector3; seconds: number; turn: number }; // the way to where the clip has to start
   private physics: RAPIER.World;
@@ -174,7 +175,8 @@ export class Fighter {
   }
 
   step(dt: number, intent: Intent): void {
-    this.threw = this.stabbed = false;
+    this.threw = false;
+    this.stabbed = undefined;
     this.sinceHit += dt;
     this.sinceTonic += dt;
     this.sinceRoll += dt;
@@ -318,7 +320,10 @@ export class Fighter {
     this.contact.copy(at);
     const inFront = this.angleTo(attacker) < Math.PI / 2;
 
-    if (inFront && this.parrying) return 'parried';
+    if (inFront && this.parrying) {
+      this.deflected = true;
+      return 'parried';
+    }
 
     if (inFront && this.blocking) {
       this.useStamina(damage * COMBAT.blockCost * (this.twoHanded ? TWO_HANDED.blockCost : 1));
@@ -383,15 +388,21 @@ export class Fighter {
     for (const victim of intent.prey ?? []) {
       if (!victim.alive || victim.untouchable || victim.state === 'roll' || victim.state === 'backstep') continue;
       const to = victim.character.position.clone().sub(position);
-      if (Math.abs(to.y) > CHARACTER.stepHeight || this.angleTo(victim) > COMBAT.finishAngle) continue;
+      if (Math.abs(to.y) > CHARACTER.stepHeight) continue;
       const behind = victim.angleTo(this) > Math.PI - COMBAT.backstabAngle;
-      if (to.setY(0).length() > (behind ? COMBAT.backstabRange : COMBAT.finishRange)) continue;
       if (!victim.open && !behind) continue;
+      // An open one is taken from wherever its blow could be parried.
+      if (this.angleTo(victim) > (victim.open ? Math.PI / 2 : COMBAT.finishAngle)) continue;
+      const distance = to.setY(0).length();
+      if (distance > (victim.open ? COMBAT.riposteRange : COMBAT.backstabRange)) continue;
 
       const axis = to.normalize();
       const pair = WEAPONS[this.weapon].moves[behind ? 'back' : 'front'];
-      const spot = victim.character.position.clone().addScaledVector(axis, -pair.gap);
-      if (!isWalkable(this.physics, spot, victim.character.position.clone().addScaledVector(axis, pair.room))) continue;
+      const there = victim.character.position;
+      const spot = there.clone().addScaledVector(axis, -pair.gap);
+      const face = behind ? axis : axis.clone().negate();
+      const head = there.clone().add(new Vector3(face.z, 0, -face.x).multiplyScalar(pair.room[0])).addScaledVector(face, pair.room[1]);
+      if (!isWalkable(this.physics, distance > pair.gap ? position : spot, there) || !isWalkable(this.physics, there, head)) continue;
 
       this.enter('execute');
       this.attack = 'light1';
@@ -399,7 +410,7 @@ export class Fighter {
       this.useStamina(stamina);
       this.join(pair, axis, spot.sub(position));
       victim.enter('executed'); // whatever it was doing is lost, a swing about to cut too
-      victim.join(pair, behind ? axis : axis.clone().negate(), NOWHERE);
+      victim.join(pair, face, NOWHERE);
       victim.wound = damage * this.stats.damage * COMBAT.criticalDamage * WEAPONS[this.weapon].critical;
       victim.hurtFrom = behind ? 'b' : 'f';
       victim.blow.copy(axis).setLength(COMBAT.letGoPush);
@@ -413,7 +424,7 @@ export class Fighter {
     this.queued = undefined;
     this.cut = [];
     this.poiseDamage = 0;
-    this.settleTo(face, slide, COMBAT.pairSlide);
+    this.settleTo(face, slide, Math.max(COMBAT.pairSlide, slide.length() / COMBAT.pairSpeed));
   }
 
   /** Over the next `seconds` the body turns to `face` and moves by `slide`, on top of what the clip does. */
@@ -484,7 +495,7 @@ export class Fighter {
     this.entry = 0;
     this.alreadyHit.clear();
     this.trace = [];
-    this.clashed = false;
+    this.clashed = this.deflected = false;
     this.owed = undefined;
     this.settle = undefined;
     this.letGo = false;
@@ -557,11 +568,13 @@ export class Fighter {
 
   /** The struck side of a paired blow: the blade goes in, and whoever it killed goes limp when it is let go. */
   private suffer(before: number): void {
-    const { stab, release } = pairTimes(this.paired!.strike);
-    if (before < stab && this.time >= stab) {
-      this.health -= this.wound;
+    const { cut, stab, release } = pairTimes(this.paired!.strike);
+    const first = cut !== undefined && before < cut && this.time >= cut;
+    if (first || (before < stab && this.time >= stab)) {
+      this.health -= this.wound * (first ? COMBAT.pairCut : cut === undefined ? 1 : 1 - COMBAT.pairCut);
       this.sinceHit = 0;
-      this.heavyBlow = this.stabbed = true;
+      this.heavyBlow = true;
+      this.stabbed = first ? 'hit' : 'critical';
       this.contact.copy(this.hurtbox.lines[1].start);
     }
     if (before < release && this.time >= release && this.health <= 0) {
@@ -593,6 +606,8 @@ export class Fighter {
     if (!this.character.grounded) return false;
     // A blow comes out of the end of a roll, from the moment the body is up and going.
     if (this.state === 'roll') return this.time >= ROLL.moveFrom && (action === 'light' || action === 'strong');
+    // A parry that worked goes straight over into the blow it was for.
+    if (this.state === 'parry' && this.deflected && action === 'light') return !this.parrying;
     if (this.state !== 'attack') return this.state === 'free';
     if (this.owed) return false;
     const { windup, active, cancel } = this.timing;

@@ -45,6 +45,9 @@
   "executed_back": {"speed": 1.0, "start": 0.0167, "end": 2.4167},
   "rise_from_back": {"speed": 1.0, "start": 0.0167, "end": 1.5167},
   "rise_from_face": {"speed": 1.0, "start": 0.0167, "end": 1.5167},
+  "riposte": {"speed": 1.0, "start": 0.0167, "cut": 0.2333, "stab": 0.75, "release": 1.25, "end": 1.6833},
+  "riposted": {"speed": 1.0, "start": 0.0167, "end": 1.8333},
+  "rise_from_side": {"speed": 1.0, "start": 0.0167, "end": 1.5167},
   "sit_down": {"speed": 1.0, "start": 0.0167, "end": 1.4167},
   "stand_up": {"speed": 1.0, "start": 0.3167, "move": 1.3167, "end": 1.65}
 }

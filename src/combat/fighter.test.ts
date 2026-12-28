@@ -668,7 +668,7 @@ test('after a parry the light attack is the front blow, whatever the stick does,
     run(1.1, (i) => ({ ...IDLE, action: i === parryStep ? 'parry' : undefined }), once('light'));
     assert.equal(enemy.state, 'parried', weapon);
     run(0.3, (i) => ({ move: new Vector3(0, 0, 0.3), prey: [enemy], action: i === 0 ? 'light' : undefined }));
-    assert.deepEqual([player.state, enemy.state, partOf(enemy).clip], ['execute', 'executed', 'executed_front'], weapon);
+    assert.deepEqual([player.state, enemy.state, partOf(enemy).clip], ['execute', 'executed', 'riposted'], weapon);
     assert.deepEqual(results, ['parried']);
   }
 
@@ -678,6 +678,34 @@ test('after a parry the light attack is the front blow, whatever the stick does,
   swinging.press();
   swinging.run(1);
   assert.deepEqual([swinging.enemy.state, swinging.results], ['executed', []]);
+});
+
+test('a parry is answered from where the blow could reach, by a button pressed at once, in two bites', () => {
+  for (const [weapon, distance] of [['sword', 1.7], ['glaive', 2.1]] as const) {
+    const { player, enemy, results, run } = duel();
+    enemy.weapon = weapon;
+    enemy.reset([0, 0.05, distance], Math.PI);
+    run(0.1);
+    run(PHYSICS.step, undefined, once('light'));
+    while (enemy.timing.windup - enemy.time > (PARRY.from + PARRY.to) / 2) run(PHYSICS.step);
+    run(PHYSICS.step, once('parry'));
+    while (enemy.state === 'attack') run(PHYSICS.step);
+    run(PHYSICS.step, () => ({ ...IDLE, prey: [enemy], action: 'light' }));
+    while (player.state === 'parry') run(PHYSICS.step, () => ({ ...IDLE, prey: [enemy] }));
+    assert.deepEqual([results, player.state, enemy.state], [['parried'], 'execute', 'executed'], weapon);
+    const full = FIGHTERS.sentry.health;
+    const whole = ATTACKS.light1.damage * COMBAT.criticalDamage;
+    const { cut, stab } = pairTimes('riposte');
+    const bites: number[] = [];
+    let last = full;
+    while (player.state === 'execute') {
+      if (enemy.health < last) bites.push(last - enemy.health);
+      last = enemy.health;
+      run(PHYSICS.step);
+    }
+    assert.deepEqual(bites.map(Math.round), [Math.round(whole * COMBAT.pairCut), Math.round(whole * (1 - COMBAT.pairCut))], weapon);
+    assert.ok(cut! < stab && COMBAT.pairSlide < cut! && (COMBAT.riposteRange - 1.3) / COMBAT.pairSpeed <= cut! + 0.005, 'in place before the blade comes');
+  }
 });
 
 test('the blade of a paired blow hurts at its mark, a killed one goes limp only when let go', () => {

@@ -114,9 +114,7 @@ export async function film({ move, weapon = 'sword', body = 'mannequin', kind = 
       case 'parry': {
         const left = other!.state === 'attack' ? other!.timing.windup - other!.time : 9;
         if (left < 0.14 && presses === 0) return (presses = 1), { ...IDLE, action: 'parry' };
-        if (other!.state === 'parried' && other!.time > 0.5) return { ...IDLE, action: 'light', prey: [other!] };
-        const gap = other!.character.position.z - hero.character.position.z;
-        return other!.state === 'parried' && gap > 1.3 ? { move: AHEAD.clone().multiplyScalar(0.5), face: AHEAD } : IDLE;
+        return other!.state === 'parried' && other!.time > 0.5 ? { ...IDLE, action: 'light', prey: [other!] } : IDLE;
       }
       case 'backstab': return { ...IDLE, action: now === 0 ? 'light' : undefined, prey: [other!] };
       case 'death': return { ...IDLE, action: now === 0 ? 'strong' : undefined };

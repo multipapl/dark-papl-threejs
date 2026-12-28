@@ -105,6 +105,7 @@ export class Mover {
   }
 
   render(alpha: number): void {
-    this.object.position.y = this.at.y + MathUtils.lerp(this.previous, this.shift, alpha);
+    // Not `lerp`: by its rounding a lift at rest would tremble, and every shadow map around it would be drawn again.
+    this.object.position.y = this.at.y + this.previous + (this.shift - this.previous) * alpha;
   }
 }

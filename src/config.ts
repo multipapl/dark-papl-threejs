@@ -200,11 +200,17 @@ export const PICTURE = {
   darkest: 0.45, // the part of the plain sky light that is left in the darkest corner
   contact: 0.45, // how dark it gets where things meet
   contactSize: 1, // metres
-  softness: 2.5, // of the edges of the sun's shadows
   rim: 0.35, // the cold light on the edges of figures, so they are seen in the dark
-  lowHaze: 0.035, // the part of the light a metre of air takes at the bottom, in the undercroft
+  lowHaze: 0.008, // the part of the light a metre of air takes at the bottom, in the undercroft
   lowHazeHeight: 2.5, // metres up, by which there is about a third of it left
   shafts: 9, // how much brighter the haze is in the sun
+};
+
+/** Direct light: how sharp the shadows are drawn, and how large the lights are, which makes the edges soft with distance. */
+export const SHADOWS = {
+  texel: 0.0045, // metres, of the sun's map around the player
+  sunSize: 0.0436, // radians across, 2.5 degrees
+  lampSize: 0.1, // metres from its middle
 };
 
 export const RULES = {

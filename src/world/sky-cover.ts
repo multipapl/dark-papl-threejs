@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Color, Data3DTexture, DataTexture, LinearFilter, MeshStandardMaterial, RedFormat, ShaderChunk, Vector3, type Box3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, Data3DTexture, DataTexture, LinearFilter, MeshStandardMaterial, RedFormat, Vector3, type Box3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { castOn } from './shadows.ts';
 
 /**
  * For a level without baked light. How much of the sky reaches each place, so rooms and the undercroft are darker than the yard. A volume worked
@@ -42,9 +43,7 @@ export const SKY_COVER = {
   bounceCells: { value: new Vector3(1, 1, 1) },
   // Written by `Picture`.
   air: { ...CLEAR_AIR }, // the light in the haze, and in alpha the open part of the sky
-  airDepth: { ...CLEAR_AIR },
   mirror: { value: null as Texture | null }, // what a smooth floor mirrors, times how sure that is, which is in alpha
-  airRange: { value: new Vector3(1, 0, 1) }, // turns what is in airDepth into metres
   rim: { value: new Color(0) }, // the light on the edges of figures
   coverDark: { value: 1 }, // the part of the ambient light that reaches a covered place
 };
@@ -96,13 +95,6 @@ export function measureSkyCover(physics: RAPIER.World, bounds: Box3): void {
   SKY_COVER.coverSize.value.set(width * CELL, height * LAYER, depth * CELL);
 }
 
-// The soft edge of three.js is five taps turned by noise, which shows as dots. Nine in a square, each smoothed by the hardware, do not.
-const SHADOWS = ShaderChunk.shadowmap_pars_fragment.replace(
-  /float phi = interleaved[^;]*;\s*shadow = \([^;]*vogelDiskSample[^;]*\) \* 0\.2;/,
-  `shadow = 0.0;
-  for (int i = 0; i < 9; i++) shadow += texture(shadowMap, vec3(shadowCoord.xy + (vec2(i % 3, i / 3) - 1.0) * 0.7 * radius, shadowCoord.z)) / 9.0;`,
-);
-
 /** Light in the air of a baked level. The side is 0 to 5, 6 is their average. */
 export const PROBES = `
   uniform highp sampler3D probes;
@@ -136,11 +128,11 @@ const BAKED_LIGHT = `
 
 export function shelter(shader: WebGLProgramParametersWithUniforms): void {
   Object.assign(shader.uniforms, SKY_COVER);
+  castOn(shader);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vCovered;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvCovered = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <shadowmap_pars_fragment>', SHADOWS)
     .replace(
       '#include <common>',
       `#include <common>
@@ -155,27 +147,15 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
       uniform float bounceFloor;
       uniform sampler2D air;
       uniform sampler2D mirror;
-      uniform highp sampler2D airDepth;
-      uniform vec3 airRange;
       uniform vec3 rim;
-      // Half the size of the screen: of the four texels around, those that lie as deep as this place count.
       vec4 airAt(out vec4 mirrorHere) {
-        vec2 at = gl_FragCoord.xy * 0.5 - 0.5, part = fract(at);
-        ivec2 corner = ivec2(floor(at)), last = textureSize(air, 0) - 1;
-        vec4 sum = vec4(0.0);
-        mirrorHere = vec4(0.0);
-        float weights = 0.0;
+        ivec2 last = textureSize(air, 0) - 1;
+        vec4 sum = mirrorHere = vec4(0.0);
         for (int i = 0; i < 4; i++) {
-          ivec2 side = ivec2(i & 1, i >> 1), texel = clamp(corner + side, ivec2(0), last);
-          float deep = airRange.x / (texelFetch(airDepth, texel, 0).r * airRange.y + airRange.z);
-          vec2 near = mix(1.0 - part, part, vec2(side));
-          float weight = (near.x * near.y + 0.01) / (0.02 + abs(deep / vViewPosition.z - 1.0));
-          sum += texelFetch(air, texel, 0) * weight;
-          mirrorHere += texelFetch(mirror, texel, 0) * weight;
-          weights += weight;
+          sum += texelFetch(air, min(around[i], last), 0) * counts[i];
+          mirrorHere += texelFetch(mirror, min(around[i], last), 0) * counts[i];
         }
-        mirrorHere /= weights;
-        return sum / weights;
+        return sum;
       }`,
     )
     // Read a little out of the surface, or a wall would be under its own top.

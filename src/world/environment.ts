@@ -6,7 +6,6 @@ import {
   MathUtils,
   Mesh,
   PMREMGenerator,
-  PointLight,
   Scene,
   ShaderMaterial,
   SphereGeometry,
@@ -18,11 +17,10 @@ import {
 import { PICTURE, SKY, SUN } from '../config.ts';
 import { BounceLight, joinStills } from './bounce-light.ts';
 import { Picture, SOLID } from './picture.ts';
+import { Shadows } from './shadows.ts';
 import { CLEAR_AIR, SKY_COVER } from './sky-cover.ts';
 
 const SUN_DISTANCE = 60;
-const SHADOW_RANGE = 45; // around the player
-const SHADOW_STEP = 8; // metres the player walks before the shadows follow, or their edges would crawl all the time
 
 /** An overcast sky: two colours and slow heaps of cloud. Its colours are what the screen shows, so the fog can match them. */
 function makeSky(): Mesh<SphereGeometry, ShaderMaterial> {
@@ -74,6 +72,8 @@ export class Environment {
   private sun = new DirectionalLight(SUN.color, SUN.intensity);
   private fog = new Fog(SKY.horizon, SKY.fogNear, SKY.fogFar);
   private picture = new Picture();
+  private shadows: Shadows;
+  private player = new Vector3();
   private bounce?: BounceLight;
   private settled = 0; // 0..1, how much of the bounced light is shown
   private pmrem: PMREMGenerator;
@@ -85,13 +85,7 @@ export class Environment {
     this.scene = scene;
     this.renderer = renderer;
     this.pmrem = new PMREMGenerator(renderer);
-
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
-    const shadow = this.sun.shadow.camera;
-    shadow.left = shadow.bottom = -SHADOW_RANGE;
-    shadow.right = shadow.top = SHADOW_RANGE;
-    shadow.far = SUN_DISTANCE * 2;
+    this.shadows = new Shadows(renderer);
 
     scene.fog = this.fog;
     scene.add(this.sky, this.sun, this.sun.target);
@@ -101,16 +95,18 @@ export class Environment {
   /** Keeps the shadows around the player, and takes over the numbers the debug panel turns. */
   follow(position: Vector3): void {
     this.apply();
-    const { target } = this.sun;
-    if (target.position.distanceTo(position) < SHADOW_STEP) return;
-    this.sun.position.sub(target.position).add(position);
-    target.position.copy(position);
+    this.player.copy(position);
   }
 
   /** Takes in the level, which has to stand in the scene, and nobody else yet. Without baked light it starts to measure how the light bounces. */
   addBounce(): void {
-    if (SKY_COVER.baked.value) return void joinStills(this.scene);
-    this.bounce = new BounceLight(this.scene, this.sky, this.sun);
+    const joined = joinStills(this.scene);
+    this.shadows.settle(this.scene, joined.bounds.clone());
+    if (SKY_COVER.baked.value) return;
+    this.sun.castShadow = true; // three.js draws the shadows for the measuring, `Shadows` those of the game
+    this.sun.shadow.mapSize.set(4096, 4096);
+    this.bounce = new BounceLight(this.scene, this.sky, this.sun, joined);
+    this.sun.castShadow = false;
     this.bounce.step(this.renderer);
   }
 
@@ -119,24 +115,22 @@ export class Environment {
     this.settled = MathUtils.damp(this.settled, this.bounce?.done ? 1 : 0, 2, frameTime);
     SKY_COVER.bounceOn.value = PICTURE.on ? this.settled : 0;
     this.scene.traverseVisible((part) => {
-      if (!part.castShadow) return;
-      part.layers.enable(SOLID);
-      if (!(part instanceof PointLight)) return;
-      part.shadow.autoUpdate = PICTURE.on && part.getWorldPosition(new Vector3()).distanceTo(this.sun.target.position) < part.distance;
-      part.shadow.intensity = PICTURE.on ? 1 : 0;
+      if (part.castShadow) part.layers.enable(SOLID);
     });
+    const { depth, facing } = this.picture.look(this.renderer, this.scene, camera);
+    this.shadows.render(this.scene, camera, this.sun, this.player, depth, facing);
+    this.renderer.autoClear = false; // the screen has its depth already
     if (PICTURE.on) this.picture.render(this.renderer, this.scene, camera, this.sun);
     else {
       Object.assign(SKY_COVER.air, CLEAR_AIR);
       SKY_COVER.mirror.value = null;
       this.renderer.render(this.scene, camera);
     }
+    this.renderer.autoClear = true;
   }
 
   private apply(): void {
     this.renderer.toneMappingExposure = SKY.exposure * (PICTURE.on ? PICTURE.brighter : 1);
-    this.sun.shadow.radius = PICTURE.on ? PICTURE.softness : 1;
-    this.sun.shadow.normalBias = 0.03 * this.sun.shadow.radius; // softer edges look further aside, and would see their own surface
     SKY_COVER.bounceFloor.value = PICTURE.darkest;
     SKY_COVER.rim.value.copy(this.sun.color).multiplyScalar(PICTURE.on ? PICTURE.rim : 0);
     this.sun.intensity = SUN.intensity;

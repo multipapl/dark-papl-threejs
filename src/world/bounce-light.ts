@@ -31,10 +31,8 @@ export function joinStills(scene: Scene): { geometry: BufferGeometry; bounds: Bo
   // It casts them with its sides in the light: from the far sides a bright line stays along the foot of every wall.
   const caster = new Mesh(mergeGeometries(parts), new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: FrontSide }));
   caster.castShadow = true;
-  // In the first pass of `Picture`, where white is a figure, it hides what is behind it and stays black.
-  caster.renderOrder = -1;
-  caster.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => void (material.colorWrite = false);
-  caster.onAfterRender = (_renderer, _scene, _camera, _geometry, material) => void (material.colorWrite = material !== caster.material);
+  // In the first pass of `Picture` this tells it from figures.
+  caster.geometry.setAttribute('still', new BufferAttribute(new Uint8Array(caster.geometry.attributes.position.count).fill(255), 1, true));
   scene.add(caster);
   return { geometry: caster.geometry, bounds };
 }
@@ -52,7 +50,7 @@ export class BounceLight {
   private sky: Mesh<BufferGeometry, ShaderMaterial>;
   private next = 0;
 
-  constructor(scene: Scene, sky: Mesh<BufferGeometry, ShaderMaterial>, sun: DirectionalLight) {
+  constructor(scene: Scene, sky: Mesh<BufferGeometry, ShaderMaterial>, sun: DirectionalLight, { geometry, bounds }: ReturnType<typeof joinStills>) {
     scene.traverseVisible((part) => {
       if (!(part instanceof PointLight)) return;
       const light = part.clone(false);
@@ -62,7 +60,6 @@ export class BounceLight {
       light.shadow.needsUpdate = true;
       this.copy.add(light);
     });
-    const { geometry, bounds } = joinStills(scene);
     const level = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true }));
     level.castShadow = level.receiveShadow = true;
 

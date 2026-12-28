@@ -1,9 +1,10 @@
 import {
-  DepthTexture, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
-  type DirectionalLight, type PerspectiveCamera, type Scene, type WebGLRenderer,
+  DepthTexture, FloatType, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+  type DirectionalLight, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { PICTURE } from '../config.ts';
+import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
 import { PROBES, SKY_COVER } from './sky-cover.ts';
 
 export const SOLID = 1; // the layer of what casts shadows: glows and other see-through things have no depth
@@ -30,15 +31,33 @@ const UNTONE = `
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
+/** White is a figure, black what stands still, and in the second target which way each triangle faces, for the camera. */
+function makePaint(): MeshBasicMaterial {
+  const paint = new MeshBasicMaterial();
+  paint.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float still;\nvarying float vStill;\nvarying vec3 vAt, vFacing;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvStill = still;\nvAt = mvPosition.xyz;\nvFacing = normalMatrix * normal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vStill;\nvarying vec3 vAt, vFacing;\nlayout(location = 1) out highp vec4 facing;')
+      .replace('#include <opaque_fragment>', `gl_FragColor = vec4(vec3(1.0 - vStill), 1.0);
+        facing = vec4(normalize(cross(dFdx(vAt), dFdy(vAt))), 1.0);
+        // That trembles a little on a large wall, which knows better itself where it is flat.
+        if (vStill > 0.5 && dot(facing.xyz, normalize(vFacing)) > 0.9995) facing.xyz = normalize(vFacing);`);
+  };
+  return paint;
+}
+
 /**
  * What figures hide from the sky (in a level without baked light: all corners), the haze with the light in it, and what a smooth
  * floor mirrors. Every standard material reads the result: see `shelter`.
  */
 export class Picture {
-  private solid = new WebGLRenderTarget(1, 1, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: NearestFilter, depthTexture: new DepthTexture(1, 1) });
+  private solid = new WebGLRenderTarget(1, 1, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: NearestFilter, count: 2, depthTexture: new DepthTexture(1, 1) });
   private raw = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, count: 2 });
   private smooth = this.raw.clone();
-  private paint = new MeshBasicMaterial(); // white is a figure, `joinStills` leaves no colour
+  private paint = makePaint();
+  private behind = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // a hair, so that the picture itself wins
   private screen = new FramebufferTexture(1, 1);
   private before = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }); // the last frame, smaller and smaller
   private toClipBefore = new Matrix4();
@@ -60,19 +79,17 @@ export class Picture {
         gl_FragColor = vec4(sum / 4.0, 1.0);
       }`,
   }));
-  private look = new FullScreenQuad(new ShaderMaterial({
+  private work = new FullScreenQuad(new ShaderMaterial({
     glslVersion: GLSL3,
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      ...this.shared, ...SKY_COVER,
+      ...this.shared, ...SKY_COVER, ...SHADOW_MAPS,
       figures: { value: this.solid.texture },
       before: { value: this.before.texture },
       toClip: { value: new Matrix4() },
       toClipBefore: { value: new Matrix4() }, // from the space of the camera now to the screen then
       toWorld: { value: new Matrix4() },
-      toSun: { value: new Matrix4() },
-      sunMap: { value: null },
       sunLight: { value: new Vector3() },
       scale: { value: 1 },
       radius: { value: 1 },
@@ -82,8 +99,8 @@ export class Picture {
     vertexShader: VERTEX,
     fragmentShader: `
       ${SURFACE}
-      uniform mat4 toWorld, toSun;
-      uniform highp sampler2DShadow sunMap;
+      ${SUN_REACHES}
+      uniform mat4 toWorld;
       uniform vec3 sunLight;
       uniform vec2 haze;
       uniform float scale, radius, contact, bounceOn;
@@ -104,8 +121,7 @@ export class Picture {
           float depth = bounceCells.z + 2.0;
           color = textureLod(bounceMap, vec3(uvw.xy, (uvw.z * bounceCells.z + 1.0) / (7.0 * depth)), 0.0).rgb * 0.282 * bounceOn;
         }
-        vec4 s = toSun * vec4(at, 1.0);
-        return color + sunLight * texture(sunMap, s.xyz);
+        return color + sunLight * sunReaches(at);
       }
 
       vec3 onScreen(mat4 to, vec3 at) {
@@ -217,7 +233,12 @@ export class Picture {
       }`,
   }));
 
-  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight): void {
+  constructor() {
+    Object.assign(this.solid.textures[1], { type: FloatType, generateMipmaps: false, minFilter: NearestFilter });
+  }
+
+  /** Draws the depth of what is solid: of the screen, and in half the size to read, also which way it faces. */
+  look(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): { depth: Texture; facing: Texture } {
     const size = renderer.getDrawingBufferSize(new Vector2()).multiplyScalar(SCALE).ceil();
     if (this.raw.width !== size.x || this.raw.height !== size.y) for (const target of [this.solid, this.raw, this.smooth]) target.setSize(size.x, size.y);
     if (this.before.width !== size.x >> 1 || this.before.height !== size.y >> 1) {
@@ -231,16 +252,23 @@ export class Picture {
     scene.overrideMaterial = this.paint;
     renderer.setRenderTarget(this.solid);
     renderer.render(scene, camera);
+    // The depth of the screen itself too: the shadows cost too much to work them out for walls behind walls.
+    scene.overrideMaterial = this.behind;
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
     scene.overrideMaterial = null;
     camera.layers.mask = mask;
+    return { depth: this.solid.depthTexture!, facing: this.solid.textures[1] };
+  }
+
+  /** The screen must have its depth already. */
+  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight): void {
 
     this.shared.fromClip.value.copy(camera.projectionMatrixInverse);
-    const { uniforms } = this.look.material as ShaderMaterial;
+    const { uniforms } = this.work.material as ShaderMaterial;
     uniforms.toWorld.value.copy(camera.matrixWorld);
     uniforms.toClip.value.copy(camera.projectionMatrix);
     uniforms.toClipBefore.value.multiplyMatrices(this.toClipBefore, camera.matrixWorld);
-    uniforms.toSun.value.copy(sun.shadow.matrix);
-    uniforms.sunMap.value = sun.shadow.map?.depthTexture;
     uniforms.sunLight.value.setFromColor(sun.color).multiplyScalar(sun.intensity * PICTURE.shafts / (4 * Math.PI));
     uniforms.scale.value = camera.projectionMatrix.elements[5] / 2;
     uniforms.radius.value = PICTURE.contactSize;
@@ -250,18 +278,14 @@ export class Picture {
     const down = 1 - MathUtils.smoothstep(camera.position.y, -1, 0.5); // the ceiling of the undercroft is between
     uniforms.haze.value.set(PICTURE.lowHaze * down, PICTURE.lowHazeHeight);
     renderer.setRenderTarget(this.raw);
-    this.look.render(renderer);
+    this.work.render(renderer);
     renderer.setRenderTarget(this.smooth);
     this.soften.render(renderer);
     renderer.setRenderTarget(null);
 
     SKY_COVER.air.value = this.smooth.textures[0];
     SKY_COVER.mirror.value = this.smooth.textures[1];
-    SKY_COVER.airDepth.value = this.solid.depthTexture!;
-    SKY_COVER.airRange.value.set(2 * camera.far * camera.near, -2 * (camera.far - camera.near), 2 * camera.far).multiplyScalar(0.5);
-    renderer.shadowMap.autoUpdate = false; // drawn for the first pass already
     renderer.render(scene, camera);
-    renderer.shadowMap.autoUpdate = true;
 
     if (!SKY_COVER.baked.value) return;
     renderer.copyFramebufferToTexture(this.screen);

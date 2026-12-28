@@ -124,36 +124,31 @@ export class GameAudio {
   private ambient = new Map<AmbientId, AmbientLayer>();
   private fireStarted = false;
   private listenerPos = new Vector3();
-  private preloaded = false;
 
   constructor() {
     if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return;
+    // While the game loads, or all of this would stop it at the first press of a button. Nothing is heard before that press.
+    this.ctx = new AudioContext();
+    void this.ctx.suspend();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = AUDIO.volume;
+    this.master.connect(this.ctx.destination);
+    for (const id of Object.keys(AMBIENT) as AmbientId[]) {
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(this.master);
+      this.ambient.set(id, { gain, started: false });
+    }
+    this.preload();
     const wake = () => this.unlock();
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
     window.addEventListener('touchstart', wake);
   }
 
-  /** Creates or resumes the AudioContext after a user gesture, and starts loading assets. */
+  /** The browser lets sound start only after a press. */
   private unlock(): void {
-    if (typeof AudioContext === 'undefined') return;
-    if (!this.ctx) {
-      this.ctx = new AudioContext();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = AUDIO.volume;
-      this.master.connect(this.ctx.destination);
-      for (const id of Object.keys(AMBIENT) as AmbientId[]) {
-        const gain = this.ctx.createGain();
-        gain.gain.value = 0;
-        gain.connect(this.master);
-        this.ambient.set(id, { gain, started: false });
-      }
-    }
-    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
-    if (!this.preloaded) {
-      this.preloaded = true;
-      this.preload();
-    }
+    if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
   }
 
   private preload(): void {

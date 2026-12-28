@@ -36,9 +36,9 @@ const FRAGMENT = /* glsl */ `
 
   void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
-    float depth = texelFetch(depthMap, at, 0).r;
-    if (depth == 1.0) discard;
-    vec3 seen = placeAt(at, depth), q = (turns[tile] * toWorld * vec4(seen, 1.0)).xyz;
+    vec4 solid = texelFetch(solidMap, at, 0);
+    if (solid.w == 0.0) discard;
+    vec3 seen = placeAt(at, solid.w), q = (turns[tile] * toWorld * vec4(seen, 1.0)).xyz;
     vec4 shape = shapes[tile], light = lights[tile];
     int slot = int(light.z);
     bool sun = slot == ${LAMPS};
@@ -51,7 +51,7 @@ const FRAGMENT = /* glsl */ `
     uint lit = 0u;
     for (int i = 0; i < 4; i++) lit |= texelFetch(roughMap, min(at / 2 + ivec2(i & 1, i >> 1), last), 0)[slot >> 2];
     if ((lit >> uint((slot & 3) * 8) & 255u) == 0u) discard;
-    vec3 n = mat3(turns[tile]) * (mat3(toWorld) * texelFetch(facingMap, at, 0).xyz);
+    vec3 n = mat3(turns[tile]) * (mat3(toWorld) * solid.xyz);
     if (sun ? n.z > AWAY : dot(q, n) > AWAY * length(q)) discard; // the shadows of what stands still have made it dark
 
     float hidden = 0.0, covered = 0.0, limit = 1e9, least = pixelAt(seen);
@@ -262,7 +262,7 @@ export class Figures {
     }
     const view = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld);
-    const pixel = (2 * camera.projectionMatrixInverse.elements[5]) / (SCREEN.depthMap.value!.image as { height: number }).height;
+    const pixel = (2 * camera.projectionMatrixInverse.elements[5]) / (SCREEN.solidMap.value!.image as { height: number }).height;
     const sunTurn = turnTo(along, new Vector3(0, 1, 0));
     const wanted: Wanted[] = [];
     for (const [root, own] of figures) {

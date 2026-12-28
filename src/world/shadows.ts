@@ -215,13 +215,12 @@ const makeShade = (step: 4 | 2 | 1, quick = false) => new ShaderMaterial({
     uvec4 work() {
       ivec2 at = ivec2(gl_FragCoord.xy) * ${step};
       uvec4 result = uvec4(0u);
-      float depth = texelFetch(depthMap, at, 0).r;
-      if (depth == 1.0) return result;
+      vec4 solid = texelFetch(solidMap, at, 0);
+      if (solid.w == 0.0) return result;
       ${step === 4 ? '' : `ivec2 corner = ivec2(gl_FragCoord.xy) / 2, part = ivec2(gl_FragCoord.xy) & 1;
       uvec4 a = texelFetch(roughMap, corner, 0);
       if (part == ivec2(0)) return a;`}
-      vec3 p = placeAt(at, depth);
-      vec3 facing = texelFetch(facingMap, at, 0).xyz;
+      vec3 p = placeAt(at, solid.w), facing = solid.xyz;
       // The way it faces laid flat, as an octahedron.
       vec3 thin = facing / (abs(facing.x) + abs(facing.y) + abs(facing.z));
       vec2 flat_ = thin.z < 0.0 ? (1.0 - abs(thin.yx)) * mix(vec2(-1.0), vec2(1.0), step(0.0, thin.xy)) : thin.xy;
@@ -238,7 +237,7 @@ const makeShade = (step: 4 | 2 | 1, quick = false) => new ShaderMaterial({
         // On the many small sides of a body only what is the same in all four places is believed.
         float same = all(equal(sides >> 16u, uvec4(result.w >> 16u))) && abs(here) < 0.001 ? ${SAME}.0 : 0.5;
         if (abs(here) < 0.01) {
-            vec2 pixel = ${2 * step * 2}.0 * vec2(fromClip[0][0], fromClip[1][1]) / vec2(textureSize(depthMap, 0));
+            vec2 pixel = ${2 * step * 2}.0 * vec2(fromClip[0][0], fromClip[1][1]) / vec2(textureSize(solidMap, 0));
             // The longer side of the four: what is wider than that cannot pass between them.
             vec2 most = vec2(max(abs(far.x - far.y), abs(far.z - far.w)), max(abs(far.x - far.z), abs(far.y - far.w)));
             apart = sqrt(max(dot(vec2(pixel.x * far.x, most.x), vec2(pixel.x * far.x, most.x)), dot(vec2(pixel.y * far.x, most.y), vec2(pixel.y * far.x, most.y))));
@@ -393,7 +392,7 @@ export class Shadows {
   /** What the still maps leave open, for the whole screen. */
   private shadeAll(): void {
     const { renderer } = this;
-    const { width, height } = SCREEN.depthMap.value!.image as { width: number; height: number };
+    const { width, height } = SCREEN.solidMap.value!.image as { width: number; height: number };
     if (this.open?.side !== width || this.open.height !== height) {
       this.open?.dispose();
       this.open = new Layers(renderer, renderer.getContext().RGBA8, width, 4, { height, together: true });

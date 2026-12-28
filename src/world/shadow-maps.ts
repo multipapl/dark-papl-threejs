@@ -362,24 +362,26 @@ export const edges = (cell: number, reach_: number) => /* glsl */ `
     return last;
   }`;
 
-/** Where a pixel is, from the depth of the picture, for whoever draws over the whole screen. */
+/**
+ * Where a pixel is, for whoever draws over the whole screen. Not from the depth of the picture: with a camera that sees from 0.1 m on that is a
+ * tenth of a millimetre wrong at 12 m and more with the square of that, and then a wall beside a lamp shadows itself in rows of dots.
+ */
 export const PLACE = /* glsl */ `
-  uniform highp sampler2D depthMap;
-  uniform highp sampler2D facingMap;
+  uniform highp sampler2D solidMap; // which way a pixel faces, and how many metres ahead it is: below 0 a fighter, 0 nothing
   uniform mat4 fromClip, toWorld;
-  vec3 placeAt(ivec2 at, float depth) {
-    vec4 p = fromClip * vec4(vec3((vec2(at) + 0.5) / vec2(textureSize(depthMap, 0)), depth) * 2.0 - 1.0, 1.0);
-    return p.xyz / p.w;
+  vec3 placeAt(vec2 uv, float ahead) {
+    ahead = ahead == 0.0 ? 2000.0 : abs(ahead);
+    return vec3((uv * 2.0 - 1.0) * vec2(fromClip[0][0], fromClip[1][1]) * ahead, -ahead);
   }
+  vec3 placeAt(ivec2 at, float ahead) { return placeAt((vec2(at) + 0.5) / vec2(textureSize(solidMap, 0)), ahead); }
   // The least an edge is softened over, or it would show steps: in metres, as wide as a pixel looks at this distance.
   float pixelAt(vec3 p) {
-    return -p.z * 1.5 * fromClip[1][1] / float(textureSize(depthMap, 0).y);
+    return -p.z * 1.5 * fromClip[1][1] / float(textureSize(solidMap, 0).y);
   }`;
 
 /** What `PLACE` reads, one for all. */
 export const SCREEN = {
-  depthMap: { value: null as Texture | null },
-  facingMap: { value: null as Texture | null },
+  solidMap: { value: null as Texture | null },
   fromClip: { value: new Matrix4() },
   toWorld: { value: new Matrix4() },
 };

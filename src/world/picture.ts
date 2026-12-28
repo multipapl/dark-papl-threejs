@@ -201,7 +201,7 @@ export class Picture {
     fragmentShader: `
       ${PLACE}
       #define LINES 2
-      #define STEPS 10
+      #define STEPS 6
       #define CLOSE 0.2
       #define PI 3.14159265
       uniform float size;

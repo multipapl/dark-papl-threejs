@@ -26,7 +26,7 @@ import { edges, LAMPS, Layers, makeCells, makePack, paintDepth, Patches, PLACE, 
 const SIDE = 3456;
 const FACE = 1152;
 const CELL = 16; // texels
-const REACH = 8; // texels an edge is softened over at most, half a cell; one map further there are half as many
+const REACH = 6; // texels an edge is softened over at most, half a cell; one map further there are half as many
 const LEVELS = 7;
 const SIZES = 4; // of a lamp's sides, each half of the one before
 const SMALLER = 8; // the size of a lamp's map that the processor looks into: one texel of so many

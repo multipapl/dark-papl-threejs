@@ -1,6 +1,6 @@
 # Mechanics
 
-The rules of the genre, in the order we build them. Names, world and content are our own.
+What the game can do and how to see it. What comes next is on the board, `Дошка.canvas`. Names, world and content are our own.
 
 Invented words such as motes and beacon are explained in `glossary.md`.
 
@@ -45,40 +45,11 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Names of the animations | Debug panel, Monitor: the clip you play and the clip of the locked or nearest enemy. "Copy last moves" copies your last 12 clips with their times, to paste into the chat. It records only while the panel is open |
 | Sound | Click or press a key to unlock audio. Footsteps, swings, hits, blocks, parries, rolls, items, doors, beacons and motes come from their place in the world; ambience shifts between the yard and the undercroft. Master volume is under AUDIO on the debug panel |
 
-## 2. Depth for items
-
-- Armour, equipment weight and its effect on the roll
-- Attribute requirements and scaling, weapon upgrades, a merchant
-- Damage types, build-up effects such as bleeding and poison
-
-## 3. First real character
-
-Done with placeholders: models, rig and clips for every state. Left:
+## Clips we lack
 
 - Both hands on the weapon: the rules work (`Fighter.twoHanded`), the button is off until there are clips where both hands
   really hold it. The shield then goes on the back
-- Clips we do not have: a throw (now it is the old parry), a two-handed block, two-handed and heavy-weapon
-  attacks, a straight step back (made here from a diagonal hop), a recoil off a shield (made here from each swing)
-- Clips of the bought pack with no mechanic yet: jump, air and plunging attacks, buff, knockdown, equip, pick up,
-  heal, interaction
+- A throw (now it is the old parry), a two-handed block, two-handed and heavy-weapon attacks, a straight step back (made here
+  from a diagonal hop), a recoil off a shield (made here from each swing)
 - One pair of paired blows serves every weapon: with the maul and the bardiche it reads badly
-- Clips of our own instead of the placeholders
-
-## 4. World
-
-- Levers, ladders, traps, more than one zone
-- Plunging attack, kick
-- Characters to talk to
-- A rogue: an enemy that goes for your back with a paired blow of its own (`executes` in `FIGHTERS`)
-
-## 5. Bosses
-
-- Boss arena with an entrance that closes, large health bar, phases
-
-## 6. Look and sound
-
-- Sound polish (lifts, menus, final takes), weapon trails, particles, final light
-
-## Undecided
-
-- Magic, durability, a second state of the player after death, anything online
+- In the bought pack with no mechanic yet: jump, air and plunging attacks, buff, knockdown, equip, pick up, heal, interaction

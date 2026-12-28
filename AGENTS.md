@@ -23,7 +23,7 @@ motes, die, go back for them, level up at a beacon, saved between visits), five 
 shards, pickups and an equipment menu. Realistic PBR weapons, paper-like placeholder characters and mostly placeholder animations. Basic
 spatial sound effects and ambience (generated takes, still to be culled).
 
-`docs/mechanics.md` lists every mechanic of the genre we want, what is done and the order. Keep it
+`docs/mechanics.md` lists every mechanic that is done. Keep it
 up to date when a mechanic is finished, with a way to try it: the owner does not want to miss things
 that already exist. Also add new controls to the list in `src/game-menus.ts`. `docs/glossary.md` lists every invented name: all are
 placeholders, add each new one there.
@@ -37,6 +37,19 @@ placeholders, add each new one there.
   CLAUDE.md or other per-tool copies.
 - Commit each finished, checked stage without asking, not every small edit. Push less often, when a
   few stages have added up or the owner asks.
+
+## The board
+
+`docs/` is an Obsidian vault. Only `mechanics.md` and `glossary.md` are in git. The rest is private to this machine and in
+Ukrainian: the board `Дошка.canvas` (JSON, the plan and the only list of what comes next), notes, `images/` for references.
+
+- Columns are groups, a card belongs to the one it lies in: Ідеї, Далі, Робиться, Спробуй, Готово. The order of Далі is the owner's.
+- Only the agent who talks with the owner edits the board, workers do not. Read it at the start of a session and before every write:
+  the owner moves cards, writes into them and leaves new ones anywhere.
+- Finished work goes to Спробуй with how to try it and what to tell. Only the owner moves a card to Готово. With five cards in
+  Спробуй start nothing new.
+- A card is a few lines. What needs more gets a file, shown on the board as a file card.
+- Delete nothing: what is old goes to a second board, `Архів.canvas`. No dates, priorities, tags or estimates.
 
 ## Decisions
 

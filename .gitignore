@@ -8,3 +8,8 @@ dist/
 !/assets-src/README.md
 /public/assets/
 __pycache__/
+
+# The folder is an Obsidian vault with the board and notes of the owner, on this machine only
+/docs/*
+!/docs/mechanics.md
+!/docs/glossary.md

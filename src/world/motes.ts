@@ -171,7 +171,7 @@ export function createMotes(scene: Scene): Motes {
       const tint = new Color(0xff9a38).convertLinearToSRGB();
       for (let i = 0; i < 60; i++) {
         const [angle, aside] = [Math.random() * Math.PI * 2, 2 + Math.random() * 5];
-        const long = way === 'in' ? MIST.fall * (0.55 + Math.random() * 0.4) : 0.9 + Math.random() * 1.1;
+        const long = way === 'in' ? MIST.fall * (0.55 + Math.random() * 0.4) : 1.2 + Math.random() * 1.45;
         const born = way === 'in' ? now + Math.random() * (MIST.fall - long) : now + Math.random() * 0.15;
         from.setXYZ(next, fire.x + Math.cos(angle) * aside, fire.y + Math.random() * 1.6, fire.z + Math.sin(angle) * aside);
         color.setXYZ(next, tint.r, tint.g, tint.b);

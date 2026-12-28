@@ -115,9 +115,9 @@ export function createMist(scene: Scene): Mist {
     uniforms.thick.value = 3.2 * Math.min(shown * 4, 1) * (closing ? 1 : Math.min(shown * 1.6, 1));
     uniforms.whole.value = place!.fire ? 0 : shown ** 4 * 2;
     uniforms.low.value = place!.fire ? (closing ? shown ** 2 : shown ** 3) : 0;
-    uniforms.turn.value = time * 0.9;
+    uniforms.turn.value = time * 0.68;
     uniforms.wide.value = closing ? 1 + 0.5 * shown : 1.5 - 0.9 * Math.min(open * 1.5, 1) ** 0.6; // the heaps come nearer, and are blown apart
-    uniforms.glow.value = place!.fire ? 0.55 + 0.35 * shown + 1.1 * Math.exp(-Math.abs(lifted) * (lifted < 0 ? 7 : 2.6)) : 0.12;
+    uniforms.glow.value = place!.fire ? 0.55 + 0.35 * shown + 1.1 * Math.exp(-Math.abs(lifted) * (lifted < 0 ? 5.3 : 2)) : 0.12;
     uniforms.time.value = time;
   };
 

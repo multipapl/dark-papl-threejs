@@ -215,11 +215,11 @@ export const SHADOWS = {
 };
 
 /** Mist closes in on the fire or the dead, what must not be seen changing changes, and it is blown away. Seconds. */
-export const MIST = { fall: 1.25, hold: 0.12, rise: 1.7 };
+export const MIST = { fall: 1.65, hold: 0.2, rise: 2.3 };
 
 export const RULES = {
   killHeight: -20, // falling below this is death
-  respawnDelay: 2.5,
+  respawnDelay: 2.9,
   motesDelay: 0.55, // seconds a killed one falls before its motes leave it
   interactRange: 2,
   liftRange: 3, // to call it from outside

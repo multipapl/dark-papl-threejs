@@ -193,7 +193,7 @@ export const SKY = {
   lampHalo: 0.4, // opacity of the glow around a lamp, read when the level loads
 };
 
-/** Bounced light, contact shadows, lit haze, the light of fighters, and how the eyes take it all in. */
+/** Bounced light, dark corners, lit haze, the light of fighters, and how the eyes take it all in. */
 export const PICTURE = {
   pixels: 1, // drawn for each pixel of the page, at most: 1 is 2560x1440 on a 4K screen at 150%, 1.5 there is all of 4K
   brighter: 1.5, // times SKY.exposure

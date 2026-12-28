@@ -18,7 +18,7 @@ import { edges, LAMPS, Layers, makeCells, makePack, paintDepth, Patches, PLACE, 
  *
  * The edge is worked out and not guessed: a texel of the map hides exactly that part of the light which it covers as seen from
  * the surface, so an edge is sharp where things touch and softens with the distance. No noise anywhere. To make it cheap,
- * `cells` knows for each 8 x 8 texels whether they are one plane, or how near and how far they reach. Most of the picture is
+ * `cells` knows for each 16 x 16 texels whether they are one plane, or how near and how far they reach. Most of the picture is
  * decided by four of those, only the soft edges read the map itself.
  *
  * All of it is worked out once for each pixel of the screen (`shade`), what is open of every light in one texture, and the materials read only that.
@@ -26,7 +26,7 @@ import { edges, LAMPS, Layers, makeCells, makePack, paintDepth, Patches, PLACE, 
 const SIDE = 3456;
 const FACE = 1152;
 const CELL = 16; // texels
-const REACH = 6; // texels an edge is softened over at most, half a cell; one map further there are half as many
+const REACH = 6; // texels an edge is softened over at most, no more than half a cell; with fewer a long soft edge shows the steps of the map as waves
 const LEVELS = 7;
 const SIZES = 4; // of a lamp's sides, each half of the one before
 const SMALLER = 8; // the size of a lamp's map that the processor looks into: one texel of so many

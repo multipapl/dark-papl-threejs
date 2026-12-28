@@ -280,7 +280,7 @@ that bounces, is baked by Cycles: `sh tools/bake-level.sh <zone>` (about a minut
 a light map, what moves from probes every metre (`src/world/baked-light.ts`, `PROBES` in `src/world/sky-cover.ts`). A level without a bake, or
 with one from before the sun, the sky or the fire changed, is measured in the game as before, rougher: `src/world/bounce-light.ts`.
 `src/world/stone.ts` gives bare stone its colour, gloss and slope from one scan. `src/world/picture.ts` draws the depth first and works out, at
-half the size, the contact shadows around figures, the haze with the sun in it and what floors mirror (a ray over the screen of the last frame, the probes
+half the size, the haze with the sun in it and what floors mirror (a ray over the screen of the last frame, the probes
 where it goes out of sight). Every standard material reads all this in `shelter` (`src/world/sky-cover.ts`). After the scene only the glow of what is bright is laid over it
 (`finish`, from the same kept frame that floors mirror), so the canvas keeps its own smooth edges.
 The haze is only for a camera down in the undercroft: seen from above it filled the pits with grey. Numbers are in `PICTURE`.
@@ -290,12 +290,18 @@ Eyes get used to a place (`usedTo` in `baked-light.ts`): the exposure follows th
 sees, so a turn of the camera never changes it. The still parts of a level cast their shadows as one merged mesh:
 their own `castShadow` is false.
 
-How shadows work: `src/world/shadows.ts`, not the ones of three.js, which only `bounce-light.ts` still uses to measure. All maps lie in one array:
-seven for the sun around the player, each twice as rough as the one before, and one for each lamp (at most ten). What stands still is
-drawn once and again when a door or a lift moves, what moves is drawn in every frame, for the four nearest lamps that need it (farther than
-9 m from the player, and for the third and fourth lamp, in every second). An edge
-is worked out from how large the light is (`SHADOWS` in `config.ts`, `userData.size` of a lamp) and how far the thing is, without noise. All
-lights are worked out once for the screen in half the size, so a material needs one texture for all shadows, whatever the number of lamps.
+How shadows work: `src/world/shadows.ts`, not the ones of three.js, which only `bounce-light.ts` still uses to measure. The maps of what stands
+still lie in one array: seven for the sun around the player, each twice as rough as the one before, and one for each lamp (at most ten), drawn
+once. Whoever moves is not in them. Every fighter has a map of their own for each light that reaches them (`src/world/figure-shadows.ts`),
+just as large as they are, drawn in every frame, with a texel finer than a pixel: so the edge glides with an idle body. The map does not move with the body
+as long as it fits in, or the edge would tremble. What they leave open is multiplied into what the level leaves open, so a fighter throws a
+shadow also in the soft edge of a wall's. A door or a lift on its way counts as a fighter, and as a still part again when it stands.
+An edge is worked out from how large the light is (`SHADOWS` in `config.ts`, `userData.size` of a lamp) and how far the thing is, without noise.
+All lights are worked out once for every pixel of the screen (first every fourth, then every second: what agrees there is not looked at again), so
+a material needs one texture for all shadows, whatever the number of lamps. Known limit: a map knows only what is nearest to the light, so
+where the soft edges of two walls cross there can be a small lit wedge. `src/world/shadow-maps.ts` has what both files share.
+The last channel of the same texture is the light from all around (`around` in `picture.ts`): how much of it gets into corners, under things, between an arm and
+a body. Fighters get a tighter one on top, so feet stand on the floor in the shade too. It never touches the light of the sun and the lamps.
 Do not copy depth with `blitFramebuffer`: through ANGLE the next reader gets the old one about every second time.
 
 How an enemy finds its way: there is no navigation mesh. When it cannot walk straight to the player, it follows the points

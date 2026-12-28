@@ -28,13 +28,13 @@ const environment = new Environment(scene, renderer);
 const input = new Input(renderer.domElement);
 const view = new FollowCamera(physics);
 const onTestGround = new URLSearchParams(location.search).has('test'); // ?test in the address: the flat ground, with a save of its own
-const SAVE_KEY = onTestGround ? 'save-test' : 'save';
-const progress = Progress.restore(localStorage.getItem(SAVE_KEY));
-const save = () => localStorage.setItem(SAVE_KEY, progress.serialize());
 const level = onTestGround ? undefined : await loadLevel('bell-foundry', scene, physics).catch((error) => {
   console.warn('No level, showing the test ground instead.', error);
   return undefined;
 });
+const SAVE_KEY = level ? 'save' : 'save-test'; // also when the level did not load: its places mean nothing here
+const progress = Progress.restore(localStorage.getItem(SAVE_KEY));
+const save = () => localStorage.setItem(SAVE_KEY, progress.serialize());
 const game = new Game(scene, physics, input, view, progress, save, level);
 const audio = new GameAudio();
 game.onSound = (event) => audio.handle(event);

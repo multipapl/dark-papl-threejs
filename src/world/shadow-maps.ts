@@ -308,7 +308,9 @@ export const edges = (cell: number, reach_: number) => /* glsl */ `
       all_ += dot(weight, vec4(1.0));
       open += dot(weight, step(between, vec4(s.bias)));
       // An edge is never sharper than some texels, so the lit wall of an inner corner would darken the other one: that is what is too far aside.
-      vec4 counts = step(from + 1e-9, between) * step(between, vec4(to)) * step(away * s.steep * s.steep, between * between);
+      // Nor does anything hide a light that is farther from it than the place itself: a floor is not in the shadow of the wall behind it.
+      vec4 ahead = max(min(between, s.depth - depth), 0.0);
+      vec4 counts = step(from + 1e-9, between) * step(between, vec4(to)) * step(away * s.steep * s.steep + 1e-18, ahead * ahead);
       nearer += dot(step(s.bias, between), step(between, vec4(from)));
       vec4 r = clamp(s.spread * between, max(s.least, 2.0), ${reach_}.0);
       right -= s.drift.x * between;

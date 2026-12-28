@@ -35,11 +35,6 @@ export function addBox(
   return mesh;
 }
 
-/** A checkpoint: a brazier with a fire. */
-export function addBeacon(scene: Scene, physics: RAPIER.World, position: Vector3Tuple, yaw = 0): BeaconVisual {
-  return createBeacon(scene, physics, position, yaw);
-}
-
 /** Test ground, 40 m wide with its top at y = 0. For tests, for trying things out, and when the real level is not on the disk. */
 export function createLevel(scene: Scene, physics: RAPIER.World): Level {
   const size = 40;
@@ -59,7 +54,7 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
     { position: [-2.5, 0, -13], spawn: { position: [-1, 0.1, -13], yaw: 0 } },
     { position: [-15, 0, 12], spawn: { position: [-13.5, 0.1, 12], yaw: 0 } },
   ];
-  for (const beacon of beacons) beacon.visual = addBeacon(scene, physics, beacon.position);
+  for (const beacon of beacons) beacon.visual = createBeacon(scene, physics, beacon.position);
 
   return {
     spawn: { position: [0, 0.1, -13], yaw: 0 },

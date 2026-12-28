@@ -222,64 +222,55 @@ export type RemnantVisual = {
   hide: () => void;
   /** Advances breathing, rising embers, Y-billboard facing, and the take dissolve. */
   update: (dt: number, playerPos: Vector3) => void;
-  dispose: () => void;
 };
 
 /** What a dead player leaves behind: an irregular draped blood stain with a quiet rising crimson wisp. */
 export function createRemnant(scene: Scene): RemnantVisual {
   const assets = getMarkAssets();
   sharedStainTex ??= makeStainTexture();
-  const disposables: { dispose: () => void }[] = [];
-  const track = <T extends { dispose: () => void }>(item: T): T => (disposables.push(item), item);
 
   const group = new Group();
   group.visible = false;
   scene.add(group);
 
   const stainPlane = makeDrapedPlane(REMNANT.stainSize, REMNANT.gridSegments);
-  track(stainPlane.geo);
-  const stainMat = track(
-    new MeshBasicMaterial({
-      fog: false,
-      map: sharedStainTex ?? null,
-      color: 0xffffff,
-      transparent: true,
-      opacity: REMNANT.stainOpacity,
-      depthWrite: false,
-      vertexColors: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-  );
+  const stainMat = new MeshBasicMaterial({
+    fog: false,
+    map: sharedStainTex ?? null,
+    color: 0xffffff,
+    transparent: true,
+    opacity: REMNANT.stainOpacity,
+    depthWrite: false,
+    vertexColors: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   const stainMesh = new Mesh(stainPlane.geo, stainMat);
   group.add(stainMesh);
 
   // Fake floor light draped onto the exact same stone surface — no PointLight.
   const glowPlane = makeDrapedPlane(REMNANT.stainSize * 1.4, REMNANT.gridSegments);
-  track(glowPlane.geo);
-  const glowMat = track(
-    new MeshBasicMaterial({
-      fog: false,
-      map: assets.glowTex ?? null,
-      color: REMNANT.lightColor,
-      transparent: true,
-      opacity: REMNANT.lightOpacity,
-      depthWrite: false,
-      toneMapped: false,
-      blending: AdditiveBlending,
-      vertexColors: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-    }),
-  );
+  const glowMat = new MeshBasicMaterial({
+    fog: false,
+    map: assets.glowTex ?? null,
+    color: REMNANT.lightColor,
+    transparent: true,
+    opacity: REMNANT.lightOpacity,
+    depthWrite: false,
+    toneMapped: false,
+    blending: AdditiveBlending,
+    vertexColors: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
   const glowMesh = new Mesh(glowPlane.geo, glowMat);
   group.add(glowMesh);
 
-  const wispGeo = track(new PlaneGeometry(REMNANT.wispWidth, REMNANT.wispHeight));
+  const wispGeo = new PlaneGeometry(REMNANT.wispWidth, REMNANT.wispHeight);
   wispGeo.translate(0, REMNANT.wispHeight / 2, 0);
-  const wispMat = track(makeWispMaterial());
+  const wispMat = makeWispMaterial();
   const wisp = new Mesh(wispGeo, wispMat);
   wisp.position.y = 0.02;
   // Turn around Y to face whichever camera renders it — smooth from every angle with no extra parameter.
@@ -295,12 +286,10 @@ export function createRemnant(scene: Scene): RemnantVisual {
   baseGlow.position.y = 0.12;
   const heart = addGlowSprite(assets.coreTex, REMNANT.coreColor, 0.22, 0.32, 0.5, REMNANT.farCoreMinPx, REMNANT.farLift);
   heart.position.y = 0.16;
-  for (const s of [baseGlow, heart]) track(s.material);
   group.add(baseGlow, heart);
 
   const motes = Array.from({ length: REMNANT.moteCount }, (_, i) => {
     const sprite = addGlowSprite(assets.coreTex, i % 2 === 0 ? REMNANT.moteColor : REMNANT.coreColor, 0.07, 0.095, 0.78);
-    track(sprite.material);
     group.add(sprite);
     return { sprite, phase: i / REMNANT.moteCount, r: 0.07 + (i % 2) * 0.08, ang: i * 1.57 };
   });
@@ -393,10 +382,6 @@ export function createRemnant(scene: Scene): RemnantVisual {
         }
       }
       applyPose(playerPos);
-    },
-    dispose() {
-      scene.remove(group);
-      for (const item of disposables) item.dispose();
     },
   };
 }

@@ -22,7 +22,6 @@ export type BeaconVisual = {
   update: (dt: number) => void;
   rest: (resting?: boolean) => void;
   setMenuOpen: (open: boolean) => void;
-  dispose: () => void;
 };
 
 let sharedFireTex: Texture | undefined;
@@ -117,30 +116,25 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
   group.position.set(x, y, z); group.rotation.y = yaw; scene.add(group);
   physics.createCollider(RAPIER.ColliderDesc.cylinder(BEACON.colliderHalfHeight, BEACON.colliderRadius).setTranslation(x, y + BEACON.colliderHalfHeight, z));
 
-  const disposables: { dispose: () => void }[] = [];
-  const track = <T extends { dispose: () => void }>(item: T): T => (disposables.push(item), item);
-  const soot = addGroundLayer(group, getSootTex(), BEACON.sootSize, 0xffffff, 0.82, false, BEACON.sootY);
+  addGroundLayer(group, getSootTex(), BEACON.sootSize, 0xffffff, 0.82, false, BEACON.sootY);
   const pool = addGroundLayer(group, assets.glowTex, BEACON.poolSize, BEACON.poolColor, 0.16, true, 0.015);
   const farHalo = addGlowSprite(assets.glowTex, BEACON.haloColor, 1.65, 1.4, 0.11, BEACON.farHaloMinPx, BEACON.farHaloLift);
   farHalo.position.set(...BEACON.lightPos);
-  track(soot.mat); track(pool.mat); track(farHalo.material);
   group.add(farHalo);
 
   // Simple fallback shown until the GLB loads or when assets are not on disk.
   const fallback = new Mesh(
-    track(new CylinderGeometry(0.42, 0.48, 0.28, 12)),
-    track(new MeshStandardMaterial({ color: 0x2b2420, emissive: 0xd94b08, emissiveIntensity: 1.5, roughness: 0.9 })),
+    new CylinderGeometry(0.42, 0.48, 0.28, 12),
+    new MeshStandardMaterial({ color: 0x2b2420, emissive: 0xd94b08, emissiveIntensity: 1.5, roughness: 0.9 }),
   );
   fallback.position.y = 0.14;
   group.add(fallback);
 
   const emberMats: MeshStandardMaterial[] = [];
-  let disposed = false;
   if (typeof document !== 'undefined') {
     new GLTFLoader().load(
       `${import.meta.env.BASE_URL}assets/props/beacon.glb`,
       ({ scene: model }) => {
-        if (disposed) return;
         model.traverse((part) => {
           if (!(part instanceof Mesh)) return;
           part.castShadow = part.receiveShadow = true;
@@ -155,11 +149,11 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
   }
 
   const fireH = BEACON.fireWidth * BEACON.fireAspect;
-  const fireGeo = track(new PlaneGeometry(BEACON.fireWidth, fireH));
+  const fireGeo = new PlaneGeometry(BEACON.fireWidth, fireH);
   fireGeo.translate(0, fireH * 0.48, 0);
   const fireOffsets = [0, 23.7];
   const fireMats = fireOffsets.map((offset, i) => {
-    const mat = track(makeFireMat(offset)), plane = new Mesh(fireGeo, mat);
+    const mat = makeFireMat(offset), plane = new Mesh(fireGeo, mat);
     plane.position.set(...BEACON.firePos); plane.renderOrder = 2 + i;
     plane.onBeforeRender = (_r, _s, cam) => {
       plane.getWorldPosition(tmpPos);
@@ -170,7 +164,7 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
     return mat;
   });
 
-  const sparks = makeSparks(); track(sparks.points.geometry); track(sparks.mat);
+  const sparks = makeSparks();
   const light = new PointLight(BEACON.lightColor, BEACON.lightIntensity, BEACON.lightDistance, BEACON.lightDecay);
   light.position.set(...BEACON.lightPos);
   group.add(sparks.points, light);
@@ -203,10 +197,5 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
     },
     rest(resting = true) { flare = 1; menuOpen = resting; apply(); },
     setMenuOpen(open) { menuOpen = open; },
-    dispose() {
-      disposed = true; scene.remove(group);
-      for (const m of fireMats) activeFireMats.delete(m);
-      for (const item of disposables) item.dispose();
-    },
   };
 }

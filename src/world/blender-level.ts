@@ -2,8 +2,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Box3, Mesh, MeshStandardMaterial, Vector3, type Object3D, type Scene, type Vector3Tuple } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SKY } from '../config.ts';
+import { createBeacon } from './beacon.ts';
 import { addGlowSprite, getMarkAssets } from './ground-mark.ts';
-import { addBeacon, type Level, type Spot } from './level.ts';
+import type { Level, Spot } from './level.ts';
 import { Mover } from './mover.ts';
 import { measureSkyCover, shelter } from './sky-cover.ts';
 
@@ -50,7 +51,7 @@ export function readLevel(root: Object3D, scene: Scene, physics: RAPIER.World): 
     else if (what === 'pickup') level.pickups.push({ id, loot: weapon ? { weapon } : { consumable, count }, position: spot.position });
     else if (what === 'beacon') {
       const [x, y, z] = spot.position;
-      const visual = addBeacon(scene, physics, spot.position, spot.yaw);
+      const visual = createBeacon(scene, physics, spot.position, spot.yaw);
       const front: Vector3Tuple = [x + Math.sin(spot.yaw) * BEACON_SPAWN, y, z + Math.cos(spot.yaw) * BEACON_SPAWN];
       level.beacons.push({ position: spot.position, spawn: { position: front, yaw: spot.yaw }, visual });
     } else if (what === 'door' || what === 'lift') {

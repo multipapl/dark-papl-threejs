@@ -41,7 +41,6 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
 
     const audio = gui.addFolder('AUDIO');
     audio.add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
-    audio.add(AUDIO, 'clashSound', { random: 0, '1': 1, '2': 2, '3': 3, '4': 4 }).name('clash sound');
 
     // Now tuning: is an enemy attack readable, and does the roll save you.
     gui.addFolder('ENEMY').add(ENEMY, 'rest', 0, 1, 0.05).name('stands after a swing, s');

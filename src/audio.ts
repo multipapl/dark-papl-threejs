@@ -5,8 +5,8 @@ import { FALL } from './config.ts';
 import type { Game } from './game.ts';
 import type { WeaponId } from './items.ts';
 
-/** Master volume and the choice of a clash sound, edited live by the debug panel. */
-export const AUDIO = { volume: 0.8, clashSound: 0 };
+/** Master volume, edited live by the debug panel. */
+export const AUDIO = { volume: 0.8 };
 
 export type SoundEvent =
   | { kind: 'hit'; result: Exclude<HitResult, 'missed'>; at: Vector3; weapon?: WeaponId; broken?: boolean }
@@ -14,7 +14,7 @@ export type SoundEvent =
   | { kind: 'throw' | 'pickup' | 'beacon' | 'motes' | 'door'; at: Vector3 };
 
 type SoundDef = { gain: number; pitch: number; files: readonly string[]; ref?: number };
-type PlayTweak = { gain?: number; pitch?: number; duration?: number; delay?: number; file?: string };
+type PlayTweak = { gain?: number; pitch?: number; duration?: number; delay?: number };
 type AmbientId = keyof typeof AMBIENT;
 type SoundId = keyof typeof SOUNDS;
 
@@ -231,8 +231,7 @@ export class GameAudio {
       } else if (event.result === 'critical') this.play('hitCritical', event.at);
       else this.play(event.weapon === 'maul' ? 'hitBlunt' : 'hitSlash', event.at);
     } else if (event.kind === 'clash') {
-      const file = AUDIO.clashSound > 0 ? `sfx/clash-${AUDIO.clashSound}.mp3` : undefined;
-      this.play('clash', event.at, { file, gain: event.heavy ? 1.2 : 1, pitch: event.heavy ? 0.86 : 1 });
+      this.play('clash', event.at, { gain: event.heavy ? 1.2 : 1, pitch: event.heavy ? 0.86 : 1 });
     } else if (event.kind === 'throw') {
       this.play('shardThrow', event.at);
     } else if (event.kind === 'pickup') {
@@ -499,7 +498,7 @@ export class GameAudio {
     if (!this.ctx || !this.master || this.ctx.state !== 'running') return;
     if (at.distanceTo(this.listenerPos) > MAX_DISTANCE) return;
     const def: SoundDef = SOUNDS[id];
-    const buffer = tweak.file ? this.buffers.get(tweak.file) ?? null : this.pickBuffer(id, def.files);
+    const buffer = this.pickBuffer(id, def.files);
     if (!buffer) return;
 
     const when = this.ctx.currentTime + (tweak.delay ?? 0);

@@ -20,6 +20,9 @@ renderer.shadowMap.enabled = true;
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.setSize(WIDTH, HEIGHT);
 document.body.append(renderer.domElement);
+// Nothing here works out the shadows and the light of the game (`Environment.render`), and materials that wait for them would stay empty.
+const plain = () => {};
+MeshStandardMaterial.prototype.onBeforeCompile = plain;
 const models = await loadModels();
 const picture = () => renderer.domElement.toDataURL('image/jpeg', 0.92);
 
@@ -165,6 +168,7 @@ export async function overview(): Promise<string> {
   scene.traverse((part) => {
     if (/^far/.test(part.name)) part.visible = false; // the cliffs around
     else if ((part as Mesh).isMesh) {
+      ((part as Mesh).material as MeshStandardMaterial).onBeforeCompile = plain;
       const own = new Box3().setFromObject(part);
       if (own.getSize(new Vector3()).length() < 120) box.union(own); // not the sky
     }
@@ -175,7 +179,7 @@ export async function overview(): Promise<string> {
   camera.position.copy(middle).add(new Vector3(1, 1.15, -1).setLength(200));
   camera.lookAt(middle);
   renderer.setSize(1500, 1000);
-  renderer.toneMappingExposure = 1.3;
+  renderer.toneMappingExposure = 0.4;
   renderer.render(scene, camera);
   return picture();
 }

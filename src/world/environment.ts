@@ -81,21 +81,29 @@ export class Environment {
   private player = new Vector3();
   private bounce?: BounceLight;
   private eyes = 0; // what they multiply everything by now, 0 before the first look
-  private pmrem: PMREMGenerator;
-  private ambient?: WebGLRenderTarget;
   private scene: Scene;
   private renderer: WebGLRenderer;
 
   constructor(scene: Scene, renderer: WebGLRenderer) {
     this.scene = scene;
     this.renderer = renderer;
-    this.pmrem = new PMREMGenerator(renderer);
     this.shadows = new Shadows(renderer);
 
     scene.matrixWorldAutoUpdate = false; // `render` does it once for all the times it is drawn
     scene.fog = this.fog;
-    scene.add(this.sky, this.sun, this.sun.target);
-    this.update();
+    scene.add(this.sun, this.sun.target);
+
+    const { uniforms } = this.sky.material;
+    uniforms.zenith.value.set(SKY.zenith);
+    uniforms.horizon.value.set(SKY.horizon);
+    uniforms.depths.value.set(SKY.depths);
+    uniforms.clouds.value = SKY.clouds;
+    this.apply();
+    const direction = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - SUN.elevation, SUN.azimuth);
+    this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE).add(this.sun.target.position);
+
+    scene.environment = new PMREMGenerator(renderer).fromScene(new Scene().add(this.sky), 0, 0.1, 2000).texture; // baked from the sky alone
+    scene.add(this.sky);
   }
 
   /** Keeps the shadows around the player, and takes over the numbers the debug panel turns. */
@@ -163,28 +171,5 @@ export class Environment {
     this.scene.environmentIntensity = SUN.ambient;
     this.fog.near = SKY.fogNear;
     this.fog.far = SKY.fogFar;
-  }
-
-  /** Applies the colours and the direction of the sun. Not every frame: it re-bakes the ambient light. */
-  update(): void {
-    const { uniforms } = this.sky.material;
-    uniforms.zenith.value.set(SKY.zenith);
-    uniforms.horizon.value.set(SKY.horizon);
-    uniforms.depths.value.set(SKY.depths);
-    uniforms.clouds.value = SKY.clouds;
-    this.fog.color.set(SKY.horizon);
-    this.sun.color.set(SUN.color);
-    this.apply();
-
-    const direction = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - SUN.elevation, SUN.azimuth);
-    this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE).add(this.sun.target.position);
-
-    const alone = new Scene().add(this.sky); // the ambient light is baked from the sky alone
-    const ambient = this.pmrem.fromScene(alone, 0, 0.1, 2000);
-    this.scene.add(this.sky);
-
-    this.ambient?.dispose();
-    this.ambient = ambient;
-    this.scene.environment = ambient.texture;
   }
 }

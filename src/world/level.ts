@@ -27,7 +27,7 @@ export function addBox(
 ): Mesh {
   const mesh = new Mesh(new BoxGeometry(...size), material);
   mesh.position.set(...position);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = true;
   scene.add(mesh);
 
   const [x, y, z] = size;

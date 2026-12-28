@@ -56,24 +56,22 @@ export const PROBES = `
     return sum.rgb / max(sum.a, 1e-6);
   }`;
 
-// The texels of the light map are a quarter of a metre wide: read as a smooth curve, or they would show as diamonds.
-const LIGHT_MAP = `
-  #ifdef USE_LIGHTMAP
-    vec3 bouncedAt(vec2 uv) {
-      vec2 size = vec2(textureSize(lightMap, 0)), at = uv * size - 0.5, part = fract(at), corner = at - part;
+/** Reads one size of a picture as a smooth curve: its texels would show as squares or diamonds. */
+export const SMOOTH = `
+    vec3 smoothAt(sampler2D map_, vec2 uv, float level) {
+      vec2 size = vec2(textureSize(map_, int(level))), at = uv * size - 0.5, part = fract(at), corner = at - part;
       vec2 a = part * part, b = a * part, w0 = (1.0 - part) * (1.0 - part) * (1.0 - part) / 6.0, w1 = (4.0 - 6.0 * a + 3.0 * b) / 6.0, w3 = b / 6.0, w2 = 1.0 - w0 - w1 - w3;
       vec2 first = w0 + w1, last = w2 + w3, from = (corner - 0.5 + w1 / first) / size, to = (corner + 1.5 + w3 / last) / size;
-      return (textureLod(lightMap, from, 0.0).rgb * first.x + textureLod(lightMap, vec2(to.x, from.y), 0.0).rgb * last.x) * first.y
-        + (textureLod(lightMap, vec2(from.x, to.y), 0.0).rgb * first.x + textureLod(lightMap, to, 0.0).rgb * last.x) * last.y;
-    }
-  #endif`;
+      return (textureLod(map_, from, level).rgb * first.x + textureLod(map_, vec2(to.x, from.y), level).rgb * last.x) * first.y
+        + (textureLod(map_, vec2(from.x, to.y), level).rgb * first.x + textureLod(map_, to, level).rgb * last.x) * last.y;
+    }`;
 
 // A figure keeps the reflections of the sky, as strong as the light that comes from there. Stone is too rough to show more than that light.
 const LIGHT_AROUND = `
   vec4 seen, aired = airAt(seen);
   vec3 upright = inverseTransformDirection(geometryNormal, viewMatrix), mirrored = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
   #ifdef USE_LIGHTMAP
-    irradiance = bouncedAt(vLightMapUv);
+    irradiance = smoothAt(lightMap, vLightMapUv, 0.0);
     float smooth_ = 1.0 - smoothstep(0.35, 1.0, material.roughness);
     radiance = seen.rgb * smooth_;
     if (seen.a * smooth_ < 0.99) radiance += min(probeLight(vCovered + upright * 0.6, mirrored), irradiance * 2.5) * RECIPROCAL_PI * (1.0 - seen.a * smooth_); // no more, or in a corner the light from behind the wall gets in
@@ -131,7 +129,7 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
         return sum;
       }`,
     )
-    .replace('#include <lightmap_pars_fragment>', `#include <lightmap_pars_fragment>\n${LIGHT_MAP}`)
+    .replace('#include <lightmap_pars_fragment>', `#include <lightmap_pars_fragment>\n${SMOOTH}`)
     .replace('#include <lights_fragment_maps>', LIGHT_AROUND)
     .replace(
       '#include <opaque_fragment>',

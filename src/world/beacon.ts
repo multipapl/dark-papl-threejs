@@ -138,7 +138,6 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
       ({ scene: model }) => {
         model.traverse((part) => {
           if (!(part instanceof Mesh)) return;
-          part.receiveShadow = true;
           part.castShadow = !/Coal|CharLog/.test(part.name); // they lie in the bowl
           part.userData.still = true;
           if (part.material instanceof MeshStandardMaterial && part.material.name.toLowerCase().includes('ember')) emberMats.push(part.material);

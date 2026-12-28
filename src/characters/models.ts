@@ -42,7 +42,7 @@ export async function loadModels(): Promise<Models> {
   const sockets = { weapon: socket('socket_weapon'), shield: socket('socket_shield') };
   for (const model of [...Object.values(bodies), ...Object.values(weapons)]) {
     model.traverse((part) => {
-      part.castShadow = part.receiveShadow = true;
+      part.castShadow = part.receiveShadow = true; // the second only for the films of `tools/map`: the game has shadows of its own
     });
   }
   return { bodies, weapons, clips, sockets };

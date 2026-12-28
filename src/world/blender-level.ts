@@ -28,7 +28,7 @@ export function readLevel(root: Object3D, scene: Scene, physics: RAPIER.World): 
     const role = roleOf(part);
     if (role !== 'visual') colliders.set(part, addCollider(part, physics));
     part.visible = role !== 'collider';
-    part.castShadow = part.receiveShadow = true;
+    part.castShadow = true;
     if (!(part.material instanceof MeshStandardMaterial)) return;
     if (!NO_STONE.has(part.material.name)) addStone(part.material);
     // The haze does not take the glow around a lamp, so it leads the eye from far away.

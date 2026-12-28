@@ -131,7 +131,7 @@ function outline(parts: Mesh[], from: Vector3, back: Quaternion, out: number[]):
 }
 
 /** Puts squares into a larger one, each at a whole multiple of its own size. They have to come sorted, the largest first. */
-export function layOut(sizes: number[], side: number): [number, number][] {
+export function packSquares(sizes: number[], side: number): [number, number][] {
   let used = 0; // in the smallest squares, along a curve that fills every square before it goes on to the next
   return sizes.map((size) => {
     let [x, y] = [0, 0];
@@ -229,7 +229,7 @@ export class Figures {
     this.work.aim();
     renderer.clear(false, true, false);
     const { turns, shapes, lights, reaches } = this.shade.uniforms;
-    const corners = layOut(wanted.map(({ tile }) => tile.size), ATLAS);
+    const corners = packSquares(wanted.map(({ tile }) => tile.size), ATLAS);
     wanted.forEach(({ tile: { turn, half, size, middle }, parts, slot, at, near, far, reach, light }, i) => {
       const sun = slot === LAMPS;
       const eye = sun ? this.sunEye : this.lampEye;

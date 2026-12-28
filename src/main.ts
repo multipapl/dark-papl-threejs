@@ -19,7 +19,6 @@ import { createLevel } from './world/level.ts';
 import { createPickup } from './world/pickup.ts';
 
 const renderer = new WebGLRenderer({ antialias: true });
-renderer.shadowMap.enabled = true;
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.5; // the sky shader is brighter than 1
 document.body.append(renderer.domElement);

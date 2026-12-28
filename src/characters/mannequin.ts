@@ -43,7 +43,7 @@ export class Mannequin {
     const wood = new MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.8 });
     const part = (parent: Object3D, mesh: Mesh, x: number, y: number, z: number) => {
       mesh.position.set(x, y, z);
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = true;
       parent.add(mesh);
       return mesh;
     };

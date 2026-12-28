@@ -7,8 +7,7 @@ import { PICTURE } from '../config.ts';
 import { Painter, standIn } from './painter.ts';
 import { PLACE, SCREEN } from './shadow-maps.ts';
 import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
-import { PROBES, SKY_COVER } from './sky-cover.ts';
-
+import { PROBES, SKY_COVER, SMOOTH } from './sky-cover.ts';
 
 // For passes of half the size: every place of theirs lies on every second pixel of the screen.
 const SURFACE = `
@@ -350,16 +349,9 @@ export class Picture {
     fragmentShader: `
       uniform sampler2D bright;
       varying vec2 vUv;
-      // A rougher copy laid out smoothly: its texels would show as squares.
-      vec3 smooth_(float level) {
-        vec2 size = vec2(textureSize(bright, int(level))), at = vUv * size - 0.5, part = fract(at), corner = at - part;
-        vec2 a = part * part, b = a * part, w0 = (1.0 - part) * (1.0 - part) * (1.0 - part) / 6.0, w1 = (4.0 - 6.0 * a + 3.0 * b) / 6.0, w3 = b / 6.0, w2 = 1.0 - w0 - w1 - w3;
-        vec2 first = w0 + w1, last = w2 + w3, from = (corner - 0.5 + w1 / first) / size, to = (corner + 1.5 + w3 / last) / size;
-        return (textureLod(bright, from, level).rgb * first.x + textureLod(bright, vec2(to.x, from.y), level).rgb * last.x) * first.y
-          + (textureLod(bright, vec2(from.x, to.y), level).rgb * first.x + textureLod(bright, to, level).rgb * last.x) * last.y;
-      }
+      ${SMOOTH}
       void main() {
-        gl_FragColor = vec4(smooth_(0.0) * 0.1 + smooth_(1.0) * 0.12 + smooth_(2.0) * 0.16 + smooth_(3.0) * 0.2 + smooth_(4.0) * 0.22 + smooth_(5.0) * 0.2, 1.0);
+        gl_FragColor = vec4(smoothAt(bright, vUv, 0.0) * 0.1 + smoothAt(bright, vUv, 1.0) * 0.12 + smoothAt(bright, vUv, 2.0) * 0.16 + smoothAt(bright, vUv, 3.0) * 0.2 + smoothAt(bright, vUv, 4.0) * 0.22 + smoothAt(bright, vUv, 5.0) * 0.2, 1.0);
       }`,
   }));
   private glow = new FullScreenQuad(new ShaderMaterial({

@@ -214,7 +214,7 @@ export class BounceLight {
     const movers: Object3D[] = [];
     this.lamps = [];
     scene.traverseVisible((part) => {
-      if (part.userData.marker === 'door' || part.userData.marker === 'lift') movers.push(part);
+      if (part.userData.moves) movers.push(part);
       if ((part as PointLight).isPointLight && this.lamps.length < LIGHTS - 1) this.lamps.push({ lamp: part as PointLight, traced: part.getWorldPosition(new Vector3()) });
       if (part instanceof Mesh && part.castShadow && part.material instanceof MeshStandardMaterial && part.material.name !== 'lamp') meshes.push(part);
     });

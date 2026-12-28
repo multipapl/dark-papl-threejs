@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, EFFECTS, ENEMY, FIGHTERS, IMPACT, PICTURE, ROLL } from '../config.ts';
+import { CHEATS, EFFECTS, ENEMY, FIGHTERS, HUD, IMPACT, PICTURE, ROLL } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { createMovesLog, mainClip } from './moves-log.ts';
@@ -64,6 +64,8 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     picture.add(PICTURE, 'lowHaze', 0, 0.04, 0.001).name('haze in the undercroft');
 
     gui.addFolder('IMPACT').add(IMPACT, 'blood', 0, 3, 0.1).name('how much blood');
+
+    gui.addFolder('HUD').add(HUD, 'bars', ['thread', 'cells']).name('health and stamina');
 
     const effects = gui.addFolder('EFFECTS');
     effects.add(EFFECTS, 'dust', 0, 3, 0.1).name('dust underfoot');

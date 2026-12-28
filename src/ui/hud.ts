@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { Fighter } from '../combat/fighter.ts';
-import { CHARACTER } from '../config.ts';
+import { CHARACTER, HUD } from '../config.ts';
 import type { Game } from '../game.ts';
 import { CONSUMABLES, WEAPONS } from '../items.ts';
 import { arc, createIcon, element, onChange } from './dom.ts';
@@ -13,9 +13,8 @@ const PROMPTS = { remnant: 'Recover your motes', pickup: 'Pick up', beacon: 'Res
 function createBar(parent: HTMLElement, className: string, perPoint = 0): (value: number, max: number) => void {
   const bar = element(parent, { className: `bar ${className}` });
   const strip = element(bar, { className: 'strip' });
-  // All three are as long as the bar and slide out of it to the left. The point at the end stands outside of the strip, which is cut to a shape.
+  // All three are as long as the bar and slide out of it to the left. The point at the end stands outside of the strip, which may be cut to a shape.
   const parts = [element(strip, { className: 'lost', tag: 'i' }), element(strip, { className: 'fill', tag: 'i' }), element(bar, { className: 'edge', tag: 'i' })];
-  element(parts[1], { className: 'flow', tag: 'b' });
   const setLength = onChange<number>((max) => (bar.style.width = `${max * perPoint}em`));
   const setFill = onChange<number>((part) => {
     for (const el of parts) el.style.transform = `translateX(${(part - 1) * 100}%)`;
@@ -72,6 +71,7 @@ function createMotes(parent: HTMLElement): (motes: number) => void {
 export function createHud(game: Game, camera: PerspectiveCamera): () => void {
   const root = element(document.body, { id: 'hud' });
   const vitals = element(root, { id: 'vitals' });
+  const setBars = onChange<string>((bars) => (vitals.dataset.bars = bars));
   const setHealth = createBar(vitals, 'health', 0.2);
   const setStamina = createBar(vitals, 'stamina', 0.14);
 
@@ -140,6 +140,7 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
 
   return () => {
     const { player, progress } = game;
+    setBars(HUD.bars);
     setHealth(player.health, player.stats.health);
     setStamina(player.stamina, player.stats.stamina);
 

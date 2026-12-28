@@ -80,38 +80,41 @@
 .art .icon { position: absolute; inset: 2%; }
 .icon.big img { filter: drop-shadow(0 0.5em 0.65em #000); }
 
-/* Health and stamina are cut like a blade, and what is in them flows. The bright point burns where they end. */
+/* Flat colours, one for each. What was lost stays as an ember for a moment. */
 .bar { position: relative; filter: drop-shadow(0 1px 2px #000c); }
 .bar i, .bar .strip { position: absolute; inset: 0; }
-.bar .strip { overflow: hidden; background: linear-gradient(#0b0c0ed9, #1e1d1cd9); clip-path: polygon(0 50%, 0.35em 0, calc(100% - 1.5em) 0, 100% 50%, calc(100% - 1.5em) 100%, 0.35em 100%); }
-.bar .lost { background: linear-gradient(90deg, #3a1a10 40%, #8a4218 85%, #e08a3a); transition: transform 450ms ease-in 220ms; }
-.bar .fill { overflow: hidden; background: linear-gradient(var(--top), var(--deep)); }
-.bar .fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(100% - 3.5em), var(--hot)); opacity: 0.55; }
-.bar .flow { position: absolute; inset: 0 -24em 0 0; background: var(--threads) 0 0 / 24em 100%; opacity: 0.8; animation: flow 14s linear infinite; }
-@keyframes flow { from { transform: translateX(-24em); } }
-.bar .edge::after {
-  content: ''; position: absolute; right: -0.08em; top: 50%; width: 0.16em; height: 0.16em; margin-top: -0.08em; border-radius: 50%;
-  background: var(--point); box-shadow: 0 0 0.35em 0.1em var(--hot), 0 0 0.9em 0.05em var(--hot);
-}
-.bar.empty .edge { opacity: 0; }
-/* Soft threads that go along the bar, light where the noise is high. */
-.health { --top: #8e1f22; --deep: #4a0c10; --hot: #e0532c; --point: #ffd9a8;
-  --threads: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='16'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.014 .16' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .86  0 0 0 0 .24  0 0 0 0 .15  2.6 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='512' height='16' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.stamina { --top: #5c6d5b; --deep: #2c392f; --hot: #93a98a; --point: #e3ead2;
-  --threads: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='16'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .14' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .66  0 0 0 0 .75  0 0 0 0 .6  2.6 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='512' height='16' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.stamina .flow { animation-duration: 8s; }
-.stamina .lost { background: linear-gradient(90deg, #34362a 40%, #6d6c50); transition-duration: 300ms; }
-.stamina.low { --top: #7b6a4c; --deep: #42372a; --hot: #c39a5c; }
+.bar .strip { overflow: hidden; background: #111213d9; }
+.bar .lost { background: #c47a35; transition: transform 450ms ease-in 220ms; }
+.bar .fill { background: var(--tone); }
+.bar .edge { display: none; }
+.health { --tone: #a83a33; }
+.stamina { --tone: #8c9d80; }
+.stamina .lost { background: #57593f; transition-duration: 300ms; }
+.stamina.low { --tone: #a98a55; }
 #vitals .health.low .fill { animation: pulse 1.1s ease-out infinite; }
-@keyframes pulse { 0% { filter: brightness(1.9); } 100% { filter: brightness(1); } }
+@keyframes pulse { from { filter: brightness(1.6); } }
 #vitals { position: absolute; left: 2em; top: 1.6em; display: grid; gap: 0.5em; justify-items: start; z-index: 2; }
-#vitals .bar { height: 0.72em; max-width: 55vw; }
-#vitals .stamina { height: 0.46em; }
+#vitals .bar { max-width: 55vw; }
+/* Cells: ten points of health in each. */
+#vitals[data-bars=cells] .health { height: 0.7em; }
+#vitals[data-bars=cells] .stamina { height: 0.24em; }
+#vitals[data-bars=cells] .strip { clip-path: polygon(0.19em 0, 100% 0, calc(100% - 0.19em) 100%, 0 100%); }
+#vitals[data-bars=cells] .health .strip { mask-image: repeating-linear-gradient(105deg, black 0 1.79em, transparent 1.81em 1.932em); }
+/* Thread: a line with the bright point at its end, like the one under a chosen row. */
+#vitals[data-bars=thread] { gap: 0.75em; padding-top: 0.3em; }
+#vitals[data-bars=thread] .health { height: 0.24em; }
+#vitals[data-bars=thread] .stamina { height: 0.13em; }
+#vitals[data-bars=thread] .strip { background: #0a0a0b99; }
+#vitals[data-bars=thread] .edge { display: block; }
+#vitals[data-bars=thread] .edge::after {
+  content: ''; position: absolute; right: -0.2em; top: 50%; width: 0.4em; height: 0.4em; margin-top: -0.2em; border-radius: 50%;
+  background: #fff5cd; box-shadow: 0 0 0.5em 0.12em var(--tone);
+}
+#vitals[data-bars=thread] .stamina .edge::after { width: 0.24em; height: 0.24em; margin-top: -0.12em; right: -0.12em; }
+#vitals .bar.empty .edge { opacity: 0; }
 .enemy { position: absolute; width: 4em; left: -2em; top: 0; }
-.enemy .bar { height: 0.34em; }
-.enemy .strip { clip-path: polygon(0 50%, 0.2em 0, calc(100% - 0.5em) 0, 100% 50%, calc(100% - 0.5em) 100%, 0.2em 100%); }
-.enemy .fill { --top: #c93a36; --deep: #8c1f22; } /* small and far away, so only its length matters */
-.enemy :is(.flow, .edge, .fill::after) { display: none; }
+.enemy .bar { height: 0.3em; }
+.enemy .health { --tone: #c23f37; }
 #lock {
   position: absolute; top: -0.9em; left: -0.9em; width: 1.8em; height: 1.8em;
   display: grid; place-items: center; border: 1px solid #e6ba7f; box-shadow: 0 0 3px #000, inset 0 0 3px #000; border-radius: 50%;
@@ -260,5 +263,5 @@ body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fall
   #loading:not(.failed) .arc { animation: breathe 3s ease-in-out infinite; }
   #hud .slot.blink, #fallen.shown .arc::after { animation: none; }
   #hud .bar .lost { transition: none; }
-  #hud .bar :is(.flow, .fill) { animation: none; }
+  #hud .bar .fill { animation: none; }
 }

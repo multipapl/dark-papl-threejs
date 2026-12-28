@@ -3,12 +3,12 @@
 // Cards already on the map keep the place and size the owner gave them, and cards the owner added stay.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '../..');
-const [IMAGES, MAP] = [join(ROOT, 'docs/images/map'), join(ROOT, 'docs/Map.canvas')];
+const [IMAGES, SOUNDS, MAP] = [join(ROOT, 'docs/images/map'), join(ROOT, 'docs/sounds'), join(ROOT, 'docs/Map.canvas')];
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const [PORT, DEBUG_PORT] = [5270, 9470];
 const only = process.argv[2];
@@ -31,6 +31,15 @@ const CHARACTERS = {
 const ENEMIES = {
   sword: { title: 'Sentry with a sword', body: 'hood' }, maul: { title: 'Sentry with a maul', body: 'charcoal' },
   axe: { title: 'Sentry with an axe', body: 'hood' }, glaive: { title: 'Sentry with a bardiche', body: 'hood' },
+};
+// The sounds worth judging, by their names in src/audio.ts. Steps, landings, the fire and the wind are left out.
+const KEY_SOUNDS = {
+  kill: ['Enemy dies', 'Together with a quieter body fall.'], deathCollapse: ['Body fall', 'All there is when you die.'],
+  beaconRest: ['Rest at a beacon', 'When you sit down.'], motes: ['Motes recovered', 'Back at the place you died.'],
+  swingSword: ['Blade swing', 'Every weapon but the maul, in another pitch.'], swingHammer: ['Maul swing', ''],
+  hitSlash: ['Blade hits a body', 'Also a shard.'], hitBlunt: ['Maul hits a body', ''], hitCritical: ['Critical', 'Backstab and riposte.'],
+  blockShield: ['Shield block', ''], guardBreak: ['Guard broken', ''], parryDeflect: ['Parry', ''], clash: ['Blades clash', 'Lower when one is heavy.'],
+  tonic: ['Tonic drink', ''], pickup: ['Pickup', ''], doorOpen: ['Door', ''],
 };
 // Keys to press in the running game before each picture, and how long to wait after them.
 const SCREENS = { 'Beacon menu': ['KeyE', 3500], HUD: [undefined, 500], 'Equipment menu': ['KeyI', 700] };
@@ -227,6 +236,24 @@ section('Enemies', '1', () => {
 section('Moves everybody shares', '5', () => {
   Object.values(MOVES).forEach((title, i) => show(title, at(i % 5), top + Math.floor(i / 5) * ROW, W, H));
   return ROW + H;
+});
+
+section('Sounds. Where there are several takes, the game picks one at random', '6', () => {
+  rmSync(SOUNDS, { recursive: true, force: true });
+  mkdirSync(SOUNDS);
+  const start = top;
+  let y = top;
+  for (const [id, [title, words]] of Object.entries(KEY_SOUNDS)) {
+    const { files } = data.sounds[id];
+    text(`sound ${id}`, 0, y, W, 100, [`### ${title}`, words]);
+    files.forEach((file, i) => {
+      const name = `${title}${files.length > 1 ? ` ${i + 1}` : ''}.mp3`;
+      linkSync(join(ROOT, 'public/assets/audio', file), join(SOUNDS, name)); // a second name of the same file: takes no space, and deleting it in Obsidian leaves the game's own
+      card(`sound ${file}`, { type: 'file', file: `sounds/${name}`, x: at(1 + (i % 4)), y: y + Math.floor(i / 4) * 110, width: W, height: 60 });
+    });
+    y += Math.max(130, Math.ceil(files.length / 4) * 110 + 20);
+  }
+  return y - start - 30;
 });
 
 section('Test level', '4', () => {

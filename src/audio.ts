@@ -38,7 +38,7 @@ const KILL_COLLAPSE_DELAY = 0.55; // delays the body fall so the kill signature 
 const takes = (prefix: string, nums: readonly number[]): string[] => nums.map((n) => `sfx/${prefix}-${n}.mp3`);
 
 /** Every sound effect and its takes (normalized to uniform active RMS). Delete a number here to cut a take. */
-const SOUNDS = {
+export const SOUNDS = {
   stepWalk: { gain: 0.18, pitch: 0.07, files: takes('step-stone-walk', [1, 2, 3, 5, 6]) },
   stepRun: { gain: 0.24, pitch: 0.07, files: takes('step-stone-run', [2, 3, 6]) },
   landLight: { gain: 0.32, pitch: 0.07, files: takes('land-light', [1, 2, 3, 4]) },

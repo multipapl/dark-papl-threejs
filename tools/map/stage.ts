@@ -1,5 +1,6 @@
 // Runs in the browser, opened by make.mjs: plays the real moves on an empty stage and returns pictures and numbers.
 import { ACESFilmicToneMapping, Box3, Color, DirectionalLight, GridHelper, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
+import { SOUNDS } from '../../src/audio.ts';
 import { Body } from '../../src/characters/body.ts';
 import { loadModels, type BodyId } from '../../src/characters/models.ts';
 import { reach } from '../../src/combat/blade.ts';
@@ -36,7 +37,7 @@ export function numbers() {
     const { name, critical, moves } = WEAPONS[id];
     return { id, name, light, strong, charged: { ...strong, damage: strong.damage * COMBAT.chargeDamage, poise: strong.poise * COMBAT.chargeDamage }, time: WEAPONS[id].time, critical: light.damage * COMBAT.criticalDamage * critical, reach: reach(id), chain: moves.oneHand.light.length };
   });
-  return { weapons, player: FIGHTERS.player, sentry: FIGHTERS.sentry, dummy: FIGHTERS.dummy, enemy: ENEMY, levels: PROGRESS, tonic: TONIC, shard: SHARD, consumables: CONSUMABLES, parry: PARRY, combat: COMBAT };
+  return { weapons, player: FIGHTERS.player, sentry: FIGHTERS.sentry, dummy: FIGHTERS.dummy, enemy: ENEMY, levels: PROGRESS, tonic: TONIC, shard: SHARD, consumables: CONSUMABLES, parry: PARRY, combat: COMBAT, sounds: SOUNDS };
 }
 
 export type Move =

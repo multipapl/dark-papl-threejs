@@ -49,7 +49,7 @@ English, only what explains something to the owner (how to try a card) is in Ukr
   the owner moves cards, writes into them and leaves new ones anywhere.
 - Finished work goes to Try with how to try it and what to tell. Only the owner moves a card to Done. With five cards in
   Try start nothing new.
-- `Map.canvas` shows what the game has: characters, weapons, levels, interface, enemies, moves, the level, with films of the real thing. It is made by
+- `Map.canvas` shows what the game has: characters, weapons, levels, interface, enemies, moves, key sounds, the level, with films of the real thing. It is made by
   `node tools/map/make.mjs` (under a minute): run it when any of that changed, never edit its cards by hand. Cards the owner added
   there stay, and so do the places they gave to the others.
 - A card is a few lines. What needs more gets a file, shown on the board as a file card.

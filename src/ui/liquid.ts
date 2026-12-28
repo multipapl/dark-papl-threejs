@@ -5,7 +5,7 @@ import { element } from './dom.ts';
 type Vessel = { perPoint: number; height: number; grain: number; deep: string; thin: string; thread: string; gone: string };
 const VESSELS: Vessel[] = [
   { perPoint: 0.2, height: 0.62, grain: 0.36, deep: '.27, .065, .06', thin: '.53, .145, .12', thread: '.62, .22, .17', gone: '.40, .27, .19' },
-  { perPoint: 0.14, height: 0.34, grain: 0.2, deep: '.29, .33, .27', thin: '.43, .48, .385', thread: '.50, .55, .44', gone: '.25, .26, .21' },
+  { perPoint: 0.14, height: 0.34, grain: 0.2, deep: '.25, .33, .13', thin: '.43, .52, .22', thread: '.53, .61, .31', gone: '.23, .26, .15' },
 ];
 const GAP = 0.32; // em between them
 const AIR = 0.35; // em around them, for the glow

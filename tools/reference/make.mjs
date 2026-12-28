@@ -31,8 +31,14 @@ const CAMERAS = join(out, 'cameras.json');
 mkdirSync(out, { recursive: true });
 
 if (kind === 'cycles') {
-  const { lightSources } = await import('../../src/world/baked-light.ts');
-  const env = { ...process.env, LIGHT: JSON.stringify(lightSources()), OUT: out, VIEWS: which };
+  const [{ SKY, SUN }, { BEACON }] = await Promise.all([import('../../src/config.ts'), import('../../src/world/beacon.ts')]);
+  // All the light that is not in the .blend.
+  const light = {
+    sun: { elevation: SUN.elevation, azimuth: SUN.azimuth, color: SUN.color, intensity: SUN.intensity },
+    sky: { zenith: SKY.zenith, horizon: SKY.horizon, depths: SKY.depths, ambient: SUN.ambient },
+    fire: { color: BEACON.lightColor, intensity: BEACON.lightIntensity, position: BEACON.lightPos },
+  };
+  const env = { ...process.env, LIGHT: JSON.stringify(light), OUT: out, VIEWS: which };
   execFileSync('sh', ['-c', `. tools/env.sh; blender assets-src/environment/${LEVEL}/${LEVEL}.blend --python tools/reference/cycles.py`, 'tools/reference'], { cwd: ROOT, env, stdio: 'inherit' });
   process.exit();
 }
@@ -79,24 +85,23 @@ try {
   // The game keeps nothing on `window`: take hold of it where it steps, and of the camera where it follows. Vite adds a query to the names of files.
   await run(`(async () => {
     const load = (file) => import(performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes(file)));
-    const [{ CHEATS, PICTURE, SKY }, { FollowCamera }, { Game }, { lightAround, usedTo }] = await Promise.all(['/src/config.ts', '/src/core/follow-camera.ts', '/src/game.ts', '/src/world/baked-light.ts'].map(load));
+    const [{ CHEATS, PICTURE }, { FollowCamera }, { Game }, { Environment }] = await Promise.all(['/src/config.ts', '/src/core/follow-camera.ts', '/src/game.ts', '/src/world/environment.ts'].map(load));
     CHEATS.passiveEnemies = CHEATS.invincible = true;
     PICTURE.eyesTime = 0.01; // nobody waits here for the eyes to get used to a place
-    window.exposure = () => SKY.exposure * PICTURE.brighter * usedTo(lightAround(game.player.character.position.clone().setY(game.player.character.position.y + 1.5)));
-    const { follow } = FollowCamera.prototype, { step } = Game.prototype;
+    const { follow } = FollowCamera.prototype, { step } = Game.prototype, { render } = Environment.prototype;
+    Environment.prototype.render = function (...given) { render.apply(this, given); window.exposure = this.renderer.toneMappingExposure; };
     FollowCamera.prototype.follow = function (...given) { window.view = this; Object.assign(this, window.aim, { recenterYaw: undefined }); follow.apply(this, given); };
     Game.prototype.step = function (dt) { window.game = this; return step.call(this, dt); };
     document.head.append(Object.assign(document.createElement('style'), { textContent: 'body > *:not(canvas) { display: none !important }' }));
   })()`);
   while (!(await run('!!(window.game && window.view)'))) await sleep(100);
-  await sleep(4000); // a level without baked light measures it first
   const cameras = existsSync(CAMERAS) ? JSON.parse(readFileSync(CAMERAS, 'utf8')) : {};
   for (const name of which.split(',')) {
     const { at, to, pitch, aside = 0 } = VIEWS[name];
     const yaw = Math.atan2(to[0] - at[0], to[1] - at[2]);
     await run(`game.player.reset(${JSON.stringify(at)}, ${yaw}); window.aim = { yaw: ${yaw + Math.PI + aside}, pitch: ${pitch} };`);
     await sleep(1000);
-    cameras[name] = await run('({ matrix: view.camera.matrixWorld.elements.slice(), fov: view.camera.fov, exposure: window.exposure() })');
+    cameras[name] = await run('({ matrix: view.camera.matrixWorld.elements.slice(), fov: view.camera.fov, exposure: window.exposure })');
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 93 });
     writeFileSync(join(out, `${name}.jpg`), Buffer.from(data, 'base64'));
     console.log(name);

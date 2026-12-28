@@ -15,6 +15,7 @@ import { Progress } from './progress.ts';
 import { createHud } from './ui/hud.ts';
 import { loadLevel } from './world/blender-level.ts';
 import { Environment } from './world/environment.ts';
+import { createLevel } from './world/level.ts';
 
 const renderer = new WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = true;
@@ -28,12 +29,13 @@ const environment = new Environment(scene, renderer);
 const input = new Input(renderer.domElement);
 const view = new FollowCamera(physics);
 const onTestGround = new URLSearchParams(location.search).has('test'); // ?test in the address: the flat ground, with a save of its own
-const level = onTestGround ? undefined : await loadLevel('bell-foundry', scene, physics).catch((error) => {
+const loaded = onTestGround ? undefined : await loadLevel('bell-foundry', scene, physics).catch((error) => {
   console.warn('No level, showing the test ground instead.', error);
   return undefined;
 });
-if (level) environment.addBounce();
-const SAVE_KEY = level ? 'save' : 'save-test'; // also when the level did not load: its places mean nothing here
+const level = loaded ?? createLevel(scene, physics);
+environment.addLevel();
+const SAVE_KEY = loaded ? 'save' : 'save-test'; // also when the level did not load: its places mean nothing here
 const progress = Progress.restore(localStorage.getItem(SAVE_KEY));
 const save = () => localStorage.setItem(SAVE_KEY, progress.serialize());
 const game = new Game(scene, physics, input, view, progress, save, level);

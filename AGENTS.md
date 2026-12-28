@@ -276,9 +276,14 @@ Lifts carry it and never wait for it, below `RULES.killHeight` it leaves the phy
 box `Mannequin` has none.
 
 How the light works: the sun and the lamps are lights of three.js, all of them with shadows (below). The rest, the sky and everything
-that bounces, is baked by Cycles: `sh tools/bake-level.sh <zone>` (about a minute, see `assets-src/README.md`). What stands still reads it from
-a light map, what moves from probes every metre (`src/world/baked-light.ts`, `PROBES` in `src/world/sky-cover.ts`). A level without a bake, or
-with one from before the sun, the sky or the fire changed, is measured in the game as before, rougher: `src/world/bounce-light.ts`.
+that bounces, is worked out while the game runs, nothing is prepared: `src/world/bounce-light.ts`. When a level loads, `src/world/charts.ts` lays
+every flat side of it out on one picture, four texels to a metre, and sorts its triangles for rays. Each texel has 128 fixed rays, and the
+card keeps where they end. A bounce is then only a sum of what those places shine back, again and again, a quarter of the picture in every frame, so a lamp that
+goes out or a sun that turns is right within about half a second, and nothing is ever noisy. The rays are found again only around a door or a
+lift that moves. The air has the same every metre, for what moves, the haze and the mirrors (`PROBES` in `src/world/sky-cover.ts`), and a
+probe behind a wall does not count. Every level gets this, the test ground too. Things to know: at most 15 lamps bounce; walls must be
+closed boxes, a ray that meets the back of a face finds it dark; figures and pickups do not bounce light; a lamp goes out by
+`intensity = 0`, never by `visible`, which makes three.js build all shaders anew and the game stops for seconds.
 `src/world/stone.ts` gives bare stone its colour, gloss and slope from one scan. `src/world/picture.ts` draws the depth first and works out, at
 half the size, the haze with the sun in it and what floors mirror (a ray over the screen of the last frame, the probes
 where it goes out of sight). Every standard material reads all this in `shelter` (`src/world/sky-cover.ts`). After the scene only the glow of what is bright is laid over it
@@ -286,11 +291,11 @@ where it goes out of sight). Every standard material reads all this in `shelter`
 The haze is only for a camera down in the undercroft: seen from above it filled the pits with grey. Numbers are in `PICTURE`.
 Fighters and what they hold get a light of their own (`figureLight` in `sky-cover.ts`), which the level does not: they have to be read before any
 wall. It fills in only what the place lacks, and fades on the dead (`presence` in `Body`). A material without `userData.presence` has none of it.
-Eyes get used to a place (`usedTo` in `baked-light.ts`): the exposure follows the baked light where the player stands, not what the camera
+Eyes get used to a place (`usedTo` in `sky-cover.ts`): the exposure follows the light in the air where the player stands, not what the camera
 sees, so a turn of the camera never changes it. The still parts of a level cast their shadows as one merged mesh:
 their own `castShadow` is false.
 
-How shadows work: `src/world/shadows.ts`, not the ones of three.js, which only `bounce-light.ts` still uses to measure. The maps of what stands
+How shadows work: `src/world/shadows.ts`, not the ones of three.js. The bounce does not read them, it has rays of its own. The maps of what stands
 still lie in one array: seven for the sun around the player, each twice as rough as the one before, and one for each lamp (at most ten), drawn
 once. Whoever moves is not in them. Every fighter has a map of their own for each light that reaches them (`src/world/figure-shadows.ts`),
 just as large as they are, drawn in every frame, with a texel finer than a pixel: so the edge glides with an idle body. The map does not move with the body

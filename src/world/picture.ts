@@ -54,7 +54,7 @@ function makePaint(): MeshBasicMaterial {
 }
 
 /**
- * What figures hide from the sky (in a level without baked light: all corners), the haze with the light in it, and what a smooth
+ * What figures hide from the sky, the haze with the light in it, and what a smooth
  * floor mirrors. Every standard material reads the result: see `shelter`.
  */
 export class Picture {
@@ -103,26 +103,14 @@ export class Picture {
       uniform mat4 toWorld;
       uniform vec3 sunLight;
       uniform vec2 haze;
-      uniform float scale, bounceOn;
+      uniform float scale;
       uniform sampler2D before;
       uniform mat4 toClip, toClipBefore;
       layout(location = 0) out vec4 aired;
       layout(location = 1) out vec4 mirrored;
-      uniform highp sampler3D bounceMap;
-      uniform vec3 bounceFrom, bounceSize, bounceCells;
-      uniform bool baked;
       ${PROBES}
 
-      vec3 lightAt(vec3 at) {
-        vec3 color;
-        if (baked) color = probeSide(at, 6.0) / 3.14159;
-        else {
-          vec3 uvw = clamp((at - bounceFrom) / bounceSize, 0.5 / bounceCells, 1.0 - 0.5 / bounceCells);
-          float depth = bounceCells.z + 2.0;
-          color = textureLod(bounceMap, vec3(uvw.xy, (uvw.z * bounceCells.z + 1.0) / (7.0 * depth)), 0.0).rgb * 0.282 * bounceOn;
-        }
-        return color + sunLight * sunReaches(at);
-      }
+      vec3 lightAt(vec3 at) { return probeSide(at, 6.0) / 3.14159 + sunLight * sunReaches(at); }
 
       vec3 onScreen(mat4 to, vec3 at) {
         vec4 c = to * vec4(at, 1.0);
@@ -171,7 +159,7 @@ export class Picture {
         // All 25 values lie in any five by five places, which is what the filter after this pass takes in: nothing of the noise is left.
         ivec2 tile = ivec2(at_.x + at_.y * 2, at_.x * 2 + at_.y) % 5;
         float noise = (float(tile.x * 5 + tile.y) + 0.5) / 25.0;
-        if (baked && p.z > -120.0) mirrored = mirror(p, texelFetch(facingMap, at_ * 2, 0).xyz, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
+        if (p.z > -120.0) mirrored = mirror(p, texelFetch(facingMap, at_ * 2, 0).xyz, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
 
         vec3 way = mat3(toWorld) * p, from = toWorld[3].xyz;
         float range = min(length(way), 45.0);

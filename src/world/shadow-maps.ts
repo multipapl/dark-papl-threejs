@@ -130,7 +130,7 @@ const CELLS = /* glsl */ `
     return vec4((float(c.x) + float(c.w & 32767u) / 32768.0) / 65535.0, (vec2(c.yz) / 32.0 - 1024.0) / 65535.0, 1.0);
   }`;
 
-const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
+export const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
 
 /** Packs four depths into one texel, one of every `every` each way, for a lamp also the smaller sizes of its sides, with `face` texels in a side. */
 export const makePack = (face = 0, sizes = 0) => new ShaderMaterial({
@@ -196,6 +196,8 @@ export const makeCells = (cell: number) => new ShaderMaterial({
           plane.xyz += c[i].xyz * 0.25;
         }
         for (int i = 0; i < 4; i++) off = max(off, abs(c[i].x - plane.x - dot(plane.yz, (vec2(i & 1, i >> 1) - 0.5) * ${cell}.0)));
+        // The middles alone would fit also where two walls meet right between the cells, and that corner would be dark.
+        for (int i = 0; i < 4; i++) level = level && dot(abs(c[i].yz - plane.yz), vec2(${cell / 2}.0)) < 3.0 / 65535.0;
         if (!level) off = 1.0;
         plane.yz *= 2.0;
         plane.xyz *= range.x;

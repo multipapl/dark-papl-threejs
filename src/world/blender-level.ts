@@ -1,13 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Box3, Mesh, MeshStandardMaterial, Vector3, type Object3D, type Scene, type Vector3Tuple } from 'three';
+import { Mesh, MeshStandardMaterial, Vector3, type Object3D, type Scene, type Vector3Tuple } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SKY } from '../config.ts';
-import { loadBakedLight } from './baked-light.ts';
 import { createBeacon } from './beacon.ts';
+import { isInside } from './charts.ts';
 import { addGlowSprite, getMarkAssets } from './ground-mark.ts';
 import type { Level, Spot } from './level.ts';
 import { Mover } from './mover.ts';
-import { measureSkyCover } from './sky-cover.ts';
 import { addStone } from './stone.ts';
 
 const BEACON_SPAWN = 1.5; // metres in front of the beacon
@@ -15,16 +14,7 @@ const BEACON_SPAWN = 1.5; // metres in front of the beacon
 /** A level made in Blender: `public/assets/environment/<name>.glb`, written by tools/export_level.py. */
 export async function loadLevel(name: string, scene: Scene, physics: RAPIER.World): Promise<Level> {
   const { scene: root } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/environment/${name}.glb`);
-  const baked = await loadBakedLight(name, root);
-  const level = readLevel(root, scene, physics);
-  if (baked) return level;
-  const bounds = new Box3();
-  root.traverse((part) => {
-    if (part instanceof Mesh && roleOf(part) !== 'visual') bounds.expandByObject(part);
-  });
-  physics.step(); // ray casts see the level only after a step
-  measureSkyCover(physics, bounds);
-  return level;
+  return readLevel(root, scene, physics);
 }
 
 /** Puts the meshes in the scene and in the physics, and turns the markers into data. Custom properties come as `userData`. */
@@ -69,11 +59,6 @@ export function readLevel(root: Object3D, scene: Scene, physics: RAPIER.World): 
 function spotOf(marker: Object3D): Spot {
   const { x, z } = marker.getWorldDirection(new Vector3());
   return { position: marker.getWorldPosition(new Vector3()).toArray(), yaw: Math.atan2(x, z) };
-}
-
-function isInside(part: Object3D, parent: Object3D): boolean {
-  for (let at: Object3D | null = part; at; at = at.parent) if (at === parent) return true;
-  return false;
 }
 
 /** A mesh with several materials comes as a group, so the property may be on a parent. */

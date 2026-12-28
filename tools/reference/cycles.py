@@ -1,13 +1,43 @@
 """The views of the game (cameras.json in the folder OUT) from Cycles, in the light and the tones of the game. Called by make.mjs. The .blend is not saved."""
-import bpy, json, math, os, sys, tempfile
+import bpy, json, math, os, tempfile
 import numpy as np
-from mathutils import Matrix
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-import bake_level
+from mathutils import Matrix, Vector
 
 SAMPLES = 64
 OUT = os.environ['OUT']
 scene = bpy.context.scene
+
+def inherited(o, key):
+    while o:
+        if key in o: return o[key]
+        o = o.parent
+
+def lin(h): return [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in ((h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255)]
+def to_blender(v): return Vector((v[0], -v[2], v[1]))
+
+def light_up(light):
+    """The lights of the game."""
+    scene = bpy.context.scene; sun, sky, fire = light['sun'], light['sky'], light['fire']
+    for o in list(bpy.data.objects):
+        if o.type == 'LIGHT' and inherited(o, 'marker') is None and o.name not in {x.name for x in bpy.data.collections['LEVEL'].all_objects}: bpy.data.objects.remove(o)
+    def add(name, kind, **values):
+        data = bpy.data.lights.new(name, kind); o = bpy.data.objects.new(name, data); scene.collection.objects.link(o)
+        for key, value in values.items(): setattr(data, key, value)
+        return o
+    e, a = sun['elevation'], sun['azimuth']
+    s = add('sun', 'SUN', energy=sun['intensity'], color=lin(sun['color']), angle=math.radians(1))
+    s.rotation_euler = to_blender((math.cos(e) * math.sin(a), math.sin(e), math.cos(e) * math.cos(a))).to_track_quat('Z', 'Y').to_euler()
+    for o in bpy.data.collections['LEVEL'].all_objects:
+        if o.get('marker') == 'beacon':
+            f = add('fire', 'POINT', energy=fire['intensity'] * 4 * math.pi, color=lin(fire['color']), shadow_soft_size=.2)
+            f.location = o.matrix_world.translation + to_blender(fire['position'])
+    world = bpy.data.worlds.new('sky'); scene.world = world; world.use_nodes = True; tree = world.node_tree; tree.nodes.clear()
+    node, link = tree.nodes.new, tree.links.new
+    way, split, height, ramp, back, out = (node('ShaderNode' + n) for n in ('TexCoord', 'SeparateXYZ', 'MapRange', 'ValToRGB', 'Background', 'OutputWorld'))
+    height.inputs[1].default_value = -.5; height.inputs[2].default_value = .45; back.inputs[1].default_value = sky['ambient']
+    ramp.color_ramp.interpolation = 'EASE'   # as smoothstep in `makeSky`
+    ends = ramp.color_ramp.elements; ends[0].color = (*lin(sky['depths']), 1); ends[1].color = (*lin(sky['zenith']), 1); ends.new(.5 / .95).color = (*lin(sky['horizon']), 1)
+    link(way.outputs['Generated'], split.inputs[0]); link(split.outputs['Z'], height.inputs[0]); link(height.outputs[0], ramp.inputs[0]); link(ramp.outputs[0], back.inputs[0]); link(back.outputs[0], out.inputs[0])
 
 def stone(material):
     """Clouds in the colour and the gloss, as `src/world/stone.ts` does with a scan."""
@@ -35,14 +65,14 @@ def tone(light, exposure):
     c = (light * exposure / .6) @ into.T; c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .432951) + .238081); c = np.clip(c @ back.T, 0, 1)
     return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 
-stills, rest = bake_level.find_stills()
-for o in rest:
+for o in list(bpy.data.collections['LEVEL'].all_objects): # a copy, showing one renews the collection
+    o.hide_viewport = False; o.hide_set(False)
     if o.type == 'EMPTY': o.instance_type = 'NONE'
-    elif bake_level.inherited(o, 'role') == 'collider': o.hide_render = True
-    elif o.data.materials and o.data.materials[0] and o.data.materials[0].name == 'lamp': o.visible_shadow = False
+    elif inherited(o, 'role') == 'collider': o.hide_render = True
+    elif o.type == 'MESH' and o.data.materials and o.data.materials[0] and o.data.materials[0].name == 'lamp': o.visible_shadow = False
 for name in ('MARKER_ASSETS', 'MARKER_SHAPES'):
     if name in bpy.data.collections: bpy.data.collections[name].hide_render = True
-bake_level.light_up(json.loads(os.environ['LIGHT']))
+light_up(json.loads(os.environ['LIGHT']))
 for m in bpy.data.materials:
     if m.use_nodes and m.name not in ('lamp', 'moving'): stone(m)
 

@@ -16,12 +16,12 @@ import {
   type WebGLRenderTarget,
 } from 'three';
 import { PICTURE, SKY, SUN } from '../config.ts';
-import { lightAround, usedTo } from './baked-light.ts';
-import { BounceLight, joinStills } from './bounce-light.ts';
+import { BounceLight } from './bounce-light.ts';
+import { joinStills } from './join-stills.ts';
 import { SOLID } from './painter.ts';
 import { Picture } from './picture.ts';
 import { Shadows } from './shadows.ts';
-import { SKY_COVER } from './sky-cover.ts';
+import { SKY_COVER, usedTo } from './sky-cover.ts';
 
 const SUN_DISTANCE = 60;
 
@@ -78,7 +78,6 @@ export class Environment {
   private shadows: Shadows;
   private player = new Vector3();
   private bounce?: BounceLight;
-  private settled = 0; // 0..1, how much of the bounced light is shown
   private eyes = 0; // what they multiply everything by now, 0 before the first look
   private pmrem: PMREMGenerator;
   private ambient?: WebGLRenderTarget;
@@ -103,29 +102,13 @@ export class Environment {
     this.player.copy(position);
   }
 
-  /** Takes in the level, which has to stand in the scene, and nobody else yet. Without baked light it starts to measure how the light bounces. */
-  addBounce(): void {
-    const joined = joinStills(this.scene);
-    this.shadows.settle(this.scene, joined.bounds.clone());
-    if (SKY_COVER.baked.value) return;
-    this.sun.castShadow = true; // three.js draws the shadows for the measuring, `Shadows` those of the game
-    this.sun.shadow.mapSize.set(4096, 4096);
-    this.bounce = new BounceLight(this.scene, this.sky, this.sun, joined);
-    this.sun.castShadow = false;
-    this.bounce.step(this.renderer);
+  /** Takes in the level, which has to stand in the scene, and nobody else yet. */
+  addLevel(): void {
+    this.bounce = new BounceLight(this.scene, this.renderer, this.sun);
+    this.shadows.settle(this.scene, joinStills(this.scene));
   }
 
   render(camera: PerspectiveCamera, frameTime: number): void {
-    this.bounce?.step(this.renderer);
-    this.settled = MathUtils.damp(this.settled, this.bounce?.done ? 1 : 0, 2, frameTime);
-    SKY_COVER.bounceOn.value = this.settled;
-    if (SKY_COVER.baked.value) {
-      // By where the player stands and not by what is in the picture: a turn of the camera or somebody before a lamp changes nothing.
-      const now = usedTo(lightAround(new Vector3(0, 1.5, 0).add(this.player)));
-      this.eyes = this.eyes ? MathUtils.damp(this.eyes, now, 1 / PICTURE.eyesTime, frameTime) : now;
-      this.renderer.toneMappingExposure *= this.eyes;
-    }
-
     const { render: count } = this.renderer.info;
     const { frame } = count;
     this.scene.updateMatrixWorld();
@@ -137,6 +120,13 @@ export class Environment {
       part.layers.enable(SOLID);
       solids.push(part);
     });
+    if (this.bounce) {
+      this.bounce.step(this.sun, this.player.clone().setY(this.player.y + 1.5), frameTime);
+      // By where the player stands and not by what is in the picture: a turn of the camera or somebody before a lamp changes nothing.
+      const now = usedTo(this.bounce.around);
+      this.eyes = this.eyes ? MathUtils.damp(this.eyes, now, 1 / PICTURE.eyesTime, frameTime) : now;
+      this.renderer.toneMappingExposure *= this.eyes;
+    }
     this.picture.look(this.renderer, solids, camera);
     this.shadows.render(solids, lamps, camera, this.sun, this.player);
     this.shadows.addAround(this.picture.around(this.renderer));
@@ -150,13 +140,11 @@ export class Environment {
 
   private apply(): void {
     this.renderer.toneMappingExposure = SKY.exposure * PICTURE.brighter;
-    SKY_COVER.bounceFloor.value = PICTURE.darkest;
     SKY_COVER.figures.value = PICTURE.figures;
     this.sun.intensity = SUN.intensity;
     this.scene.environmentIntensity = SUN.ambient;
     this.fog.near = SKY.fogNear;
     this.fog.far = SKY.fogFar;
-    SKY_COVER.coverDark.value = SUN.indoor;
   }
 
   /** Applies the colours and the direction of the sun. Not every frame: it re-bakes the ambient light. */

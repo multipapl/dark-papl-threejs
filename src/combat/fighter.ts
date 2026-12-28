@@ -461,6 +461,7 @@ export class Fighter {
   }
 
   private enter(state: StateName): void {
+    if (!this.alive && this.health <= 0) return; // whatever still lands in the step of a death; `reset` heals first
     if (this.state === 'roll') this.sinceRoll = 0;
     this.state = state;
     this.time = 0;

@@ -56,6 +56,27 @@ test('roll goes the given distance in any direction', () => {
   }
 });
 
+test('one killed in the step of their own blow stays dead, and the blow still counts', () => {
+  const guards: Script[] = [() => IDLE, () => ({ ...IDLE, block: true }), (i) => ({ ...IDLE, action: i === 5 ? 'parry' : undefined })];
+  const results = guards.map((guard) => {
+    const strike = (deathAt?: number) => {
+      const { player, enemy } = duel();
+      for (let i = 0; i < 60; i++) {
+        player.step(PHYSICS.step, once('light')(i));
+        enemy.step(PHYSICS.step, guard(i));
+        if (i === deathAt) player.die();
+        const result = player.tryHit(enemy);
+        if (result !== 'missed') return { i, result, state: player.state };
+      }
+      throw new Error('never touched');
+    };
+    const { i, result } = strike();
+    assert.deepEqual(strike(i), { i, result, state: 'dead' });
+    return result;
+  });
+  assert.deepEqual(results, ['hit', 'blocked', 'parried']);
+});
+
 test('one swing hits once and costs stamina', () => {
   const { player, enemy, results, run } = duel();
   run(0.4, once('light'));

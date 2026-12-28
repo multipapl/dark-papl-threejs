@@ -294,6 +294,8 @@ What can come into the scene while the game runs belongs into `later` in `main.t
 half the size, the haze with the sun in it and what floors mirror (a ray over the screen of the last frame, the probes
 where it goes out of sight). Every standard material reads all this in `shelter` (`src/world/sky-cover.ts`). After the scene only the glow of what is bright is laid over it
 (`finish`, from the same kept frame that floors mirror), so the canvas keeps its own smooth edges.
+`src/world/darkness.ts` lays the dark over that: when enemies come back or the dead player does, it closes in on the fire or the body, `swap` changes
+the world unseen, and the light returns. Use it for whatever must not be seen changing. `src/world/motes.ts` is all that flies to the player.
 The haze is only for a camera down in the undercroft: seen from above it filled the pits with grey. Numbers are in `PICTURE`.
 Fighters and what they hold get a light of their own (`figureLight` in `sky-cover.ts`), which the level does not: they have to be read before any
 wall. It fills in only what the place lacks, and fades on the dead (`presence` in `Body`). A material without `userData.presence` has none of it.

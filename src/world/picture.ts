@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { PICTURE } from '../config.ts';
+import { DarknessPass, type Darkness } from './darkness.ts';
 import { Painter, standIn } from './painter.ts';
 import { PLACE, SCREEN } from './shadow-maps.ts';
 import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
@@ -375,6 +376,8 @@ export class Picture {
       }`,
   }));
 
+  private dark = new DarknessPass();
+
   constructor() {
     Object.assign(this.solid.textures[1], { format: RedFormat, type: FloatType }); // half floats are too rough for metres
   }
@@ -384,7 +387,7 @@ export class Picture {
     const { keep, work, thin, look_, around_, soften, pick, blur } = this;
     return {
       inside: [...this.paint.standIns, ...[keep, work, thin, look_, around_, soften, pick, blur].map(({ material }) => standIn(material))],
-      onScreen: [...this.behind.standIns, standIn(this.glow.material)],
+      onScreen: [...this.behind.standIns, standIn(this.glow.material), standIn(this.dark.quad.material)],
     };
   }
 
@@ -450,8 +453,8 @@ export class Picture {
     SKY_COVER.mirror.value = this.smooth.textures[1];
   }
 
-  /** Keeps the drawn picture for the floors of the next frame, and lays the glow over it. */
-  finish(renderer: WebGLRenderer, camera: PerspectiveCamera): void {
+  /** Keeps the drawn picture for the floors of the next frame, and lays the glow over it, and the dark over all. */
+  finish(renderer: WebGLRenderer, camera: PerspectiveCamera, darkness?: Darkness): void {
     renderer.copyFramebufferToTexture(this.screen);
     for (const { material } of [this.keep, this.pick, this.glow]) (material as ShaderMaterial).uniforms.exposure.value = renderer.toneMappingExposure;
     (this.glow.material as ShaderMaterial).uniforms.strength.value = PICTURE.glow;
@@ -463,6 +466,7 @@ export class Picture {
     this.blur.render(renderer);
     renderer.setRenderTarget(null);
     this.glow.render(renderer);
+    if (darkness) this.dark.draw(renderer, this.screen, darkness);
     this.toClipBefore.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   }
 }

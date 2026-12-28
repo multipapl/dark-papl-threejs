@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group } from 'three';
-import { CHEATS, FIGHTERS, RULES, SHARD, THROW } from './config.ts';
+import { CHEATS, DARKNESS, FIGHTERS, RULES, SHARD, THROW } from './config.ts';
 import type { Loot } from './items.ts';
 import { Progress } from './progress.ts';
 import { start } from './start-test-game.ts';
@@ -13,6 +13,15 @@ test('a kill pays once', async () => {
   sentry.die();
   wait(0.5);
   assert.equal(progress.motes, FIGHTERS.sentry.motes);
+});
+
+test('motes are earned at once, but on their way until they reach the player', async () => {
+  const { game, wait } = await start();
+  game.enemies[1].fighter.die();
+  wait(0.1);
+  assert.equal(game.motes.coming, FIGHTERS.sentry.motes);
+  for (let i = 0; i < 180; i++) game.motes.update(1 / 60, game.player.character.position);
+  assert.equal(game.motes.coming, 0);
 });
 
 test('pickups go to the inventory once and stay taken after a reload', async () => {
@@ -151,6 +160,8 @@ test('what the dead dropped goes when they come back, but never a key item, nor 
   wait(0.2);
   press('interact');
   assert.ok(game.menu);
+  assert.equal(dropped().length, 3, 'gone before the dark hides it');
+  wait(DARKNESS.fall + 0.05);
   assert.deepEqual(dropped(), [{ weapon: 'maul' }, { weapon: 'maul' }]);
   assert.ok(lying.pickups.slice(0, placed).some(({ loot }) => 'consumable' in loot), 'the shards of the level are still there');
 });

@@ -155,7 +155,7 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
     setWeaponName(player.twoHanded ? `${name}  ·  both hands` : name);
     setItemName(CONSUMABLES[item].name);
 
-    setMotes(progress.motes);
+    setMotes(Math.max(progress.motes - game.motes.coming, 0)); // it runs up as they arrive
     const showing = game.message.age < MESSAGE_TIME && !game.menu;
     setPrompt(game.interaction && !game.menu && !showing ? PROMPTS[game.interaction] : '');
     writeMessage(game.message);

@@ -7,14 +7,16 @@ import { findTarget, switchTarget } from './combat/lock-on.ts';
 import { readPlayer } from './combat/player-control.ts';
 import { Projectiles } from './combat/projectiles.ts';
 import type { BodyId } from './characters/models.ts';
-import { CHARACTER, CHEATS, IMPACT, LOCK_ON, RULES } from './config.ts';
+import { CHARACTER, CHEATS, DARKNESS, IMPACT, LOCK_ON, RULES } from './config.ts';
 import type { FollowCamera } from './core/follow-camera.ts';
 import type { Input } from './core/input.ts';
 import type { Menu } from './core/menu.ts';
 import { beaconMenu, mainMenu } from './game-menus.ts';
 import { describeLoot, type Loot, type WeaponId } from './items.ts';
 import type { Progress } from './progress.ts';
+import { Darkness } from './world/darkness.ts';
 import { createLevel, type Level, type Spot } from './world/level.ts';
+import { createMotes, type Motes } from './world/motes.ts';
 import type { Mover } from './world/mover.ts';
 import { createPickup, type PickupVisual } from './world/pickup.ts';
 import { createRemnant, type RemnantVisual } from './world/remnant.ts';
@@ -44,6 +46,8 @@ export class Game {
   private trail: Vector3[] = []; // where the player walked, enemies follow it
   private remnant: RemnantVisual;
   private sparks: Sparks;
+  readonly motes: Motes;
+  darkness?: Darkness;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
   private fallen = false;
   private hitStop = 0;
@@ -63,6 +67,7 @@ export class Game {
     for (const mover of level.movers) if (mover.kind === 'door' && progress.opened.includes(mover.id)) mover.open();
     this.remnant = createRemnant(scene);
     this.sparks = createSparks(scene);
+    this.motes = createMotes(scene);
     this.lastGround = this.respawnPoint.position;
     this.player = new Fighter(physics, 'player', this.lastGround);
     this.player.readStats = () => progress.stats();
@@ -123,6 +128,7 @@ export class Game {
   step(realDt: number): void {
     this.input.update(realDt);
     this.message.age += realDt;
+    if (this.darkness?.step(realDt)) this.darkness = undefined; // also while a menu holds the world
     if (this.menu?.pauses) {
       this.player.step(realDt, { move: new Vector3() }); // goes on sitting down while the world waits
       return this.menu.step(this.input);
@@ -153,7 +159,9 @@ export class Game {
     this.updateDeaths();
     if (!this.menu) this.updateInteraction();
     this.rememberPlace(realDt);
-    if (!this.player.alive && this.player.time > RULES.respawnDelay) this.restart();
+    if (!this.player.alive && !this.darkness && this.player.time > RULES.respawnDelay - DARKNESS.fall) {
+      this.darkness = new Darkness(this.player.character.position, false, () => this.restart()); // the place moves with the player
+    }
   }
 
   render(alpha: number, frameTime = 0): void {
@@ -162,6 +170,7 @@ export class Game {
     for (const mover of this.level.movers) mover.render(alpha);
     this.projectiles.render(alpha);
     this.sparks.update(frameTime * CHEATS.timeScale);
+    this.motes.update(frameTime * CHEATS.timeScale, this.player.character.object.position.clone().setY(this.player.character.object.position.y + 1.15));
     const playerPos = this.player.character.position;
     this.remnant.update(frameTime, playerPos);
     for (const beacon of this.level.beacons) beacon.visual?.update(frameTime);
@@ -276,9 +285,11 @@ export class Game {
     for (const enemy of this.enemies) {
       if (enemy.fighter.alive || enemy.paid) continue;
       enemy.paid = true;
-      this.progress.motes += enemy.fighter.stats.motes;
-      const { position } = enemy.fighter.character;
-      if (enemy.fighter.kind === 'sentry' && Math.random() < RULES.shardChance && this.hasFloorUnder(position)) {
+      const { fighter } = enemy;
+      this.progress.motes += fighter.stats.motes;
+      this.motes.send('kill', () => fighter.corpse?.position ?? fighter.character.position, fighter.stats.motes, RULES.motesDelay);
+      const { position } = fighter.character;
+      if (fighter.kind === 'sentry' && Math.random() < RULES.shardChance && this.hasFloorUnder(position)) {
         const loot: Loot = { consumable: 'shard', count: RULES.shardCount };
         // shortcut: what was dropped is not saved, a reload loses it. As soon as an enemy can drop a key item, keep that in `Progress`.
         this.pickups.push({ loot, visual: this.spawnPickup(position.toArray(), loot) });
@@ -337,6 +348,8 @@ export class Game {
 
     if (!this.interaction || !this.input.pressed('interact')) return;
     if (this.interaction === 'remnant') {
+      const { position, motes } = this.progress.remnant!;
+      this.motes.send('remnant', () => new Vector3(...position), motes);
       this.progress.recover();
       this.remnant.collect(this.player.character.position);
       this.onSound?.({ kind: 'motes', at: this.player.character.position });
@@ -346,6 +359,7 @@ export class Game {
       if (pickup.id) this.progress.taken.push(pickup.id);
       this.pickups = this.pickups.filter((item) => item !== pickup);
       pickup.visual.collect();
+      this.motes.send('pickup', () => pickup.visual.mesh.position);
       this.fadingPickups.push(pickup.visual);
       this.onSound?.({ kind: 'pickup', at: pickup.visual.mesh.position });
       this.message = { text: describeLoot(pickup.loot), age: 0, icon: 'weapon' in pickup.loot ? pickup.loot.weapon : pickup.loot.consumable };
@@ -375,10 +389,12 @@ export class Game {
     this.save();
     this.player.restore();
     this.player.character.halt();
-    this.player.sit(new Vector3(...this.level.beacons[beacon].position));
-    this.resetEnemies();
+    const fire = new Vector3(...this.level.beacons[beacon].position);
+    this.player.sit(fire);
+    this.target = undefined;
+    this.darkness = new Darkness(fire.clone().setY(fire.y + 0.9), true, () => this.resetEnemies());
     this.level.beacons[beacon].visual?.rest(true);
-    this.onSound?.({ kind: 'beacon', at: new Vector3(...this.level.beacons[beacon].position) });
+    this.onSound?.({ kind: 'beacon', at: fire });
     this.menu = beaconMenu(this);
   }
 

@@ -20,6 +20,7 @@ import {
 import { PICTURE, SKY, SUN } from '../config.ts';
 import { BounceLight } from './bounce-light.ts';
 import { joinStills } from './join-stills.ts';
+import type { Darkness } from './darkness.ts';
 import { SOLID } from './painter.ts';
 import { Picture } from './picture.ts';
 import { Shadows } from './shadows.ts';
@@ -146,7 +147,7 @@ export class Environment {
     this.scene.remove(later);
   }
 
-  render(camera: PerspectiveCamera, frameTime: number): void {
+  render(camera: PerspectiveCamera, frameTime: number, darkness?: Darkness): void {
     const { render: count } = this.renderer.info;
     const { frame } = count;
     this.scene.updateMatrixWorld();
@@ -172,7 +173,7 @@ export class Environment {
     count.frame = frame; // still the same one, or every skeleton would be worked out again
     this.renderer.autoClear = false; // the screen has its depth already
     this.renderer.render(this.scene, camera);
-    this.picture.finish(this.renderer, camera);
+    this.picture.finish(this.renderer, camera, darkness);
     this.renderer.autoClear = true;
   }
 

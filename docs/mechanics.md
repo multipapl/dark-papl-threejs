@@ -29,7 +29,8 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Enemies | They see you in front of them at 9 m. Behind their back they only hear you, by your speed: a run at 3.5 m, a sprint at 5.7 m, a walk at 1.3 m, standing not at all. Never through a wall. They follow you round corners and up stairs, and go home if they lose you |
 | Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |
 | Limp corpses | Kill a sentry and run or roll through it: it catches on the legs, drags a few steps and slides off. Kick one down stairs or off a ledge, the yard behind the beacon has both |
-| Beacon | Rest: you turn to the fire and sit while the menu is open; it heals, refills tonics, brings enemies back, opens levelling. Leave and push the stick to get up sooner |
+| Beacon | Rest: you turn to the fire and sit while the menu is open; it heals, refills tonics, brings enemies back, opens levelling. The world goes dark up to the flames while they come back, the same after a death. Leave and push the stick to get up sooner |
+| Motes fly to you | Kill a sentry: they rise from the body and are drawn into you, the number in the corner runs up as they arrive. The same, in red, from your blood stain, and a few from everything you pick up |
 | Motes and the remnant | Die, then return to the blood stain and its rising crimson wisp. Die again first and they are gone |
 | Levels | At a beacon: Body, Breath, Force |
 | Five weapons | Sword from the start. Thorn: over the beacon. Hewer: under the upper floor of the workshop. Bell Maul: the undercroft. Crescent Bardiche: under the bell. Or "All weapons" on the debug panel |

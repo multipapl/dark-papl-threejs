@@ -214,9 +214,13 @@ export const SHADOWS = {
   lampSize: 0.1, // metres from its middle
 };
 
+/** The world goes dark up to the fire or the dead, what must not be seen changing changes, and the light comes back. Seconds. */
+export const DARKNESS = { fall: 0.7, hold: 0.12, rise: 1.1 };
+
 export const RULES = {
   killHeight: -20, // falling below this is death
   respawnDelay: 2.5,
+  motesDelay: 0.55, // seconds a killed one falls before its motes leave it
   interactRange: 2,
   liftRange: 3, // to call it from outside
   sitDistance: 1.35, // metres from the middle of a fire to whoever sits by it, at least

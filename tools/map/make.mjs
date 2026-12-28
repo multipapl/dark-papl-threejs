@@ -20,6 +20,9 @@ const MOVES = {
 };
 const CHARACTERS = {
   mannequin: ['Hero', 'player', 'The player.'], hood: ['Hood', 'sentry', 'Body of a sentry.'], charcoal: ['Charcoal', 'sentry', 'Body of a sentry.'], paper: ['Paper', 'dummy', 'Body of the training dummy.'],
+  'burnt-knight': ['Burnt Knight', 'sentry', 'Boss, 2.3 m. Its cracks glow and pulse.'],
+  'rooted-soldier': ['Rooted Soldier', 'sentry', 'Enemy. Dry roots in rusty iron.'],
+  'pale-knight': ['Pale Knight', 'sentry', 'Boss, 2.3 m. Fluted plate from head to foot.'],
 };
 const ENEMIES = {
   sword: { title: 'Sentry with a sword', body: 'hood' }, maul: { title: 'Sentry with a maul', body: 'charcoal' },
@@ -116,11 +119,12 @@ const { player, levels, sentry, enemy, dummy, tonic, shard, parry, combat } = da
 
 section('Characters', '6', () => {
   Object.values(CHARACTERS).forEach(([title, , words], i) => {
-    show(title, at(i), top, W, H);
-    text(`character ${title}`, at(i), top + H + 20, W, 100, [`### ${title}`, words]);
+    const y = top + Math.floor(i / 4) * 480;
+    show(title, at(i % 4), y, W, H);
+    text(`character ${title}`, at(i % 4), y + H + 20, W, 100, [`### ${title}`, words]);
   });
-  text('characters', at(4), top, WIDE - at(4), H, ['## All placeholders', 'One skeleton for everybody, so every move works on every body.']);
-  return H + 120;
+  text('characters', at(4), top, WIDE - at(4), H, ['## Who is real', 'The upper row are placeholders. The lower row are the first realistic characters: on the test ground, for now with the moves and the strength of a sentry.', '', 'One skeleton for everybody, so every move works on every body.']);
+  return Math.floor((Object.keys(CHARACTERS).length - 1) / 4) * 480 + H + 120;
 });
 
 section('Weapons. Numbers are placeholders, nothing is balanced yet', '2', () => {

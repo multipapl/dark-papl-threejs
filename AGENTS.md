@@ -20,7 +20,8 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 
 Playable in the Bell Foundry, a blockout for trying things out and not a real location: full melee combat, enemies, and the loop around it (earn
 motes, die, go back for them, level up at a beacon, saved between visits), five weapons, thrown
-shards, pickups and an equipment menu. Realistic PBR weapons, paper-like placeholder characters and mostly placeholder animations. Basic
+shards, pickups and an equipment menu. Realistic PBR weapons, three realistic characters
+(on the test ground, still with the moves of a sentry), the rest paper-like placeholders, and mostly placeholder animations. Basic
 spatial sound effects and ambience (generated takes, many still to be redone). The numbers of weapons are placeholders, nothing is balanced yet.
 
 `docs/mechanics.md` lists every mechanic that is done. Keep it

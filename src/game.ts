@@ -370,6 +370,7 @@ export class Game {
 
   private rest(beacon: number): void {
     this.progress.beacon = beacon;
+    this.progress.place = undefined; // whoever leaves from the menu comes back rested, by this fire
     this.save();
     this.player.restore();
     this.player.character.halt();

@@ -95,3 +95,19 @@ test('an enemy at the end of its leash goes home instead of shaking between two 
   CHEATS.invincible = false;
   assert.ok(toHome() < 18, `still ${toHome()} m away`);
 });
+
+test('leaving the game while resting brings the player back by that beacon, healthy and with full tonics', async () => {
+  const first = await start();
+  first.game.player.character.teleport([-13.5, 0.05, 12]); // the second beacon, not the one next to the start
+  first.game.player.health = 20;
+  first.game.player.supplies.tonic = 0;
+  first.wait(RULES.saveEvery + 0.1);
+  assert.equal(Progress.restore(first.saved()).place?.health, 20);
+  first.press('interact');
+  assert.ok(first.game.menu);
+
+  const { player } = (await start(Progress.restore(first.saved()))).game;
+  assert.ok(Math.hypot(player.character.position.x + 13.5, player.character.position.z - 12) < 0.1);
+  assert.equal(player.health, FIGHTERS.player.health);
+  assert.equal(player.supplies.tonic, FIGHTERS.player.tonics);
+});

@@ -237,6 +237,8 @@ export class Body {
       this.shown = 0;
     }
     if (!this.stains.length) for (const wound of wounds) wound.w *= Math.exp(-3 * dt);
+    // The next ones to be written over dry up before that, or they would be gone at once.
+    if (this.shown > WOUNDS - 3) for (let i = 0; i < 3; i++) wounds[(this.shown + i) % WOUNDS].w *= Math.exp(-1.5 * dt);
     for (; this.shown < this.stains.length; this.shown++) {
       const { at, size } = this.stains[this.shown];
       wounds[this.shown % WOUNDS].set(...this.onSkin(at).toArray(), size);

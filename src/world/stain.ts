@@ -1,6 +1,6 @@
 import type { WebGLProgramParametersWithUniforms } from 'three';
 
-export const WOUNDS = 8; // on one body, the oldest gives way
+export const WOUNDS = 10; // on one body, the oldest gives way
 
 /** For a material of somebody who can bleed: blood around the wounds, given in the rest pose, and along a blade. See `Body`. */
 export function stain(shader: WebGLProgramParametersWithUniforms): void {

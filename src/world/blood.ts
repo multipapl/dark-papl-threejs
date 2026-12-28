@@ -9,7 +9,9 @@ import { PLACE, SCREEN } from './shadow-maps.ts';
 import { PROBES, SKY_COVER } from './sky-cover.ts';
 
 const DROPS = 400; // in the air at once
-const MARKS = 260; // on the level. shortcut: the oldest one is gone at once when there are more, fade it if that is ever seen
+const MARKS = 600; // on the level, a heavy blow leaves about 40
+const SPARE = 180; // of them that are always on their way out, the oldest, so that none is gone at once
+const FADE = 3; // seconds that takes
 const SPLATS = 6; // shapes of a drop that has landed, and behind them
 const POOLS = 2; // of what runs together under a body
 const SIZE = 256; // texels
@@ -113,20 +115,20 @@ const DROP_FRAGMENT = /* glsl */ `
 // A mark is a flat box. Every pixel of the level that is inside it gets the blood, so it bends over steps and ends at an edge.
 const MARK_VERTEX = /* glsl */ `
   attribute vec4 middle; // and its shape
-  attribute vec3 facing;
+  attribute vec4 facing; // and how many seconds it fades before it is gone
   attribute vec3 along; // as long as half of the mark
   attribute vec4 kind; // born, seconds it spreads, half of its width, gone
   uniform float time;
-  flat varying vec4 vMiddle, vKind;
-  flat varying vec3 vFacing, vAlong, vAcross;
+  flat varying vec4 vMiddle, vKind, vFacing;
+  flat varying vec3 vAlong, vAcross;
   void main() {
     vMiddle = middle;
     vKind = kind;
     vFacing = facing;
     vAlong = along / dot(along, along);
-    vec3 across = normalize(cross(facing, along)) * kind.z;
+    vec3 across = normalize(cross(facing.xyz, along)) * kind.z;
     vAcross = across / dot(across, across);
-    vec3 at = middle.xyz + along * position.x + across * position.y + facing * position.z * 0.12;
+    vec3 at = middle.xyz + along * position.x + across * position.y + facing.xyz * position.z * 0.12;
     gl_Position = time > kind.x && time < kind.w ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 
@@ -134,21 +136,21 @@ const MARK_FRAGMENT = /* glsl */ `
   ${PLACE}
   uniform highp sampler2DArray shapes;
   uniform float time;
-  flat varying vec4 vMiddle, vKind;
-  flat varying vec3 vFacing, vAlong, vAcross;
+  flat varying vec4 vMiddle, vKind, vFacing;
+  flat varying vec3 vAlong, vAcross;
   void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     float ahead = texelFetch(aheadMap, pixel, 0).r;
     if (ahead <= 0.0) discard; // the sky, or somebody who stands in it
     vec3 seen = placeAt(pixel, ahead), off = (toWorld * vec4(seen, 1.0)).xyz - vMiddle.xyz;
     vec2 at = vec2(dot(off, vAlong), dot(off, vAcross));
-    if (max(abs(at.x), abs(at.y)) > 1.0 || abs(dot(off, vFacing)) > 0.12) discard;
-    if (dot(mat3(toWorld) * texelFetch(facingMap, pixel, 0).xyz, vFacing) < 0.5) discard;
+    if (max(abs(at.x), abs(at.y)) > 1.0 || abs(dot(off, vFacing.xyz)) > 0.12) discard;
+    if (dot(mat3(toWorld) * texelFetch(facingMap, pixel, 0).xyz, vFacing.xyz) < 0.5) discard;
 
     float lod = log2(max(pixelAt(seen) * 0.7 * length(vAcross) * ${(SIZE / 2).toFixed(1)}, 1.0));
     float thick = textureLod(shapes, vec3(at * 0.5 + 0.5, vMiddle.w), lod).r;
     float spread = 1.0 - pow(1.0 - min((time - vKind.x) / vKind.y, 1.0), 3.0), edge = mix(0.97, 0.5, spread);
-    float there = smoothstep(edge - 0.1, edge + 0.1, thick) * min((vKind.w - time) / 0.8, 1.0);
+    float there = smoothstep(edge - 0.1, edge + 0.1, thick) * min((vKind.w - time) / vFacing.w, 1.0);
     if (there <= 0.0) discard;
     // It takes light from what it lies on, so it is lit as that is. It dries: darker and brown.
     float dry = smoothstep(4.0, 40.0, time - vKind.x);
@@ -185,7 +187,7 @@ export function createBlood(scene: Scene, physics: RAPIER.World): Blood {
   drops.renderOrder = 4;
 
   const ground = instanced(new BoxGeometry(2, 2, 2), MARKS);
-  const [middle, facing, along, life] = [ground.own('middle', 4), ground.own('facing', 3), ground.own('along', 3), ground.own('kind', 4)];
+  const [middle, facing, along, life] = [ground.own('middle', 4), ground.own('facing', 4), ground.own('along', 3), ground.own('kind', 4)];
   const marks = new Mesh(ground.geometry, new ShaderMaterial({
     uniforms: { ...SCREEN, time, shapes: { value: (shapes ??= makeShapes()) } }, vertexShader: MARK_VERTEX, fragmentShader: MARK_FRAGMENT,
     transparent: true, depthTest: false, depthWrite: false, side: BackSide, // the eye may be inside the box
@@ -213,9 +215,11 @@ export function createBlood(scene: Scene, physics: RAPIER.World): Blood {
 
   const mark = (at: Vector3, normal: Vector3, stretch: Vector3, width: number, shape: number, born: number, seconds: number) => {
     middle.setXYZW(nextMark, at.x, at.y, at.z, shape);
-    facing.setXYZ(nextMark, normal.x, normal.y, normal.z);
+    facing.setXYZW(nextMark, normal.x, normal.y, normal.z, FADE);
     along.setXYZ(nextMark, stretch.x, stretch.y, stretch.z);
     life.setXYZW(nextMark, born, seconds, width, 1e6);
+    const old = (nextMark + SPARE) % MARKS;
+    life.setW(old, Math.min(life.getW(old), time.value + FADE));
     nextMark = (nextMark + 1) % MARKS;
     for (const attribute of [middle, facing, along, life]) attribute.needsUpdate = true;
     marks.visible = true;
@@ -273,9 +277,13 @@ export function createBlood(scene: Scene, physics: RAPIER.World): Blood {
       mark(at.clone().setY(at.y + 0.4 - 1.6 * hit.timeOfImpact), normal, flat(spread(), normal, width), width, SPLATS + Math.floor(Math.random() * POOLS), time.value, 9);
     },
     clear() {
-      gone = time.value + 0.8;
-      for (let i = 0; i < MARKS; i++) life.setW(i, Math.min(life.getW(i), gone));
-      life.needsUpdate = true;
+      gone = time.value + FADE;
+      for (let i = 0; i < MARKS; i++) {
+        if (life.getW(i) <= gone) continue; // it is fading already
+        life.setW(i, time.value + 0.8);
+        facing.setW(i, 0.8);
+      }
+      life.needsUpdate = facing.needsUpdate = true;
     },
     update(dt) {
       if (!drops.visible && !marks.visible) return;

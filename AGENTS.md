@@ -193,6 +193,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` makes a weapon from its raw file once, then its .blend is edited by hand, `add-clip.sh`
   adds an animation to `clips.blend`.
+- `tools/reference/make.mjs`: ten views of the level at 3840x2160, from the game and from Cycles, to compare them.
 - `tools/board.mjs`: tidies the columns of the owner's board.
 - `tools/map/`: the visual map for the owner's vault, see The board. `stage.ts` plays the moves in a headless Chrome, `make.mjs` lays out the cards.
 - `F:/repositories/addons/dark-papl-tools`: our Blender add-on, the "Dark Papl" tab, a git repo of its own. Everything we

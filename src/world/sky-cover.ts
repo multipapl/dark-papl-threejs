@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Data3DTexture, LinearFilter, MeshStandardMaterial, RedFormat, Vector3, type Box3, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, Data3DTexture, DataTexture, LinearFilter, MeshStandardMaterial, RedFormat, ShaderChunk, Vector3, type Box3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 
 /**
  * How much of the sky reaches each place, so rooms and the undercroft are darker than the yard. A volume worked
@@ -20,10 +20,26 @@ function volume(data: Uint8Array, width: number, height: number, depth: number):
   return texture;
 }
 
+/** No haze and nothing hidden: for whoever draws the scene without `Picture`. */
+export const CLEAR_AIR = { value: new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) as Texture };
+CLEAR_AIR.value.needsUpdate = true;
+
 export const SKY_COVER = {
   skyCover: { value: volume(new Uint8Array([255]), 1, 1, 1) }, // open everywhere until a level is measured
   coverFrom: { value: new Vector3() },
   coverSize: { value: new Vector3(1, 1, 1) },
+  // Written by `BounceLight`.
+  bounceOn: { value: 0 }, // 0..1, takes the place of the plain light from the sky
+  bounceFloor: { value: 0 }, // the part of that plain light that stays everywhere, so no corner is black
+  bounceMap: { value: null as Texture | null },
+  bounceFrom: { value: new Vector3() },
+  bounceSize: { value: new Vector3(1, 1, 1) },
+  bounceCells: { value: new Vector3(1, 1, 1) },
+  // Written by `Picture`.
+  air: { ...CLEAR_AIR }, // the light in the haze, and in alpha the open part of the sky
+  airDepth: { ...CLEAR_AIR },
+  airRange: { value: new Vector3(1, 0, 1) }, // turns what is in airDepth into metres
+  rim: { value: new Color(0) }, // the light on the edges of figures
   coverDark: { value: 1 }, // the part of the ambient light that reaches a covered place
 };
 
@@ -74,12 +90,20 @@ export function measureSkyCover(physics: RAPIER.World, bounds: Box3): void {
   SKY_COVER.coverSize.value.set(width * CELL, height * LAYER, depth * CELL);
 }
 
+// The soft edge of three.js is five taps turned by noise, which shows as dots. Nine in a square, each smoothed by the hardware, do not.
+const SHADOWS = ShaderChunk.shadowmap_pars_fragment.replace(
+  /float phi = interleaved[^;]*;\s*shadow = \([^;]*vogelDiskSample[^;]*\) \* 0\.2;/,
+  `shadow = 0.0;
+  for (int i = 0; i < 9; i++) shadow += texture(shadowMap, vec3(shadowCoord.xy + (vec2(i % 3, i / 3) - 1.0) * 0.7 * radius, shadowCoord.z)) / 9.0;`,
+);
+
 export function shelter(shader: WebGLProgramParametersWithUniforms): void {
   Object.assign(shader.uniforms, SKY_COVER);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vCovered;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvCovered = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   shader.fragmentShader = shader.fragmentShader
+    .replace('#include <shadowmap_pars_fragment>', SHADOWS)
     .replace(
       '#include <common>',
       `#include <common>
@@ -87,22 +111,68 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
       uniform highp sampler3D skyCover;
       uniform vec3 coverFrom;
       uniform vec3 coverSize;
-      uniform float coverDark;`,
+      uniform float coverDark;
+      uniform float bounceOn;
+      uniform float bounceFloor;
+      uniform sampler2D air;
+      uniform highp sampler2D airDepth;
+      uniform vec3 airRange;
+      uniform vec3 rim;
+      // Half the size of the screen: of the four texels around, those that lie as deep as this place count.
+      vec4 airAt() {
+        vec2 at = gl_FragCoord.xy * 0.5 - 0.5, part = fract(at);
+        ivec2 corner = ivec2(floor(at)), last = textureSize(air, 0) - 1;
+        vec4 sum = vec4(0.0);
+        float weights = 0.0;
+        for (int i = 0; i < 4; i++) {
+          ivec2 side = ivec2(i & 1, i >> 1), texel = clamp(corner + side, ivec2(0), last);
+          float deep = airRange.x / (texelFetch(airDepth, texel, 0).r * airRange.y + airRange.z);
+          vec2 near = mix(1.0 - part, part, vec2(side));
+          float weight = (near.x * near.y + 0.01) / (0.02 + abs(deep / vViewPosition.z - 1.0));
+          sum += texelFetch(air, texel, 0) * weight;
+          weights += weight;
+        }
+        return sum / weights;
+      }`,
     )
     // Read a little out of the surface, or a wall would be under its own top.
     .replace(
       '#include <lights_fragment_maps>',
-      `#include <lights_fragment_maps>
+      `#if NUM_LIGHT_PROBE_GRIDS > 0
+        vec3 bounced = irradiance;
+        irradiance = vec3(0.0);
+      #endif
+      #include <lights_fragment_maps>
       vec3 outside = vCovered + inverseTransformDirection(geometryNormal, viewMatrix) * 0.6;
       float underSky = mix(coverDark, 1.0, texture(skyCover, (outside - coverFrom) / coverSize).r);
-      irradiance *= underSky;
-      radiance *= underSky;`,
+      #if NUM_LIGHT_PROBE_GRIDS > 0
+        vec3 least = irradiance * bounceFloor;
+        bounced = sqrt(bounced * bounced + least * least); // the larger of the two, without an edge between them
+        irradiance = probeGrid < 0 ? irradiance * underSky : mix(irradiance * underSky, bounced, bounceOn);
+      #else
+        irradiance *= underSky;
+      #endif
+      radiance *= underSky;
+      vec4 aired = airAt();
+      irradiance *= aired.a;
+      radiance *= aired.a;`,
+    )
+    .replace(
+      '#include <opaque_fragment>',
+      `#ifdef USE_SKINNING
+        // A cold edge on whoever is alive or was, from above: their outline is seen in front of a dark wall too.
+        outgoingLight += rim * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * (0.6 + 0.4 * inverseTransformDirection(geometryNormal, viewMatrix).y);
+      #endif
+      outgoingLight += aired.rgb;
+      #include <opaque_fragment>`,
     )
     // The haze is lit by the sky too, so there is less of it indoors.
     .replace(
       '#include <fog_fragment>',
       `#ifdef USE_FOG
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * underSky, smoothstep(fogNear, fogFar, vFogDepth));
+        // Less than one step of the screen's colours, or the dark would show bands.
+        gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
       #endif`,
     );
 }

@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, ENEMY, FIGHTERS, ROLL, SKY, SUN } from '../config.ts';
+import { CHEATS, ENEMY, FIGHTERS, PICTURE, ROLL, SKY, SUN } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { createMovesLog, mainClip } from './moves-log.ts';
@@ -61,6 +61,15 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     const sky = gui.addFolder('SKY');
     sky.add(SKY, 'fogFar', 40, 500, 10).name('haze ends, m');
     sky.add(SKY, 'exposure', 0.2, 1.2, 0.02);
+
+    const picture = gui.addFolder('PICTURE');
+    picture.add(PICTURE, 'on').name('new picture');
+    picture.add(PICTURE, 'brighter', 0.8, 2, 0.05);
+    picture.add(PICTURE, 'darkest', 0, 1, 0.02).name('light in dark corners');
+    picture.add(PICTURE, 'contact', 0, 1.5, 0.05).name('contact shadows');
+    picture.add(PICTURE, 'rim', 0, 1.5, 0.05).name('edges of figures');
+    picture.add(PICTURE, 'lowHaze', 0, 0.1, 0.005).name('haze in the undercroft');
+    picture.add(PICTURE, 'shafts', 0, 15, 0.5).name('sun in the haze');
 
     const roll = gui.addFolder('ROLL');
     roll.add(ROLL, 'distance', 1, 8, 0.1);

@@ -32,6 +32,7 @@ const level = onTestGround ? undefined : await loadLevel('bell-foundry', scene, 
   console.warn('No level, showing the test ground instead.', error);
   return undefined;
 });
+if (level) environment.addBounce();
 const SAVE_KEY = level ? 'save' : 'save-test'; // also when the level did not load: its places mean nothing here
 const progress = Progress.restore(localStorage.getItem(SAVE_KEY));
 const save = () => localStorage.setItem(SAVE_KEY, progress.serialize());
@@ -78,7 +79,7 @@ function render(alpha: number, frameTime: number) {
   updateHud();
   updateDebug(frameTime);
   hint.hidden = input.active;
-  renderer.render(scene, view.camera);
+  environment.render(view.camera, frameTime);
 }
 
 renderer.setAnimationLoop(createLoop((dt) => game.step(dt), render));

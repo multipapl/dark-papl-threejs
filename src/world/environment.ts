@@ -3,17 +3,22 @@ import {
   Color,
   DirectionalLight,
   Fog,
+  MathUtils,
   Mesh,
   PMREMGenerator,
+  PointLight,
   Scene,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
+  type PerspectiveCamera,
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
-import { SKY, SUN } from '../config.ts';
-import { SKY_COVER } from './sky-cover.ts';
+import { PICTURE, SKY, SUN } from '../config.ts';
+import { BounceLight } from './bounce-light.ts';
+import { Picture, SOLID } from './picture.ts';
+import { CLEAR_AIR, SKY_COVER } from './sky-cover.ts';
 
 const SUN_DISTANCE = 60;
 const SHADOW_RANGE = 45; // around the player
@@ -24,7 +29,7 @@ function makeSky(): Mesh<SphereGeometry, ShaderMaterial> {
   const material = new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
-    uniforms: { zenith: { value: new Color() }, horizon: { value: new Color() }, depths: { value: new Color() }, clouds: { value: 0 } },
+    uniforms: { zenith: { value: new Color() }, horizon: { value: new Color() }, depths: { value: new Color() }, clouds: { value: 0 }, gain: { value: 1 } },
     vertexShader: `
       varying vec3 vDirection;
       void main() {
@@ -36,6 +41,7 @@ function makeSky(): Mesh<SphereGeometry, ShaderMaterial> {
       uniform vec3 horizon;
       uniform vec3 depths;
       uniform float clouds;
+      uniform float gain;
       varying vec3 vDirection;
 
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -55,7 +61,7 @@ function makeSky(): Mesh<SphereGeometry, ShaderMaterial> {
         }
         vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.45, d.y));
         color *= 1.0 + clouds * (heap - 0.5) * smoothstep(0.02, 0.2, d.y);
-        gl_FragColor = vec4(mix(color, depths, smoothstep(0.0, -0.5, d.y)), 1.0);
+        gl_FragColor = vec4(mix(color, depths, smoothstep(0.0, -0.5, d.y)) * gain, 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -67,6 +73,9 @@ export class Environment {
   private sky = makeSky();
   private sun = new DirectionalLight(SUN.color, SUN.intensity);
   private fog = new Fog(SKY.horizon, SKY.fogNear, SKY.fogFar);
+  private picture = new Picture();
+  private bounce?: BounceLight;
+  private settled = 0; // 0..1, how much of the bounced light is shown
   private pmrem: PMREMGenerator;
   private ambient?: WebGLRenderTarget;
   private scene: Scene;
@@ -79,7 +88,6 @@ export class Environment {
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096);
-    this.sun.shadow.normalBias = 0.03;
     const shadow = this.sun.shadow.camera;
     shadow.left = shadow.bottom = -SHADOW_RANGE;
     shadow.right = shadow.top = SHADOW_RANGE;
@@ -99,8 +107,36 @@ export class Environment {
     target.position.copy(position);
   }
 
+  /** Starts to measure how the light bounces in the level, which has to stand in the scene, and nobody else yet. */
+  addBounce(): void {
+    this.bounce = new BounceLight(this.scene, this.sky, this.sun);
+    this.bounce.step(this.renderer);
+  }
+
+  render(camera: PerspectiveCamera, frameTime: number): void {
+    this.bounce?.step(this.renderer);
+    this.settled = MathUtils.damp(this.settled, this.bounce?.done ? 1 : 0, 2, frameTime);
+    SKY_COVER.bounceOn.value = PICTURE.on ? this.settled : 0;
+    this.scene.traverseVisible((part) => {
+      if (!part.castShadow) return;
+      part.layers.enable(SOLID);
+      if (!(part instanceof PointLight)) return;
+      part.shadow.autoUpdate = PICTURE.on && part.getWorldPosition(new Vector3()).distanceTo(this.sun.target.position) < part.distance;
+      part.shadow.intensity = PICTURE.on ? 1 : 0;
+    });
+    if (PICTURE.on) this.picture.render(this.renderer, this.scene, camera, this.sun);
+    else {
+      Object.assign(SKY_COVER.air, CLEAR_AIR);
+      this.renderer.render(this.scene, camera);
+    }
+  }
+
   private apply(): void {
-    this.renderer.toneMappingExposure = SKY.exposure;
+    this.renderer.toneMappingExposure = SKY.exposure * (PICTURE.on ? PICTURE.brighter : 1);
+    this.sun.shadow.radius = PICTURE.on ? PICTURE.softness : 1;
+    this.sun.shadow.normalBias = 0.03 * this.sun.shadow.radius; // softer edges look further aside, and would see their own surface
+    SKY_COVER.bounceFloor.value = PICTURE.darkest;
+    SKY_COVER.rim.value.copy(this.sun.color).multiplyScalar(PICTURE.on ? PICTURE.rim : 0);
     this.sun.intensity = SUN.intensity;
     this.scene.environmentIntensity = SUN.ambient;
     this.fog.near = SKY.fogNear;

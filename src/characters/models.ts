@@ -43,7 +43,6 @@ export async function loadModels(): Promise<Models> {
   for (const model of [...Object.values(bodies), ...Object.values(weapons)]) {
     model.traverse((part) => {
       part.castShadow = part.receiveShadow = true;
-      part.frustumCulled = false; // the bounds of a skinned mesh do not follow its pose
     });
   }
   return { bodies, weapons, clips, sockets };

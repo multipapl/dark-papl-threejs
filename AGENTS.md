@@ -183,7 +183,8 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/combat/`: `Fighter` (health, stamina, state machine), the blade, lock-on, enemy AI, player control, projectiles.
 - `src/characters/`: `Character` (the moving body), `Body` (the animated look), `moves.ts` (which clip plays when),
   `Ragdoll` (the dead), `Mannequin` (boxes, shown when the models are not on the disk).
-- `src/ui/`: the HUD and the drawing of menus, plain HTML and CSS. Its icons are rendered from the weapon .blend files by
+- `src/ui/`: the HUD and the drawing of menus, plain HTML and CSS. One thin gold arc around the thing looked at, one bright point on
+  the choice, no frames. Fonts in `public/assets/fonts` (Newsreader, Source Sans 3), system ones without them. Its icons are rendered from the weapon .blend files by
   `sh tools/make-icons.sh` into `public/assets/ui/`: run it again when a weapon changes.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` makes a weapon from its raw file once, then its .blend is edited by hand, `add-clip.sh`
@@ -264,6 +265,15 @@ other joints are turned back by `limit`). From then on `Fighter.corpse` drives t
 corpses. Living fighters shove it by setting velocities (`shove`), not with a solid shape, which pushed it through floors.
 Lifts carry it and never wait for it, below `RULES.killHeight` it leaves the physics, `Fighter.reset` removes it. The
 box `Mannequin` has none.
+
+How the light works: the sun and the lamps are lights of three.js, only the sun and a fire cast shadows. The rest is baked
+in the game itself, so an exported level needs no extra step: `src/world/bounce-light.ts` measures what every place gets from the sky
+and from the lit stone around it (probes every 2 m, a few in each frame for the first seconds, then it fades in).
+`src/world/picture.ts` draws the depth first and works out, at half the size, the contact shadows and the haze with the sun in it.
+Every standard material reads both in `shelter` (`src/world/sky-cover.ts`), there is no post-processing after the scene.
+The haze is only for a camera down in the undercroft: seen from above it filled the pits with grey. Numbers are in `PICTURE`, and `on`
+there switches it off to compare (the smoother filter of shadows stays). The still parts of a level cast their shadows as one merged mesh:
+their own `castShadow` is false.
 
 How an enemy finds its way: there is no navigation mesh. When it cannot walk straight to the player, it follows the points
 where the player walked (`trail` in `game.ts`), and its own steps back home. `isWalkable` in `src/core/physics.ts` answers

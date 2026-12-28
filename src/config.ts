@@ -193,6 +193,20 @@ export const SKY = {
   lampHalo: 0.4, // opacity of the glow around a lamp, read when the level loads
 };
 
+/** Bounced light, contact shadows and lit haze. Without `on` the picture is the plain one, to compare. */
+export const PICTURE = {
+  on: true,
+  brighter: 1.4, // times SKY.exposure
+  darkest: 0.45, // the part of the plain sky light that is left in the darkest corner
+  contact: 0.45, // how dark it gets where things meet
+  contactSize: 1, // metres
+  softness: 2.5, // of the edges of the sun's shadows
+  rim: 0.35, // the cold light on the edges of figures, so they are seen in the dark
+  lowHaze: 0.035, // the part of the light a metre of air takes at the bottom, in the undercroft
+  lowHazeHeight: 2.5, // metres up, by which there is about a third of it left
+  shafts: 9, // how much brighter the haze is in the sun
+};
+
 export const RULES = {
   killHeight: -20, // falling below this is death
   respawnDelay: 2.5,

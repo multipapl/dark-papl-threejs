@@ -137,7 +137,8 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
       ({ scene: model }) => {
         model.traverse((part) => {
           if (!(part instanceof Mesh)) return;
-          part.castShadow = part.receiveShadow = true;
+          part.receiveShadow = true;
+          part.castShadow = !/Coal|CharLog/.test(part.name); // they lie in the bowl
           if (part.material instanceof MeshStandardMaterial && part.material.name.toLowerCase().includes('ember')) emberMats.push(part.material);
         });
         fallback.visible = false;
@@ -167,6 +168,9 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
   const sparks = makeSparks();
   const light = new PointLight(BEACON.lightColor, BEACON.lightIntensity, BEACON.lightDistance, BEACON.lightDecay);
   light.position.set(...BEACON.lightPos);
+  light.castShadow = true;
+  light.shadow.radius = 12;
+  light.shadow.normalBias = 0.05;
   group.add(sparks.points, light);
 
   let breathPhase = 0, firePhase = 0, flare = 0, calm = 0, menuOpen = false;
@@ -174,6 +178,8 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
     const breath = 0.5 + 0.28 * Math.sin(breathPhase) + 0.14 * Math.sin(breathPhase * 2.13 + 1.4) + 0.08 * Math.sin(breathPhase * 3.71 + 0.5);
     const restCalm = 1 - calm * BEACON.calmStrength;
     light.intensity = BEACON.lightIntensity * (0.88 + 0.2 * breath + flare * 0.55) * restCalm;
+    light.position.x = 0.03 * Math.sin(breathPhase * 3.1); // the shadows around the fire are never quite still
+    light.position.z = 0.03 * Math.sin(breathPhase * 4.3 + 1);
     pool.mat.opacity = (0.14 + 0.05 * breath + flare * 0.14) * restCalm;
     farHalo.material.opacity = (0.10 + 0.03 * breath + flare * 0.12) * restCalm;
     sparks.mat.uniforms.uStrength.value = (0.68 + 0.2 * breath + flare * 0.55) * restCalm;

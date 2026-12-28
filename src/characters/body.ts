@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { MeshStandardMaterial, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
+import { MeshStandardMaterial, Quaternion, SkinnedMesh, Sphere, Vector3, type Mesh, type Object3D } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Fighter } from '../combat/fighter.ts';
 import { CHEATS, RAGDOLL } from '../config.ts';
@@ -12,6 +12,7 @@ const FLASH_TIME = 0.15;
 const HIT_COLOR = 0xff5533;
 const BLOW_POISE = 14; // of a light sword blow, which pushes a corpse by RAGDOLL.push
 const SAFE_COLOR = 0x2f8cff;
+const REACH = 2; // metres from the hips, whatever the pose
 const LEGS = /^(pelvis|thigh|calf|foot|ball)/;
 
 const turn = new Quaternion();
@@ -37,6 +38,8 @@ export class Body {
   private clock = Math.random() * 4; // or everybody breathes together
   private physics: RAPIER.World;
   private skeleton: Skeleton;
+  private skins: SkinnedMesh[] = [];
+  private hips: Object3D;
   private limp = false;
   private drinking = false;
 
@@ -54,8 +57,13 @@ export class Body {
       if ((part as Mesh).isMesh) {
         this.material = ((part as Mesh).material as MeshStandardMaterial).clone();
         (part as Mesh).material = this.material;
+        if (part instanceof SkinnedMesh) {
+          part.boundingSphere = new Sphere(undefined, REACH);
+          this.skins.push(part);
+        }
       }
     });
+    this.hips = model.getObjectByName('pelvis')!;
     const hold = ({ bone, at }: Socket) => {
       const socket = at.clone();
       model.getObjectByName(bone)!.add(socket);
@@ -70,6 +78,8 @@ export class Body {
 
   update(dt: number): void {
     const { fighter } = this;
+    // The bounds follow the hips, or whoever is out of sight would be drawn all the same, for every side of a fire too.
+    for (const skin of this.skins) skin.worldToLocal(this.hips.getWorldPosition(skin.boundingSphere!.center));
     this.glow();
     if (fighter.corpse) return; // physics has the body
     if (fighter.letGo) return this.fall(); // off a blade: limp from the very pose it is in

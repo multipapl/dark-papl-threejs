@@ -270,7 +270,7 @@ corpses. Living fighters shove it by setting velocities (`shove`), not with a so
 Lifts carry it and never wait for it, below `RULES.killHeight` it leaves the physics, `Fighter.reset` removes it. The
 box `Mannequin` has none.
 
-How the light works: the sun and the lamps are lights of three.js, only the sun and a fire cast shadows. The rest, the sky and everything
+How the light works: the sun and the lamps are lights of three.js, all of them with shadows (below). The rest, the sky and everything
 that bounces, is baked by Cycles: `sh tools/bake-level.sh <zone>` (about a minute, see `assets-src/README.md`). What stands still reads it from
 a light map, what moves from probes every metre (`src/world/baked-light.ts`, `PROBES` in `src/world/sky-cover.ts`). A level without a bake, or
 with one from before the sun, the sky or the fire changed, is measured in the game as before, rougher: `src/world/bounce-light.ts`.
@@ -278,8 +278,15 @@ with one from before the sun, the sky or the fire changed, is measured in the ga
 half the size, the contact shadows around figures, the haze with the sun in it and what floors mirror (a ray over the screen of the last frame, the probes
 where it goes out of sight). Every standard material reads all this in `shelter` (`src/world/sky-cover.ts`), there is no post-processing after the scene.
 The haze is only for a camera down in the undercroft: seen from above it filled the pits with grey. Numbers are in `PICTURE`, and `on`
-there switches it off to compare (the smoother filter of shadows stays). The still parts of a level cast their shadows as one merged mesh:
+there switches it off to compare (shadows stay). The still parts of a level cast their shadows as one merged mesh:
 their own `castShadow` is false.
+
+How shadows work: `src/world/shadows.ts`, not the ones of three.js, which only `bounce-light.ts` still uses to measure. All maps lie in one array:
+seven for the sun around the player, each twice as rough as the one before, and one for each lamp (at most ten). What stands still is
+drawn once and again when a door or a lift moves, what moves is drawn in every frame, for the four nearest lamps that need it. An edge
+is worked out from how large the light is (`SHADOWS` in `config.ts`, `userData.size` of a lamp) and how far the thing is, without noise. All
+lights are worked out once for the screen in half the size, so a material needs one texture for all shadows, whatever the number of lamps.
+Do not copy depth with `blitFramebuffer`: through ANGLE the next reader gets the old one about every second time.
 
 How an enemy finds its way: there is no navigation mesh. When it cannot walk straight to the player, it follows the points
 where the player walked (`trail` in `game.ts`), and its own steps back home. `isWalkable` in `src/core/physics.ts` answers

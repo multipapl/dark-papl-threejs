@@ -396,8 +396,6 @@ export function castOn(shader: WebGLProgramParametersWithUniforms): void {
       for (int i = 0; i < 4; i++) counts[i] /= all_;
       for (int i = 0; i < 3; i++) open_[i] /= all_ * 255.0;
     }`).replace('#include <lights_fragment_begin>', `lookAround();\n${lights}`);
-  // DEBUG
-  const D = (globalThis as any).DEBUG_OPEN; if (D !== undefined) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `gl_FragColor = vec4(${D}, 1.0);`);
 }
 
 const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
@@ -567,7 +565,6 @@ export class Shadows {
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
-    (globalThis as any).shadows_ = this; (globalThis as any).MAPS_ = SHADOW_MAPS; // DEBUG
     const gl = (this.gl = renderer.getContext() as WebGL2RenderingContext);
     this.maps = new Layers(gl, gl.RGBA16UI, SIDE / 2, LAYERS);
     this.stillSun = new Layers(gl, gl.DEPTH_COMPONENT16, SIDE, LEVELS);

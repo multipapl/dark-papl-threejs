@@ -288,7 +288,7 @@ export class Picture {
         sum /= all_;
         // Pale stone in a corner lights itself (Jimenez and others, Practical Realtime Strategies for Accurate Indirect Occlusion), here 0.35 of it.
         float open = max(((sum.x * 0.3818 - 1.0366) * sum.x + 1.6546) * sum.x, sum.x);
-        open2 = vec4(1.0, 1.0, 1.0, sqrt(pow(open * sum.y * sum.y, strength)));
+        open2 = vec4(1.0, 1.0, 1.0, sqrt(pow(open * sum.y, strength)));
       }`,
   }));
   private soften = new FullScreenQuad(new ShaderMaterial({

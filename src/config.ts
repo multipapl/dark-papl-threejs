@@ -202,7 +202,7 @@ export const PICTURE = {
   figures: 1, // the light that only fighters get, in the dark
   glow: 1, // around what is bright
   darkest: 0.45, // without baked light: the part of the plain sky light that is left in the darkest corner
-  contact: 1, // how dark it gets in corners and where things meet, out of the light of the sun and the lamps: 1 is as it would be
+  contact: 1.5, // how dark it gets in corners and where things meet, out of the light of the sun and the lamps: 1 is as it would be
   contactSize: 1, // metres, how far that reaches
   lowHaze: 0.006, // the part of the light a metre of air takes at the bottom, in the undercroft
   lowHazeHeight: 2.5, // metres up, by which there is about a third of it left

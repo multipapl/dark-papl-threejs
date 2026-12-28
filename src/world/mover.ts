@@ -29,6 +29,7 @@ export class Mover {
     this.id = id;
     this.rise = rise;
     this.object = object;
+    object.userData.moves = true; // by itself, for its shadow
     this.at = object.getWorldPosition(new Vector3());
     this.forward = object.getWorldDirection(new Vector3());
     this.floor = new Box3().setFromObject(object);

@@ -257,7 +257,7 @@ export class Figures {
     const figures = new Map<Object3D, Mesh[]>();
     for (const part of parts) {
       let root: Object3D = part;
-      while (root.parent?.parent) root = root.parent; // what stands in the scene itself
+      while (root.parent?.parent && !root.userData.moves) root = root.parent; // what stands in the scene itself, or a door or a lift
       figures.set(root, [...(figures.get(root) ?? []), part]);
     }
     const view = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

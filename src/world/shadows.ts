@@ -316,7 +316,7 @@ export function castOn(shader: WebGLProgramParametersWithUniforms): void {
     }`).replace('#include <lights_fragment_begin>', `lookAround();\n${lights}`);
 }
 
-type Still = { part: Mesh; at: Matrix4; ball: Sphere; seen: boolean };
+type Still = { part: Mesh; at: Matrix4; ball: Sphere; seen: boolean; moving: number }; // frames until it counts as standing again
 
 const place = new Vector3();
 
@@ -414,7 +414,7 @@ export class Shadows {
     this.renderer.setRenderTarget(null);
   }
 
-  /** Finds what stands still and has changed, and returns the rest. */
+  /** Finds what stands still, and returns what moves: also a door or a lift on its way, or every map would be drawn again in every frame. */
   private collect(solids: Mesh[]): Mesh[] {
     const lively: Mesh[] = [];
     for (const still of this.stills.values()) still.seen = false;
@@ -424,16 +424,18 @@ export class Shadows {
         lively.push(part);
         continue;
       }
-      const still = this.stills.get(part);
-      if (still?.at.equals(part.matrixWorld)) {
-        still.seen = true;
-        continue;
+      let still = this.stills.get(part);
+      if (!still) {
+        this.stills.set(part, (still = { part, at: part.matrixWorld.clone(), ball: new Sphere(), seen: true, moving: 0 }));
+        this.stand(still);
       }
-      if (still) this.forget(still.ball);
-      part.geometry.boundingSphere ?? part.geometry.computeBoundingSphere();
-      const now = { part, at: part.matrixWorld.clone(), ball: part.geometry.boundingSphere!.clone().applyMatrix4(part.matrixWorld), seen: true };
-      this.stills.set(part, now);
-      this.forget(now.ball);
+      still.seen = true;
+      if (!still.at.equals(part.matrixWorld)) {
+        if (!still.moving) this.forget(still.ball);
+        still.at.copy(part.matrixWorld);
+        still.moving = 10;
+      } else if (still.moving && !--still.moving) this.stand(still);
+      if (still.moving) lively.push(part);
     }
     for (const [part, still] of this.stills) {
       if (still.seen) continue;
@@ -441,6 +443,11 @@ export class Shadows {
       this.stills.delete(part);
     }
     return lively;
+  }
+
+  private stand({ part, at, ball }: Still): void {
+    part.geometry.boundingSphere ?? part.geometry.computeBoundingSphere();
+    this.forget(ball.copy(part.geometry.boundingSphere!).applyMatrix4(at));
   }
 
   /** Something still has moved here: the maps that show it are old. */
@@ -611,6 +618,6 @@ export class Shadows {
   }
 
   private standing(): Mesh[] {
-    return Array.from(this.stills.values(), ({ part }) => part);
+    return [...this.stills.values()].filter(({ moving }) => !moving).map(({ part }) => part);
   }
 }

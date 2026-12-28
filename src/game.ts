@@ -280,6 +280,7 @@ export class Game {
       const { position } = enemy.fighter.character;
       if (enemy.fighter.kind === 'sentry' && Math.random() < RULES.shardChance && this.hasFloorUnder(position)) {
         const loot: Loot = { consumable: 'shard', count: RULES.shardCount };
+        // shortcut: what was dropped is not saved, a reload loses it. As soon as an enemy can drop a key item, keep that in `Progress`.
         this.pickups.push({ loot, visual: this.spawnPickup(position.toArray(), loot) });
       }
       this.save();
@@ -402,6 +403,12 @@ export class Game {
 
   private resetEnemies(): void {
     this.target = undefined;
+    // Dropped consumables go with the dead. Anything else lies there until it is taken, and so does what the level itself holds (`id`).
+    this.pickups = this.pickups.filter(({ id, loot, visual }) => {
+      const gone = id === undefined && 'consumable' in loot;
+      if (gone) visual.dispose();
+      return !gone;
+    });
     for (const enemy of this.enemies) {
       enemy.fighter.reset(enemy.spawn.position, enemy.spawn.yaw);
       enemy.brain.reset();

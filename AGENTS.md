@@ -116,6 +116,7 @@ English, only what explains something to the owner (how to try a card) is in Ukr
 - **The setting is realistic**, not stylised: materials, light, fire, proportions. What looks like a cartoon is a placeholder.
 - **A cold world with warm accents.** What the player should notice is warm.
 - **A pickup is seen from any distance.** If it should be hidden, the level hides it: a column, a wall, a corner.
+- **Dropped consumables vanish** when the enemies come back (a rest, a death). A key item that was dropped never does, until it is taken.
 - **Cycles is the reference for the picture.** A look is first made in Cycles, from the cameras of the game, and the game is then
   brought as near to it as the frame time allows. Compare on the whole of the owner's screen, 3840x2160: a smaller picture hides the flaws.
 - **The game is drawn at 2560x1440**, not at 4K (`PICTURE.pixels`), and the screen enlarges it. Frame times are for that size on an RTX 3090. Weak

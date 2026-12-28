@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Group } from 'three';
 import { CHEATS, FIGHTERS, RULES, SHARD, THROW } from './config.ts';
+import type { Loot } from './items.ts';
 import { Progress } from './progress.ts';
 import { start } from './start-test-game.ts';
+import type { PickupVisual } from './world/pickup.ts';
 
 test('a kill pays once', async () => {
   const { game, progress, wait } = await start();
@@ -126,4 +129,28 @@ test('a shard stopped by a shield is heard there, not at the one who threw it', 
   wait(THROW.duration + 0.6);
   assert.equal(heard.length, 1);
   assert.ok(heard[0] < 2, `${heard[0]} m away`);
+});
+
+test('what the dead dropped goes when they come back, but never a key item, nor what the level holds', async () => {
+  const { game, wait, press } = await start();
+  // Straight into the list: today an enemy drops only shards.
+  const lying = game as unknown as { pickups: { id?: string; loot: Loot; visual: PickupVisual }[] };
+  const placed = lying.pickups.length;
+  const visual = { mesh: new Group(), update: () => false, collect() {}, dispose() {} };
+  const drop = () => lying.pickups.push({ loot: { consumable: 'shard', count: 2 }, visual }, { loot: { weapon: 'maul' }, visual });
+  const dropped = () => lying.pickups.slice(placed).map(({ loot }) => loot);
+
+  drop();
+  game.player.die();
+  wait(RULES.respawnDelay + 0.1);
+  assert.ok(game.player.alive);
+  assert.deepEqual(dropped(), [{ weapon: 'maul' }]);
+
+  drop();
+  game.player.character.teleport([-1, 0.05, -13]); // by the beacon
+  wait(0.2);
+  press('interact');
+  assert.ok(game.menu);
+  assert.deepEqual(dropped(), [{ weapon: 'maul' }, { weapon: 'maul' }]);
+  assert.ok(lying.pickups.slice(0, placed).some(({ loot }) => 'consumable' in loot), 'the shards of the level are still there');
 });

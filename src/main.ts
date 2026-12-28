@@ -1,9 +1,9 @@
-import { ACESFilmicToneMapping, Scene, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Scene, Vector3, WebGLRenderer } from 'three';
 import { GameAudio } from './audio.ts';
 import { Body } from './characters/body.ts';
 import { Mannequin } from './characters/mannequin.ts';
 import { loadModels } from './characters/models.ts';
-import { CAMERA, CHEATS, PICTURE } from './config.ts';
+import { CAMERA, CHEATS, PHYSICS, PICTURE } from './config.ts';
 import { FollowCamera } from './core/follow-camera.ts';
 import { Input } from './core/input.ts';
 import { createLoop } from './core/loop.ts';
@@ -11,12 +11,16 @@ import { createPhysics } from './core/physics.ts';
 import { createHitboxes } from './debug/hitboxes.ts';
 import { createDebugMenu } from './debug/menu.ts';
 import { Game } from './game.ts';
+import { beaconMenu, mainMenu } from './game-menus.ts';
 import { Progress } from './progress.ts';
 import { createHud } from './ui/hud.ts';
+import { allLoaded, anyButton } from './ui/loading.ts';
 import { loadLevel } from './world/blender-level.ts';
 import { Environment } from './world/environment.ts';
 import { createLevel } from './world/level.ts';
 import { createPickup } from './world/pickup.ts';
+import { createRemnant } from './world/remnant.ts';
+import { createSparks } from './world/sparks.ts';
 
 const renderer = new WebGLRenderer({ antialias: true });
 renderer.toneMapping = ACESFilmicToneMapping;
@@ -85,10 +89,33 @@ function render(alpha: number, frameTime: number) {
   environment.render(view.camera, frameTime);
 }
 
-await Promise.all(level.beacons.map(({ visual }) => visual?.loaded));
+// Behind the loading screen everything is loaded, compiled and drawn once, or the game would stop when something is seen for the first time.
+// What may come into the scene while it runs belongs into `later`. It is never thrown away, so its shaders stay.
+const later = new Scene();
+later.add(...Object.values(models?.weapons ?? {}), game.projectiles.shard);
+createPickup(later, [0, 0, 0], { weapon: 'sword' });
+createPickup(later, [0, 0, 0], { consumable: 'shard', count: 1 });
+createRemnant(later).place([0, 0, 0]);
+createSparks(later).burst(new Vector3());
+await allLoaded();
 for (const body of bodies) body.update(0); // takes the weapon in hand
-// These two pickups are never thrown away, so the shaders stay also when there is no pickup left in the level.
-const pickups = [{ weapon: 'sword' } as const, { consumable: 'shard', count: 1 } as const].map((loot) => createPickup(new Scene(), [0, 0, 0], loot).mesh);
-await environment.compile(view.camera, [...Object.values(models?.weapons ?? {}), game.projectiles.shard, ...pickups]);
+await environment.compile(view.camera, later);
+await allLoaded(); // the shader of the stone has asked for its picture
+environment.drawAll(view.camera, later);
+const { message } = game;
+for (let i = 0; i < 50; i++) {
+  await new Promise(requestAnimationFrame);
+  document.body.className = i < 25 ? 'rehearsal moving' : 'rehearsal'; // the browser too has effects to get ready, see hud.css
+  game.menu = i % 25 < 12 ? beaconMenu(game) : mainMenu(game);
+  game.message = { text: '', icon: 'sword', age: 0 };
+  for (const mark of document.querySelectorAll<HTMLElement>('#hud > [hidden]')) mark.style.transform = `translate(${400 + i * 3.37}px, ${300 + i * 2.21}px)`; // of enemies
+  render(0, PHYSICS.step);
+}
+document.body.className = '';
+game.menu = undefined;
+game.message = message;
+render(0, 0);
 
+input.start(await anyButton());
+audio.start();
 renderer.setAnimationLoop(createLoop((dt) => game.step(dt), render));

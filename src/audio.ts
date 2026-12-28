@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type Camera, type Object3D } from 'three';
+import { DefaultLoadingManager, MathUtils, Vector3, type Camera, type Object3D } from 'three';
 import { footwork } from './characters/moves.ts';
 import type { Fighter, HitResult, StateName } from './combat/fighter.ts';
 import { FALL } from './config.ts';
@@ -122,6 +122,7 @@ export class GameAudio {
   private lastHit?: { gain: GainNode; at: number };
   private trackers = new WeakMap<Fighter, Tracker>();
   private ambient = new Map<AmbientId, AmbientLayer>();
+  private started = false;
   private fireStarted = false;
   private listenerPos = new Vector3();
 
@@ -140,13 +141,15 @@ export class GameAudio {
       this.ambient.set(id, { gain, started: false });
     }
     this.preload();
-    const wake = () => this.unlock();
-    window.addEventListener('pointerdown', wake);
-    window.addEventListener('keydown', wake);
-    window.addEventListener('touchstart', wake);
   }
 
-  /** The browser lets sound start only after a press. */
+  /** Lets the sound out. The browser allows it only after a press, and tries again at every next one. */
+  start(): void {
+    this.started = true;
+    for (const press of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(press, () => this.unlock());
+    this.unlock();
+  }
+
   private unlock(): void {
     if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
   }
@@ -164,20 +167,20 @@ export class GameAudio {
     if (this.buffers.has(file)) return this.buffers.get(file)!;
     if (!this.ctx || this.loading.has(file)) return null;
     this.loading.add(file);
+    DefaultLoadingManager.itemStart(file); // the loading screen waits for sounds as for models
     try {
       const response = await fetch(BASE + file);
-      if (!response.ok) {
-        this.buffers.set(file, null);
-        return null;
-      }
+      if (!response.ok) throw new Error(response.statusText);
       const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
       this.buffers.set(file, buffer);
       return buffer;
     } catch {
+      DefaultLoadingManager.itemError(file);
       this.buffers.set(file, null);
       return null;
     } finally {
       this.loading.delete(file);
+      DefaultLoadingManager.itemEnd(file);
     }
   }
 
@@ -251,7 +254,7 @@ export class GameAudio {
   }
 
   private checkGamepadWake(): void {
-    if (this.ctx?.state === 'running' || typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    if (!this.started || this.ctx?.state === 'running' || typeof navigator === 'undefined' || !navigator.getGamepads) return;
     for (const pad of navigator.getGamepads()) {
       if (pad?.buttons.some((b) => b.pressed)) {
         this.unlock();

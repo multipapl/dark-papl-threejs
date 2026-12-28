@@ -56,3 +56,28 @@ test('circle: a tap dodges, a hold sprints and does not, and closing a menu does
     assert.equal(player.state, 'free');
   }
 });
+
+test('the press that starts the game does nothing in it until it is let go', () => {
+  const heard: Record<string, (event: object) => void> = {};
+  const none = { addEventListener() {} };
+  Object.assign(globalThis, { addEventListener: (type: string, act: (event: object) => void) => (heard[type] = act), document: none, HTMLInputElement: class {} });
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+  navigator.getGamepads = () => [{ mapping: 'standard', buttons, axes: [0, 0, 0, 0] }] as unknown as Gamepad[];
+  const input = new Input(none as unknown as HTMLCanvasElement);
+  const [dodge, light] = [{ code: 'Space' }, 5];
+
+  heard.keydown(dodge);
+  buttons[light].pressed = true;
+  input.start(false);
+  for (let i = 0; i < 3; i++) {
+    input.update(PHYSICS.step);
+    assert.ok(!input.isHeld('dodge') && !input.isHeld('light'));
+  }
+  heard.keyup(dodge);
+  buttons[light].pressed = false;
+  input.update(PHYSICS.step);
+  heard.keydown(dodge);
+  buttons[light].pressed = true;
+  input.update(PHYSICS.step);
+  assert.ok(input.pressed('dodge') && input.pressed('light'));
+});

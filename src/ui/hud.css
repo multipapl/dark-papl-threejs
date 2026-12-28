@@ -12,7 +12,7 @@
 }
 
 /* One em is 2% of screen height, also on ultrawide screens. */
-#hud, #hint {
+#hud, #hint, #loading {
   --ivory: #f6e7cf;
   --muted: #bcb4a8;
   --gold: #ffd076;
@@ -28,6 +28,30 @@
 }
 #hud { inset: 0; overflow: hidden; }
 #hud [hidden] { display: none; }
+#loading {
+  inset: 0; z-index: 2000; pointer-events: auto; cursor: default; user-select: none; /* over the debug panel too */
+  display: grid; place-content: center; justify-items: center; text-align: center;
+  background: #060709; transition: opacity 700ms;
+  opacity: 0.999; /* at 1 the browser would not draw what lies behind */
+}
+/* Every part of the HUD is seen back there, fading and shrinking, then still. Its masks, glows and filters are shaders of the browser, and each would stop the game when it is first used. */
+.rehearsal #hud > * { opacity: 1; transition: none; }
+.rehearsal #hud > [hidden] { display: block; }
+.rehearsal.moving #hud > :not([hidden]) { animation: fade 200ms infinite alternate; }
+.rehearsal.moving .bar i { animation: shrink 200ms infinite alternate; }
+@keyframes fade { from { opacity: 0.1; } to { opacity: 1; } }
+@keyframes shrink { to { transform: scaleX(0.4); } }
+#loading .arc { inset: auto; place-self: center; width: 29em; height: 29em; animation: turn 12s linear infinite; }
+#loading h1 { font: inherit; font-size: 4em; letter-spacing: 0.08em; margin: 0; }
+#loading p { font-size: 1.4em; margin: 0.6em 0 0; max-width: 15em; color: var(--muted); }
+#loading.ready p { color: var(--gold); }
+#loading small { position: absolute; bottom: 3.2em; left: 50%; transform: translateX(-50%); width: 60em; max-width: 90vw; font: 1em var(--sans); color: var(--muted); }
+#loading.failed p, #loading.failed small { color: var(--coral); }
+#loading.failed .arc { animation: none; }
+#loading.gone { opacity: 0; pointer-events: none; }
+/* Only these two go on while the code is busy: transform and opacity. */
+@keyframes turn { to { transform: rotate(1turn); } }
+@keyframes breathe { 50% { opacity: 0.35; } }
 #hint { top: 18%; left: 50%; transform: translateX(-50%); text-align: center; }
 #hint div { font: 1.1em var(--sans); margin-top: 0.5em; }
 #hint::first-line { font-size: 1.4em; }
@@ -209,6 +233,7 @@ body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fall
   to { transform: translate(-50%, 1em); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
+  #loading:not(.failed) .arc { animation: breathe 3s ease-in-out infinite; }
   #hud .slot.blink, #fallen.shown .arc::after { animation: none; }
   #hud .bar .lost { transition: none; }
 }

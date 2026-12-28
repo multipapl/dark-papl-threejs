@@ -197,6 +197,8 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/ui/`: the HUD and the drawing of menus, plain HTML and CSS. One thin gold arc around the thing looked at, one bright point on
   the choice, no frames. Fonts in `public/assets/fonts` (Newsreader, Source Sans 3), system ones without them. Its icons are rendered from the weapon .blend files by
   `sh tools/make-icons.sh` into `public/assets/ui/`: run it again when a weapon changes.
+  `loading.ts` is the loading screen (it stands in `index.html`): behind it everything is loaded, compiled and drawn once, also the HUD, and any button starts
+  the game and its sound. A tool that opens the game waits for `#loading.ready` and presses a key.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` makes a weapon from its raw file once, then its .blend is edited by hand, `add-clip.sh`
   adds an animation to `clips.blend`.
@@ -287,8 +289,7 @@ lift that moves. The air has the same every metre, for what moves, the haze and 
 probe behind a wall does not count. Every level gets this, the test ground too. Things to know: at most 15 lamps bounce; walls must be
 closed boxes, a ray that meets the back of a face finds it dark; figures and pickups do not bounce light; a lamp goes out by
 `intensity = 0`, never by `visible`, which makes three.js build all shaders anew and the game stops for seconds.
-All shaders are compiled before the first frame (`Environment.compile`). What can come into the scene later has to be handed to it in `main.ts`,
-or the game stops when it is first seen.
+What can come into the scene while the game runs belongs into `later` in `main.ts`, or the game stops when it is first seen.
 `src/world/stone.ts` gives bare stone its colour, gloss and slope from one scan. `src/world/picture.ts` draws the depth first and works out, at
 half the size, the haze with the sun in it and what floors mirror (a ray over the screen of the last frame, the probes
 where it goes out of sight). Every standard material reads all this in `shelter` (`src/world/sky-cover.ts`). After the scene only the glow of what is bright is laid over it

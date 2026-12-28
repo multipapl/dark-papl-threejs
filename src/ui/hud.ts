@@ -5,7 +5,6 @@ import type { Game } from '../game.ts';
 import { KINDS } from '../game-menus.ts';
 import { CONSUMABLES, WEAPONS, type WeaponId } from '../items.ts';
 import { arc, createIcon, element, onChange } from './dom.ts';
-import './hud.css';
 import { createMenuView } from './menu-view.ts';
 
 const ENEMY_BAR_TIME = 5; // seconds after a hit

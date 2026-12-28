@@ -90,6 +90,7 @@ try {
   await send('Page.navigate', { url: game });
   while (!(await run(`!!document.querySelector('.lil-gui') && performance.getEntriesByType('resource').some((entry) => entry.name.includes('/src/game.ts'))`))) await sleep(200);
   // The game keeps nothing on `window`: take hold of it where it steps, and of the camera where it follows. Vite adds a query to the names of files.
+  while (!(await run(`!!document.querySelector('#loading.ready')`))) await sleep(100);
   await run(`(async () => {
     const load = (file) => import(performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes(file)));
     const [{ CHEATS, PICTURE }, { FollowCamera }, { Game }, { Environment }] = await Promise.all(['/src/config.ts', '/src/core/follow-camera.ts', '/src/game.ts', '/src/world/environment.ts'].map(load));
@@ -101,6 +102,7 @@ try {
     Game.prototype.step = function (dt) { window.game = this; return step.call(this, dt); };
     document.head.append(Object.assign(document.createElement('style'), { textContent: 'body > *:not(canvas) { display: none !important }' }));
   })()`);
+  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter' }); // "Press any button"
   while (!(await run('!!(window.game && window.view)'))) await sleep(100);
   const cameras = existsSync(CAMERAS) ? JSON.parse(readFileSync(CAMERAS, 'utf8')) : {};
   for (const name of which.split(',')) {

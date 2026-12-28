@@ -62,13 +62,9 @@ export class Input {
     // Keyup never arrives when the window loses focus, so the character would keep running.
     addEventListener('blur', () => this.keys.clear());
 
-    canvas.addEventListener('mousedown', async (e) => {
-      if (this.captured) return press(`Mouse${e.button}`);
-      try {
-        await canvas.requestPointerLock();
-      } catch {
-        // The browser refuses for about a second after Esc. The next click works.
-      }
+    canvas.addEventListener('mousedown', (e) => {
+      if (this.captured) press(`Mouse${e.button}`);
+      else void this.capture();
     });
     addEventListener('mouseup', (e) => this.keys.delete(`Mouse${e.button}`));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -78,6 +74,14 @@ export class Input {
       this.mouse.x += e.movementX;
       this.mouse.y += e.movementY;
     });
+  }
+
+  private async capture(): Promise<void> {
+    try {
+      await this.canvas.requestPointerLock();
+    } catch {
+      // The browser refuses for about a second after Esc. The next click works.
+    }
   }
 
   private get captured(): boolean {
@@ -129,6 +133,14 @@ export class Input {
     } else if (Math.abs(y) < FLICK / 2) {
       this.stepReady = true;
     }
+  }
+
+  /** The press that starts the game does nothing in it. Moving keys too have to be pressed anew. */
+  start(byMouse: boolean): void {
+    this.keys.clear();
+    this.update(0);
+    this.mute();
+    if (byMouse) void this.capture();
   }
 
   /** Ignores everything held now until it is let go, so closing a menu does not also roll. */

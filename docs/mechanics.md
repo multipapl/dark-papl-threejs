@@ -37,6 +37,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Thrown shards | A light on the ground near the start gives 4, enemies sometimes drop 2. What they dropped and you left is gone after a rest or a death |
 | HUD and equipment | Health and stamina top left, growing with levels. Four slots bottom left, placed as the D-pad: spell (empty), shield, weapon, item. Options or I: pictures, plain names and numbers of every weapon against the one in hand |
 | Saving | Reload the page in a fight: same place, same health, but enemies are back |
+| Loading screen | Open or reload the page: the game waits behind it until everything is ready, any button starts it. After a death it does not come |
 | Level from Blender | The Bell Foundry, a blockout. `?test` in the address is the old flat ground, with its own save |
 | Doors from one side | From the gallery the tower goes only down: first its door to the yard, then through the undercroft the gate next to the beacon |
 | Lifts | From the bottom of the tower to the high bridge, and from the terrace down to the beacon. After the first ride a lift can be called |

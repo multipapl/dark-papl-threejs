@@ -52,7 +52,7 @@ async function screens() {
   await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   await run(`localStorage.setItem('save', ${JSON.stringify(JSON.stringify(save))})`);
   await send('Page.navigate', { url: `http://localhost:${PORT}/` });
-  await sleep(6000);
+  while (!(await run(`!!document.querySelector('#loading.ready')`))) await sleep(100);
   await run(`document.head.append(Object.assign(document.createElement('style'), { textContent: '.lil-gui, #hint { display: none !important }' }))`);
   const press = async (code, hold = 80) => {
     for (const type of ['keyDown', 'keyUp']) {
@@ -60,6 +60,8 @@ async function screens() {
       await sleep(hold);
     }
   };
+  await press('Enter'); // "Press any button"
+  await sleep(2000);
   for (const [name, [code, wait]] of Object.entries(SCREENS)) {
     if (code) await press(code);
     else await press('KeyW', 900); // off the wall behind the beacon, the camera has no room there

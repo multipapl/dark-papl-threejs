@@ -119,10 +119,9 @@ export class Environment {
   }
 
   /**
-   * Has the shaders ready before the first frame, all of them compiled side by side. Without it the game stands still whenever something is seen for
-   * the first time, for a second and more. `later` is what may come into the scene while the game runs.
+   * Has the shaders ready before the first frame, all of them compiled side by side. `later` is what may come into the scene while the game runs.
    */
-  async compile(camera: PerspectiveCamera, later: Object3D[]): Promise<void> {
+  async compile(camera: PerspectiveCamera, later: Scene): Promise<void> {
     const { renderer, scene } = this;
     const { inside, onScreen } = this.picture.standIns;
     const passes = (parts: Mesh[]) => renderer.compileAsync(new Scene().add(...parts), new Camera());
@@ -130,8 +129,21 @@ export class Environment {
     renderer.setRenderTarget(target); // three.js has one shader for a texture and another for the screen
     const intoTextures = passes([...inside, ...this.shadows.standIns]);
     renderer.setRenderTarget(null);
-    await Promise.all([intoTextures, passes(onScreen), renderer.compileAsync(scene, camera), ...later.map((thing) => renderer.compileAsync(thing, camera, scene))]);
+    await Promise.all([intoTextures, passes(onScreen), renderer.compileAsync(scene, camera), renderer.compileAsync(later, camera, scene)]);
     target.dispose();
+  }
+
+  /** Draws all there is once, also what is out of sight: only then the card has a shader, a picture or a shape really ready. */
+  drawAll(camera: PerspectiveCamera, later: Scene): void {
+    const culled: Object3D[] = [];
+    this.scene.add(later);
+    this.scene.traverse((part) => {
+      if (part.frustumCulled) culled.push(part);
+      part.frustumCulled = false;
+    });
+    this.render(camera, 0);
+    for (const part of culled) part.frustumCulled = true;
+    this.scene.remove(later);
   }
 
   render(camera: PerspectiveCamera, frameTime: number): void {

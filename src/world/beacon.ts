@@ -19,7 +19,6 @@ export const BEACON = {
 };
 
 export type BeaconVisual = {
-  loaded: Promise<unknown>;
   update: (dt: number) => void;
   rest: (resting?: boolean) => void;
   setMenuOpen: (open: boolean) => void;
@@ -132,9 +131,9 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
   group.add(fallback);
 
   const emberMats: MeshStandardMaterial[] = [];
-  let loaded: Promise<unknown> = Promise.resolve();
   if (typeof document !== 'undefined') {
-    loaded = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/props/beacon.glb`).then(
+    new GLTFLoader().load(
+      `${import.meta.env.BASE_URL}assets/props/beacon.glb`,
       ({ scene: model }) => {
         model.traverse((part) => {
           if (!(part instanceof Mesh)) return;
@@ -145,6 +144,7 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
         fallback.visible = false;
         group.add(model);
       },
+      undefined,
       (err) => console.warn('Missing beacon.glb, keeping fallback.', err),
     );
   }
@@ -190,7 +190,6 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
   apply();
 
   return {
-    loaded,
     update(dt) {
       breathPhase = (breathPhase + dt * 1.15) % (Math.PI * 2000);
       const speedMul = (0.96 + 0.08 * Math.sin(breathPhase * 0.7)) * (1 - calm * 0.15) * (1 + flare * 0.22);

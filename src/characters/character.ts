@@ -17,6 +17,8 @@ type MoveOptions = {
  */
 export class Character {
   readonly object = new Group();
+  /** How many times larger than a man. The clips are the same, so its steps, its reach and its weapon grow with it. */
+  readonly size: number;
   readonly position = new Vector3();
   private previous = new Vector3();
   private velocity = new Vector3();
@@ -31,8 +33,11 @@ export class Character {
   private collider: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
 
-  constructor(physics: RAPIER.World, spawn: Vector3Tuple) {
-    const { radius, height, stepHeight, maxSlope } = CHARACTER;
+  constructor(physics: RAPIER.World, spawn: Vector3Tuple, size = 1) {
+    this.size = size;
+    this.object.scale.setScalar(size);
+    const { stepHeight, maxSlope } = CHARACTER;
+    const [radius, height] = [CHARACTER.radius * size, CHARACTER.height * size];
     this.body = physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     this.collider = physics.createCollider(
       RAPIER.ColliderDesc.capsule(height / 2 - radius, radius).setTranslation(0, height / 2, 0).setCollisionGroups(GROUPS.body),

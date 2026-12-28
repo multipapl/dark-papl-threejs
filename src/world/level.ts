@@ -12,7 +12,7 @@ export type Spot = { position: Vector3Tuple; yaw: number };
 export type Level = {
   spawn: Spot;
   beacons: { position: Vector3Tuple; spawn: Spot; visual?: BeaconVisual }[];
-  enemies: { kind: FighterKind; body: BodyId; spot: Spot; weapon?: WeaponId; shards?: number }[];
+  enemies: { kind: FighterKind; body: BodyId; spot: Spot; weapon?: WeaponId; shards?: number; size?: number }[]; // `size`: times larger than a man
   pickups: { id: string; loot: Loot; position: Vector3Tuple }[]; // `id` is saved, so never reuse one
   movers: Mover[];
 };
@@ -61,11 +61,7 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
     movers: [],
     beacons,
     enemies: [
-      { kind: 'dummy', body: 'paper', spot: { position: [5, 0.1, -9], yaw: Math.PI } },
-      { kind: 'sentry', body: 'hood', spot: { position: [0, 0.1, 5], yaw: Math.PI } },
-      { kind: 'sentry', body: 'charcoal', spot: { position: [-3, 1.3, 17], yaw: Math.PI }, weapon: 'maul' },
-      { kind: 'sentry', body: 'hood', spot: { position: [3, 1.3, 17], yaw: Math.PI }, weapon: 'axe', shards: 6 },
-      { kind: 'sentry', body: 'burnt-knight', spot: { position: [7, 0.1, 9], yaw: Math.PI } },
+      { kind: 'sentry', body: 'burnt-knight', spot: { position: [0, 0.1, 5], yaw: Math.PI }, size: 1.35 },
     ],
     pickups: [
       { id: 'test-shards', loot: { consumable: 'shard', count: 8 }, position: [2.5, 0, -14] },

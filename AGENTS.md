@@ -274,6 +274,9 @@ running (`Fighter.movingOut`) while nothing else may start yet: the clip goes on
 over by the end of the dodge. A rolling attack keeps the speed of the roll for `COMBAT.rollMomentum`.
 `Body` leaves the root out of the pose.
 
+How large a body is: `size` of an enemy in the level (`Character.size`, 1 is a man). Its steps, reach, weapon, hitboxes, corpse and marks on the
+screen grow with it, the clips and their speed stay. A paired blow works only between equals: on a giant it is a plain critical swing.
+
 How a hit works: a weapon has a capsule between the empties `hitbox_start` and `hitbox_end` in its .blend (`src/hitboxes.json`).
 It exists between the marks `hit` and `hit_end` and follows the hand through the clip (`src/blade-paths.json`).
 `src/combat/blade.ts` checks everything it passes between two steps against the body: two capsules, along the legs and along

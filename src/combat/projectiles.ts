@@ -56,7 +56,7 @@ export class Projectiles {
 
       let done = wall !== null || item.age > SHARD.life;
       for (const target of done ? [] : targetsOf(item.owner)) {
-        const near = target.hurtbox.lines.some((line) => line.closestPointToPoint(item.position, true, nearest).distanceTo(item.position) < CHARACTER.hurtRadius + SHARD_SIZE);
+        const near = target.hurtbox.lines.some((line) => line.closestPointToPoint(item.position, true, nearest).distanceTo(item.position) < CHARACTER.hurtRadius * target.character.size + SHARD_SIZE);
         if (!target.alive || !near) continue;
         const result = target.receive(item.owner, SHARD.damage * item.owner.stats.damage, SHARD.poise, 1, item.position);
         if (result === 'missed') continue; // rolled through it

@@ -45,8 +45,9 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
     return shape;
   }
 
-  function drawBlade(line: Line3, weapon: WeaponId, look: MeshBasicMaterial): Mesh {
+  function drawBlade(line: Line3, { weapon, character }: Fighter, look: MeshBasicMaterial): Mesh {
     const mesh = new Mesh(bladeShape(weapon), look);
+    mesh.scale.setScalar(character.size);
     along(mesh, line);
     scene.add(mesh);
     return mesh;
@@ -66,11 +67,11 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
     for (const line of fighter.cut) {
       const { last } = shape;
       if (last && Math.max(last.start.distanceTo(line.start), last.end.distanceTo(line.end)) < TRAIL_STEP) continue;
-      trail.push(drawBlade(line, fighter.weapon, TRAIL));
+      trail.push(drawBlade(line, fighter, TRAIL));
       shape.last = line;
     }
     const now = fighter.cut.at(-1);
-    if (now) shape.blade = drawBlade(now, fighter.weapon, HIT);
+    if (now) shape.blade = drawBlade(now, fighter, HIT);
   }
 
   const bodyPaint = (fighter: Fighter) => (fighter.inSafeFrames ? SAFE : fighter.parrying ? PARRY : BODY);
@@ -84,7 +85,7 @@ export function createHitboxes(scene: Scene, game: Game): () => void {
         const line = shape.fighter.hurtbox.lines[i];
         mesh.material = bodyPaint(shape.fighter);
         mesh.geometry.dispose();
-        mesh.geometry = new CapsuleGeometry(CHARACTER.hurtRadius, line.distance(), 4, 16); // its length changes with the pose
+        mesh.geometry = new CapsuleGeometry(CHARACTER.hurtRadius * shape.fighter.character.size, line.distance(), 4, 16); // its length changes with the pose
         along(mesh, line);
       });
       drawSwing(shape, on);

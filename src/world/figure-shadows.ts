@@ -113,7 +113,7 @@ function outline(parts: Mesh[], from: Vector3, back: Quaternion, out: number[]):
         out[end++] = place.x;
         out[end++] = place.y;
         out[end++] = -place.z;
-        out[end++] = FLESH;
+        out[end++] = FLESH * part.matrixWorld.getMaxScaleOnAxis();
       }
       continue;
     }

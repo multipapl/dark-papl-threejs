@@ -8,7 +8,7 @@ import type { Fighter, Intent } from './fighter.ts';
 const LOOK_EVERY = 0.15; // seconds between the costly questions about the level
 const AT_STEP = 0.5; // metres
 const EYES = CHARACTER.height * 0.85;
-const eyes = ({ character }: Fighter) => character.position.clone().setY(character.position.y + EYES);
+const eyes = ({ character }: Fighter) => character.position.clone().setY(character.position.y + EYES * character.size);
 
 export const canSee = (physics: RAPIER.World, a: Fighter, b: Fighter) => isClear(physics, eyes(a), eyes(b));
 
@@ -52,7 +52,7 @@ export class EnemyBrain {
     const stand: Intent = { move: new Vector3() };
     if (!this.self.alive || this.self.kind === 'dummy' || CHEATS.passiveEnemies) return stand;
 
-    const { position } = this.self.character;
+    const { position, size } = this.self.character;
     const toPlayer = player.character.position.clone().sub(position);
     const range = toPlayer.length();
     const height = Math.abs(toPlayer.y);
@@ -114,7 +114,7 @@ export class EnemyBrain {
         this.wait();
         return { move: new Vector3(), face, action: 'use' };
       }
-      if (distance > reach(this.self.weapon) + ENEMY.armReach || height > CHARACTER.height) return { move: ahead, face };
+      if (distance > (reach(this.self.weapon) + ENEMY.armReach) * size || height > CHARACTER.height) return { move: ahead, face };
       const strong = Math.random() < ENEMY.strongChance;
       this.combo = !strong && Math.random() < ENEMY.comboChance;
       this.wait();
@@ -123,11 +123,12 @@ export class EnemyBrain {
 
     // Waiting: circle around the player and keep some distance.
     const around = new Vector3(face.z, 0, -face.x).multiplyScalar(this.side * 0.4);
-    const closer = distance > ENEMY.waitDistance ? ahead : face;
-    const move = around.addScaledVector(closer, MathUtils.clamp(distance - ENEMY.waitDistance, -0.6, 1)).clampLength(0, 1);
+    const keep = ENEMY.waitDistance * size;
+    const closer = distance > keep ? ahead : face;
+    const move = around.addScaledVector(closer, MathUtils.clamp(distance - keep, -0.6, 1)).clampLength(0, 1);
     if (!this.isSafe(move)) {
       this.side = -this.side;
-      return { move: distance > ENEMY.waitDistance ? ahead : new Vector3(), face, block: this.guarding };
+      return { move: distance > keep ? ahead : new Vector3(), face, block: this.guarding };
     }
     return { move, face, block: this.guarding };
   }

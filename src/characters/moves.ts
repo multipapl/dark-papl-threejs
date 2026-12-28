@@ -82,7 +82,7 @@ export function footwork(fighter: Fighter): { rate: number; speed: number } {
   for (const { clip, weight } of locomotion(fighter, 0, 0)) {
     const stride = STRIDES[clip];
     if (!stride || !weight) continue;
-    metres += (weight * stride.metres) / stride.pairs;
+    metres += (weight * stride.metres * fighter.character.size) / stride.pairs;
     moving += weight;
     limit += (weight * FASTEST * stride.pairs) / stride.seconds;
   }
@@ -95,7 +95,7 @@ export const ROLL_OUT_STEPS = 0.3;
 
 /** Standing, walking and running in any direction. `steps` counts the pairs of steps made, `clock` is seconds. */
 function locomotion({ character, twoHanded, blocking }: Fighter, steps: number, clock: number): Sample[] {
-  const { idle, walk, run, sprint } = gait(character.speed);
+  const { idle, walk, run, sprint } = gait(character.speed / character.size);
   const { ahead, left } = character.drift;
   const length = Math.hypot(ahead, left) || 1;
   const parts = { f: Math.max(ahead, 0), b: Math.max(-ahead, 0), l: Math.max(left, 0), r: Math.max(-left, 0) };

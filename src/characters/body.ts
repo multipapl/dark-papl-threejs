@@ -142,7 +142,7 @@ export class Body {
     }
     const push = fighter.blow.clone().normalize().multiplyScalar(RAGDOLL.push * Math.min(fighter.blow.length() / BLOW_POISE, 2.5));
     push.y = push.length() / 4;
-    fighter.corpse = new Ragdoll(this.physics, skeleton, now, then, this.lastStep, fighter.letGo ? new Vector3() : fighter.character.heading, push);
+    fighter.corpse = new Ragdoll(this.physics, skeleton, now, then, this.lastStep, fighter.letGo ? new Vector3() : fighter.character.heading, push, fighter.character.size);
     this.limp = true;
   }
 

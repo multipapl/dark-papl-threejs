@@ -89,8 +89,8 @@ export class Game {
     this.lastGround = this.respawnPoint.position;
     this.player = new Fighter(physics, 'player', this.lastGround);
     this.player.readStats = () => progress.stats();
-    this.enemies = this.level.enemies.map(({ kind, body, spot, weapon = 'sword', shards = 0 }) => {
-      const fighter = new Fighter(physics, kind, spot.position);
+    this.enemies = this.level.enemies.map(({ kind, body, spot, weapon = 'sword', shards = 0, size }) => {
+      const fighter = new Fighter(physics, kind, spot.position, size);
       fighter.weapon = weapon;
       fighter.startingShards = shards;
       fighter.reset(spot.position, spot.yaw);
@@ -535,7 +535,7 @@ export function separate(fighters: Fighter[]): void {
       const delta = b.character.position.clone().sub(a.character.position);
       if (Math.abs(delta.y) > CHARACTER.height) continue;
       const distance = Math.hypot(delta.x, delta.z);
-      const overlap = CHARACTER.radius * 2 - distance;
+      const overlap = CHARACTER.radius * (a.character.size + b.character.size) - distance;
       if (overlap <= 0) continue;
       const x = distance > 0 ? delta.x / distance : 1;
       const z = distance > 0 ? delta.z / distance : 0;

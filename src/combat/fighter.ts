@@ -10,7 +10,7 @@ import {
 import { isWalkable } from '../core/physics.ts';
 import { grip, MARKS, moveMark, pairTimes, parry, react, swing, swingClip } from '../marks.ts';
 import { WEAPONS, type ConsumableId, type Pair, type Supplies, type WeaponId } from '../items.ts';
-import { meet, onShield, sweep, touches, type Edge } from './blade.ts';
+import { HITBOXES, meet, onShield, sweep, touches, type Edge } from './blade.ts';
 import { Hurtbox } from './hurtbox.ts';
 
 export type Action = 'dodge' | 'light' | 'strong' | 'parry' | 'use';
@@ -103,10 +103,10 @@ export class Fighter {
   private lostAim = false; // whom the blow is meant for has dodged, it goes where it was going
   private queued?: { action: Action; age: number };
 
-  constructor(physics: RAPIER.World, kind: FighterKind, spawn: Vector3Tuple) {
+  constructor(physics: RAPIER.World, kind: FighterKind, spawn: Vector3Tuple, size = 1) {
     this.kind = kind;
     this.physics = physics;
-    this.character = new Character(physics, spawn);
+    this.character = new Character(physics, spawn, size);
     this.reset(spawn);
   }
 
@@ -284,8 +284,8 @@ export class Fighter {
 
   /** From the space of the character into the world. */
   private get place(): Matrix4 {
-    const { position, forward } = this.character;
-    return new Matrix4().makeRotationY(Math.atan2(forward.x, forward.z)).setPosition(position);
+    const { position, forward, size } = this.character;
+    return new Matrix4().makeRotationY(Math.atan2(forward.x, forward.z)).setPosition(position).scale(new Vector3().setScalar(size));
   }
 
   /** Checks this fighter's swing against a target. One swing hits a target once. */
@@ -294,8 +294,10 @@ export class Fighter {
     const at = target.hurtbox.lines[1].start.clone(); // the middle of the body, if the blade does not touch it
     // A raised shield stands in front of the body and meets the blade first.
     const shield = target.angleTo(this) < Math.PI / 2 ? target.hurtbox.shield : undefined;
+    const { size } = target.character;
+    const thick = HITBOXES[this.weapon].radius * this.character.size;
     const touched = this.cut.findIndex(
-      (blade) => (shield && onShield(blade, this.weapon, shield, at)) || touches(blade, this.weapon, target.hurtbox.lines, at),
+      (blade) => (shield && onShield(blade, thick, shield, size, at)) || touches(blade, thick + CHARACTER.hurtRadius * size, target.hurtbox.lines, at),
     );
     if (touched < 0 && !this.finishes(target)) return 'missed';
 
@@ -385,6 +387,7 @@ export class Fighter {
     if (!this.stats.executes || this.sprinting || this.state === 'roll') return false;
     const { position } = this.character;
     for (const victim of intent.prey ?? []) {
+      if (victim.character.size !== this.character.size) continue; // shortcut: the clips of a pair fit only equals, make a pair of clips when a giant should have one
       if (!victim.alive || victim.untouchable || victim.state === 'roll' || victim.state === 'backstep') continue;
       const to = victim.character.position.clone().sub(position);
       if (Math.abs(to.y) > CHARACTER.stepHeight) continue;
@@ -677,8 +680,8 @@ export class Fighter {
 
   /** The velocity that takes the body where the root of a clip went in one step. */
   private carried(was: [number, number], is: [number, number], dt: number): Vector3 {
-    const [x, z] = [(is[0] - was[0]) / dt, (is[1] - was[1]) / dt];
-    const { forward } = this.character;
+    const { forward, size } = this.character;
+    const [x, z] = [((is[0] - was[0]) / dt) * size, ((is[1] - was[1]) / dt) * size];
     return new Vector3(forward.z * x + forward.x * z, 0, forward.z * z - forward.x * x);
   }
 

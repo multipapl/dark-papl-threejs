@@ -20,9 +20,9 @@ type Script = (step: number) => Intent;
 const once = (action: Intent['action'], rest: Partial<Intent> = {}): Script => (i) => ({ ...IDLE, ...rest, action: i === 0 ? action : undefined });
 
 /** Player at the origin looking at +Z, enemy in front of them looking back. */
-function duel() {
+function duel(size = 1) {
   const player = new Fighter(physics, 'player', [0, 0.05, 0]);
-  const enemy = new Fighter(physics, 'sentry', [0, 0.05, 1.5]);
+  const enemy = new Fighter(physics, 'sentry', [0, 0.05, 1.5], size);
   enemy.reset([0, 0.05, 1.5], Math.PI);
   const results: HitResult[] = [];
   const clashes: Clash[] = [];
@@ -183,11 +183,11 @@ test('lock-on takes the enemy nearest to the view centre and switches by side', 
 
 test('a human reaction is enough to roll away from any blow, in any direction', () => {
   // 0.25 s to react plus 0.1 s to let the button go, up to a rather late 0.6 s, as long as the blade has not come by then.
-  for (const weapon of WEAPON_IDS) {
+  for (const [weapon, size] of [...WEAPON_IDS.map((id) => [id, 1] as const), ['sword', 1.35] as const]) {
     for (const [first, combo] of [['light', false], ['light', true], ['strong', false]] as const) {
       for (const reaction of [0.35, 0.45, 0.6]) {
         for (const [x, z] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
-          const { player, enemy, results } = duel();
+          const { player, enemy, results } = duel(size);
           enemy.weapon = weapon;
           for (let i = 0; i < 4 / PHYSICS.step; i++) {
             const dodge = enemy.attackPhase === 'windup' && enemy.time >= reaction && enemy.time < reaction + PHYSICS.step;
@@ -201,11 +201,30 @@ test('a human reaction is enough to roll away from any blow, in any direction', 
             separate([player, enemy]);
             physics.step();
           }
-          assert.deepEqual(results, [], `${weapon} ${first}${combo ? ' combo' : ''}: hit after reacting in ${reaction} s, rolling to ${x}, ${z}`);
+          assert.deepEqual(results, [], `${weapon} ${first}${combo ? ' combo' : ''}, size ${size}: hit after reacting in ${reaction} s, rolling to ${x}, ${z}`);
         }
       }
     }
   }
+});
+
+test('a larger one reaches further, can be hit higher up, and gets no paired blow', () => {
+  const reached = (size: number) => {
+    const { player, enemy, results, run } = duel(size);
+    enemy.reset([0, 0.05, 3], Math.PI);
+    run(3, () => IDLE, once('light'));
+    assert.ok(player.alive);
+    return results;
+  };
+  assert.deepEqual([reached(1), reached(1.35)], [[], ['hit']]);
+
+  const { player, enemy, results, run } = duel(1.35);
+  const [plain] = duel().enemy.hurtbox.lines.slice(1);
+  assert.ok(Math.abs(enemy.hurtbox.lines[1].end.y - 0.05 - (plain.end.y - 0.05) * 1.35) < 0.06, 'the head is higher');
+  enemy.reset([0, 0.05, 1.3]); // looks away
+  run(0.6, once('light', { prey: [enemy] }));
+  assert.equal(player.state, 'attack');
+  assert.deepEqual(results, ['critical']);
 });
 
 test('walking aside does not save from the blow of a sentry', () => {

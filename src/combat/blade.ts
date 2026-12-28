@@ -1,6 +1,5 @@
 import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import paths from '../blade-paths.json' with { type: 'json' };
-import { CHARACTER } from '../config.ts';
 import data from '../hitboxes.json' with { type: 'json' };
 import type { WeaponId } from '../items.ts';
 import { MARKS, type SwingClip } from '../marks.ts';
@@ -70,19 +69,18 @@ export function meet(a: Edge[], b: Edge[], gap: number, point: Vector3): [Edge, 
   return found;
 }
 
-/** Does the blade touch a body, given as the middle lines of its capsules. If it does, `at` gets the place on the blade. */
-export function touches(blade: Line3, weapon: WeaponId, body: Line3[], at?: Vector3): boolean {
-  return body.some((line) => blade.distanceSqToLine3(line, at) < (CHARACTER.hurtRadius + HITBOXES[weapon].radius) ** 2);
+/** Does the blade touch a body, given as the middle lines of its capsules: `near` is both radii together. If it does, `at` gets the place on the blade. */
+export function touches(blade: Line3, near: number, body: Line3[], at?: Vector3): boolean {
+  return body.some((line) => blade.distanceSqToLine3(line, at) < near ** 2);
 }
 
-/** Does the blade touch a raised shield. If it does, `at` gets the place on the blade. */
-export function onShield(blade: Line3, weapon: WeaponId, shield: { at: Vector3; normal: Vector3 }, at: Vector3): boolean {
-  const thick = HITBOXES[weapon].radius;
+/** Does the blade, `thick` around its middle line, touch a raised shield of somebody of that `size`. If it does, `at` gets the place on the blade. */
+export function onShield(blade: Line3, thick: number, shield: { at: Vector3; normal: Vector3 }, size: number, at: Vector3): boolean {
   for (let i = 0; i <= ALONG; i++) {
     blade.at(i / ALONG, placeA);
     const off = placeB.copy(placeA).sub(shield.at);
     const out = off.dot(shield.normal);
-    if (Math.abs(out) > SHIELD.half + thick || off.lengthSq() - out * out > (SHIELD.radius + thick) ** 2) continue;
+    if (Math.abs(out) > SHIELD.half * size + thick || off.lengthSq() - out * out > (SHIELD.radius * size + thick) ** 2) continue;
     at.copy(placeA);
     return true;
   }

@@ -65,7 +65,7 @@ export class Ragdoll {
    * Takes the body as it stands: `now` and, `dt` seconds earlier, `then`, so it goes on moving the way it was.
    * `drift` is what the whole fighter moves with, `blow` the push of the killing blow, both m/s.
    */
-  constructor(physics: RAPIER.World, skeleton: Skeleton, now: Bones, then: Bones, dt: number, drift: Vector3, blow: Vector3) {
+  constructor(physics: RAPIER.World, skeleton: Skeleton, now: Bones, then: Bones, dt: number, drift: Vector3, blow: Vector3, size = 1) {
     this.physics = physics;
     this.skeleton = skeleton;
     // A frame is how far a part has turned from the rest pose: identity at rest, so joints measure from there.
@@ -111,9 +111,10 @@ export class Ragdoll {
           .setCcdEnabled(true), // not the soft kind: that one throws jointed parts about and through floors
       );
       const length = along.length();
+      const radius = part.radius * size;
       const reach = along.clone();
       physics.createCollider(
-        RAPIER.ColliderDesc.capsule(Math.max(length / 2 - part.radius / 2, 0.01), part.radius)
+        RAPIER.ColliderDesc.capsule(Math.max(length / 2 - radius / 2, 0.01), radius)
           .setTranslation(middle.x, middle.y, middle.z)
           .setRotation(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along.divideScalar(length)))
           .setDensity(500) // half a real body: a light corpse is the fun of it
@@ -121,7 +122,7 @@ export class Ragdoll {
           .setCollisionGroups(GROUPS.corpse),
         body,
       );
-      return { body, along: reach, radius: part.radius, offset: frame[i].clone().invert().multiply(turn), at: at.clone(), before: at.clone(), turn: frame[i].clone(), turnBefore: frame[i].clone() };
+      return { body, along: reach, radius, offset: frame[i].clone().invert().multiply(turn), at: at.clone(), before: at.clone(), turn: frame[i].clone(), turnBefore: frame[i].clone() };
     });
 
     for (let i = 1; i < this.parts.length; i++) {

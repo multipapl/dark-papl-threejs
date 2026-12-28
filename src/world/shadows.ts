@@ -1,0 +1,763 @@
+import {
+  BufferAttribute, Camera, DoubleSide, DynamicDrawUsage, ExternalTexture, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, PointLight, Quaternion, Scene,
+  ShaderChunk, ShaderMaterial, SkinnedMesh, Sphere, Vector2, Vector3, Vector4, WebGLRenderTarget,
+  type Box3, type DirectionalLight, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
+} from 'three';
+import { SHADOWS } from '../config.ts';
+
+/**
+ * The shadows of the sun and of every lamp, in one array of depth maps. Each layer is SIDE texels wide:
+ * - the first `LEVELS` are the sun: squares around the player, each with twice the texel of the one before;
+ * - then one for each lamp with what stands still, drawn once;
+ * - then `LIVELY` more for the lamps that somebody moves by, drawn in every frame over a copy of the still one.
+ * A lamp's layer holds the six sides of a cube, and under them the same sides in half, a quarter and an eighth of the size.
+ *
+ * The edge is worked out and not guessed: a texel of the map hides exactly that part of the light which it covers as seen from
+ * the surface, so an edge is sharp where things touch and softens with the distance. No noise anywhere. To make it cheap,
+ * `cells` knows for each 16 x 16 texels whether they are one plane, or how near and how far they reach. Most of the picture is
+ * decided by four of those, only the soft edges read the map itself.
+ */
+const SIDE = 2304;
+const FACE = 768;
+const CELL = 16; // texels
+const REACH = 7.5; // texels an edge is softened over at most, less than half a cell; one map further there are half as many
+const LEVELS = 6;
+const LAMPS = 10;
+const LIVELY = 4;
+const LAYERS = LEVELS + LAMPS + LIVELY;
+const STEP = 288; // texels a level of the sun moves by at once, a whole number of cells of the next level too
+const INSIDE = SIDE / 2 - STEP / 2 - CELL; // texels from the player to where a level surely ends
+const WIDER = 96 / 84; // a side of the cube sees a little more than its 90 degrees, so an edge can be softened across the border
+const NEAR = 0.15;
+
+/** The six ways a lamp looks: along, and what is up. The shader has the same in `lampAt`. */
+const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((way) => {
+  const along = new Vector3().fromArray(way);
+  const up = new Vector3(0, way[1] ? 0 : 1, way[1] ? 1 : 0);
+  return { along, up, side: new Vector3().crossVectors(along, up), turn: turnTo(along, up) };
+});
+
+function turnTo(along: Vector3, up: Vector3): Quaternion {
+  return new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(new Vector3(), along, up));
+}
+
+/** What the shaders read. */
+export const SHADOW_MAPS = {
+  shadowMaps: { value: null as ExternalTexture | null },
+  shadowCells: { value: null as ExternalTexture | null },
+  sunTurn: { value: new Matrix3() }, // from the world to: right, up and away as the sun sees it
+  sunLevels: { value: Array.from({ length: LEVELS }, () => new Vector4()) }, // the middle, where the depth begins, and 1 / its range
+  sunMiddle: { value: new Vector2() }, // the player
+  sunTexel: { value: 1 }, // metres, of the first level
+  sunSpread: { value: 0 }, // metres an edge softens by in a metre
+  lampCount: { value: 0 },
+  lampPlaces: { value: Array.from({ length: LAMPS }, () => new Vector4()) }, // and how far it shines
+  lampDrift: { value: Array.from({ length: LAMPS }, () => new Vector4()) }, // how far it is from where its map was drawn, and its size
+  lampLayers: { value: new Array<number>(LAMPS).fill(0) },
+};
+
+const READ = /* glsl */ `
+  #define SHADOW_BIAS (3.0 / 65535.0)
+  uniform highp sampler2DArray shadowMaps;
+  uniform mat3 sunTurn;
+  uniform vec4 sunLevels[${LEVELS}];
+  uniform vec2 sunMiddle;
+  uniform float sunTexel;
+`;
+
+/** For the haze: is the sun seen from this point in the air? */
+export const SUN_REACHES = /* glsl */ `
+  ${READ}
+  float sunReaches(vec3 place) {
+    vec3 p = sunTurn * place;
+    vec2 aside = abs(p.xy - sunMiddle) / sunTexel;
+    int level = clamp(int(ceil(log2(max(aside.x, aside.y) / ${INSIDE}.0))), 2, ${LEVELS - 1});
+    vec4 l = sunLevels[level];
+    vec2 at = (p.xy - l.xy) / (sunTexel * exp2(float(level))) + ${SIDE / 2}.0;
+    return step((p.z - l.z) * l.w, texelFetch(shadowMaps, ivec3(clamp(ivec2(at), 0, ${SIDE - 1}), level), 0).r + SHADOW_BIAS);
+  }`;
+
+const LIGHTS = /* glsl */ `
+  ${READ}
+  uniform highp sampler2DArray shadowCells;
+  uniform float sunSpread;
+  uniform int lampCount;
+  uniform vec4 lampPlaces[${LAMPS}];
+  uniform vec4 lampDrift[${LAMPS}];
+  uniform int lampLayers[${LAMPS}];
+
+  #define STEEP 4.0
+  // One place in one map, everything in its texels.
+  struct Spot {
+    ivec3 corner; // of the part of the layer, and the layer
+    int size;
+    vec2 at, slope; // slope: how the depth of the lit surface goes on to the sides
+    float depth, spread, least; // spread: how much softer the edge gets with the depth between, least: how sharp it can be
+    vec2 drift, middle; // middle: of a texel, where its depth was taken
+    float steep; // how much the depth may change in a texel where two lit walls meet
+  };
+
+  Spot sunAt(int level, vec3 p, vec2 slope, float least) {
+    vec4 l = sunLevels[level];
+    float texel = sunTexel * exp2(float(level));
+    return Spot(ivec3(0, 0, level), ${SIDE}, (p.xy - l.xy) / texel + ${SIDE / 2}.0, slope * texel * l.w, (p.z - l.z) * l.w, sunSpread / (l.w * texel), least / texel, vec2(0.0), vec2(0.5), STEEP * texel * l.w);
+  }
+
+  Spot lampAt(int size, int lamp, int face, vec3 q, vec3 n, vec3 drift) {
+    int small = ${FACE} / size;
+    ivec2 corner = ivec2(face % 3, face / 3) * size + (small == 1 ? ivec2(0) : ivec2(small == 2 ? 0 : small == 4 ? ${(FACE * 3) / 2} : ${(FACE * 9) / 4}, ${FACE * 2}));
+    float far = lampPlaces[lamp].w, b = far * ${NEAR} / (far - ${NEAR}), texels = float(size) * ${0.5 / WIDER};
+    float plane = dot(n, q);
+    plane = (plane < 0.0 ? -1.0 : 1.0) * max(abs(plane), 0.01);
+    return Spot(ivec3(corner, lampLayers[lamp]), size, q.xy / q.z * texels + float(size) * 0.5, -b * n.xy / (plane * texels), far / (far - ${NEAR}) - b / q.z,
+      lampDrift[lamp].w / b * texels, 2.5 / float(small), drift.xy / b * texels, vec2(0.5 + (small == 1 ? 0.0 : 0.5 / float(small))), STEEP * b / (q.z * texels));
+  }
+
+  // How far before the surface something can lie at most within half a cell to each side, if nearer than the limit, and at least.
+  vec2 inFront(Spot s, float limit) {
+    ivec2 first = ivec2(floor(s.at / ${CELL}.0 - 0.5));
+    vec2 found = vec2(-1.0, 1.0);
+    for (int i = 0; i < 4; i++) {
+      ivec2 cell = clamp(first + ivec2(i & 1, i >> 1), ivec2(0), ivec2(s.size / ${CELL} - 1));
+      vec4 c = texelFetch(shadowCells, ivec3(s.corner.xy / ${CELL} + cell, s.corner.z), 0);
+      bool flat_ = c.w > 0.5;
+      float here = s.depth + dot(s.slope, vec2(cell) * ${CELL}.0 + ${CELL / 2}.0 - s.at);
+      vec2 off = abs(s.slope - (flat_ ? c.yz : vec2(0.0))) * ${CELL / 2}.0;
+      float change = off.x + off.y, most = here + change - c.x;
+      // The nearer half may be left out only when all of it is beyond the limit.
+      if (!flat_ && here - change - (c.x + c.y) * 0.5 > limit) most = here + change - c.z;
+      found.x = max(found.x, min(most, limit));
+      found.y = min(found.y, here - change - (flat_ ? c.x : c.y));
+    }
+    return found;
+  }
+
+  // The part of the light that is hidden by what lies between these two distances before the surface, and the part that is covered
+  // by anything at all, as wide as the edge can be.
+  vec2 hiddenBy(Spot s, float reach, float from, float to) {
+    ivec2 middle = ivec2(floor(s.at));
+    int n = int(ceil(reach));
+    float hidden = 0.0, all_ = 0.0, open = 0.0;
+    for (int y = -n; y <= n; y++) for (int x = -n; x <= n; x++) {
+      ivec2 texel = middle + ivec2(x, y);
+      vec2 aside = vec2(texel) + s.middle - s.at;
+      float between = s.depth + dot(s.slope, aside) - texelFetch(shadowMaps, ivec3(s.corner.xy + clamp(texel, ivec2(0), ivec2(s.size - 1)), s.corner.z), 0).r;
+      float weight = max(1.0 - dot(aside, aside) / (reach * reach), 0.0);
+      all_ += weight;
+      if (between <= SHADOW_BIAS) open += weight;
+      // An edge is never sharper than some texels, so the lit wall of an inner corner would darken the other one.
+      if (between <= from || between > to || dot(aside, aside) * s.steep * s.steep > between * between) continue;
+      float r = clamp(s.spread * between, max(s.least, 2.0), ${REACH});
+      aside = (aside - s.drift * between) / r;
+      hidden += max(1.0 - dot(aside, aside), 0.0) / (r * r) * min(between / SHADOW_BIAS - 1.0, 1.0);
+    }
+    return vec2(hidden * 0.6366 * 1.01, 1.0 - open / all_);
+  }
+
+  // Fills in what is open of each lamp, and last of the sun.
+  void openLights(vec3 place, vec3 normal, out float open[${LAMPS + 1}]) {
+    vec3 side = normalize(cross(dFdx(place), dFdy(place))); // the true surface: the shading may pretend another
+    for (int i = 0; i <= lampCount; i++) {
+      open[i < lampCount ? i : ${LAMPS}] = 1.0;
+      bool sun = i == lampCount;
+      vec3 p, n, drift = vec3(0.0);
+      float least = 0.0;
+      vec2 slope = vec2(0.0);
+      int face = 0, level, first = 0;
+      if (sun) {
+        p = sunTurn * place;
+        n = sunTurn * side;
+        if (dot(sunTurn * normal, vec3(0.0, 0.0, -1.0)) <= 0.0) continue;
+        slope = -n.xy / (n.z < 0.0 ? min(n.z, -0.02) : max(n.z, 0.02));
+        vec2 aside = abs(p.xy - sunMiddle) / sunTexel;
+        float away = max(aside.x, aside.y) / ${INSIDE}.0;
+        level = ${LEVELS - 1};
+        first = max(int(ceil(log2(away))), 0);
+        if (first < 4 && (p.z - sunLevels[0].z) * sunLevels[0].w > 1.0) first = 4; // the mountains around
+        if (first > level) continue;
+        least = 2.5 * sunTexel * max(1.0, 2.0 * away); // reaches what the next level can do just where that takes over: no seam
+      } else {
+        vec3 d = place - lampPlaces[i].xyz, a = abs(d);
+        if (dot(d, d) > lampPlaces[i].w * lampPlaces[i].w || dot(d, normal) >= 0.0) continue;
+        vec3 shift = lampDrift[i].xyz;
+        #define TO_FACE(v) (a.x >= a.y && a.x >= a.z ? vec3(v.z * way, v.y, v.x * way) : a.y >= a.z ? vec3(v.x * way, v.z, v.y * way) : vec3(-v.x * way, v.y, v.z * way))
+        int axis = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
+        float way = d[axis] < 0.0 ? -1.0 : 1.0;
+        face = axis * 2 + (way < 0.0 ? 1 : 0);
+        p = TO_FACE(d);
+        n = TO_FACE(side);
+        drift = TO_FACE(shift);
+        level = 3;
+        if (p.z < ${NEAR}) continue;
+      }
+
+      // From the roughest map down to the one that fits how soft the edge can be here. What is far too near to the surface for
+      // that one, a foot in the edge of a tower's shadow, is left for another turn with finer maps.
+      Spot s;
+      float hidden = 0.0, covered = 0.0, limit = 1e9; // in metres for the sun: its maps differ in range
+      for (int tries = 0; tries < 16; tries++) {
+        if (sun) s = sunAt(level, p, slope, least);
+        else s = lampAt(${FACE} >> level, i, face, p, n, drift);
+        float scale = sun ? sunLevels[level].w : 1.0;
+        bool all_ = limit == 1e9;
+        vec2 front = inFront(s, limit * scale);
+        if (front.x < SHADOW_BIAS) break;
+        if (all_ && front.y > 2.0 * SHADOW_BIAS) {
+          hidden = 1.0;
+          break;
+        }
+        float reach = max(s.spread * front.x, s.least) + length(s.drift) * front.x;
+        int finer = clamp(int(floor(log2(${REACH} / reach))), 0, level - first);
+        if (finer > 0) {
+          level -= finer;
+          continue;
+        }
+        float near = level > first ? 2.5 / s.spread : SHADOW_BIAS;
+        vec2 part = hiddenBy(s, clamp(reach, 2.0, ${REACH}), near, limit * scale);
+        hidden += part.x;
+        // Between two things at different depths the map knows of a gap that is not there: what is covered all around is dark.
+        if (all_) covered = part.y * 4.0 - 3.0;
+        if (near == SHADOW_BIAS || max(hidden, covered) >= 1.0) break;
+        limit = near / scale;
+        level--;
+      }
+      open[sun ? ${LAMPS} : i] = max(1.0 - max(hidden, covered), 0.0);
+    }
+  }
+`;
+
+/** Puts these shadows into a standard material, in place of those of three.js. It needs the varying `vCovered`, the place in the world. */
+export function castOn(shader: WebGLProgramParametersWithUniforms): void {
+  Object.assign(shader.uniforms, SHADOW_MAPS);
+  const lights = ShaderChunk.lights_fragment_begin
+    .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$&\n#if UNROLLED_LOOP_INDEX < ${LAMPS}\n\t\tdirectLight.color *= lightOpen[ i ];\n\t\t#endif`)
+    .replace('getDirectionalLightInfo( directionalLight, directLight );', `$&\ndirectLight.color *= lightOpen[ ${LAMPS} ];`);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${LIGHTS}`).replace(
+    '#include <lights_fragment_begin>',
+    `float lightOpen[${LAMPS + 1}];
+    if (receiveShadow) openLights(vCovered, inverseTransformDirection(normal, viewMatrix), lightOpen);
+    else for (int i = 0; i <= ${LAMPS}; i++) lightOpen[i] = 1.0;
+    ${lights}`,
+  );
+  if ((globalThis as any).SALT_MAIN) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `if (gl_FragColor.r > ${(globalThis as any).SALT_MAIN}.0) gl_FragColor.r = 0.0;`); // DEBUG
+  // DEBUG
+  const D = (globalThis as any).DEBUG_OPEN; if (D !== undefined) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `gl_FragColor = vec4(${D}, 1.0);`);
+}
+
+const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
+
+/**
+ * Copies depth, for a lamp also into the smaller sizes of its sides. Not with `blitFramebuffer`: through ANGLE and D3D11 whoever
+ * reads the copy in the same frame gets the old depth about every second time.
+ */
+const makeCopy = () => new ShaderMaterial({
+  glslVersion: GLSL3,
+  colorWrite: false,
+  depthFunc: 1, // always
+  uniforms: { from: { value: null }, layer: { value: 0 }, lamp: { value: false } },
+  vertexShader: PATCH,
+  fragmentShader: /* glsl */ `
+    uniform highp sampler2DArray from;
+    uniform int layer;
+    uniform bool lamp;
+    void main() {
+      ivec2 at = ivec2(gl_FragCoord.xy);
+      if (lamp && at.y >= ${FACE * 2}) {
+        at.y -= ${FACE * 2};
+        int small = at.x < ${(FACE * 3) / 2} ? 2 : at.x < ${(FACE * 9) / 4} ? 4 : 8;
+        at.x -= small == 2 ? 0 : small == 4 ? ${(FACE * 3) / 2} : ${(FACE * 9) / 4};
+        at = at * small + small / 2;
+        if (at.x >= ${SIDE} || at.y >= ${FACE * 2}) discard;
+      }
+      gl_FragDepth = texelFetch(from, ivec3(at, layer), 0).r;
+    }`,
+});
+
+/** Sixteen by sixteen texels in one: a plane (its depth in the middle, its slopes, 1), or the nearest, the farthest, the nearest of the farther half, and 0. */
+const makeCells = () => new ShaderMaterial({
+  glslVersion: GLSL3,
+  depthTest: false,
+  depthWrite: false,
+  uniforms: {
+    maps: { value: null }, finer: { value: null }, layer: { value: 0 },
+    shift: { value: new Vector2() }, // to the four cells of the finer map in the same place
+    from: { value: new Vector2() }, to: { value: new Vector2() }, // where the finer map is good
+    range: { value: new Vector2(1, 0) }, // from its depth to this one
+  },
+  vertexShader: PATCH,
+  fragmentShader: /* glsl */ `
+    #define FLAT (1.6 / 65535.0)
+    #define SALT ${(globalThis as any).SALT_CELLS ?? 0}.0 // DEBUG
+    uniform highp sampler2DArray maps;
+    uniform highp sampler2DArray finer;
+    uniform int layer;
+    uniform vec2 shift, from, to, range;
+    out highp vec4 cell;
+    void main() {
+      ivec2 at = ivec2(gl_FragCoord.xy), four = at * 2 + ivec2(shift);
+      float near = 1.0, far = 0.0, off = 0.0, beyond = 1.0;
+      vec4 plane = vec4(0.0, 0.0, 0.0, 1.0);
+      if (all(greaterThanEqual(four, ivec2(from))) && all(lessThan(four, ivec2(to)))) {
+        vec4 c[4];
+        bool level = true;
+        for (int i = 0; i < 4; i++) {
+          c[i] = texelFetch(finer, ivec3(four + ivec2(i & 1, i >> 1), 0), 0);
+          float reach = c[i].w > 0.5 ? dot(abs(c[i].yz), vec2(${CELL / 2}.0)) : 0.0;
+          near = min(near, c[i].x - reach);
+          far = max(far, c[i].w > 0.5 ? c[i].x + reach : c[i].y);
+          level = level && c[i].w > 0.5;
+          plane.xyz += c[i].xyz * 0.25;
+        }
+        for (int i = 0; i < 4; i++) off = max(off, abs(c[i].x - plane.x - dot(plane.yz, (vec2(i & 1, i >> 1) - 0.5) * ${CELL}.0)));
+        if (!level) off = 1.0;
+        plane.yz *= 2.0;
+        plane.xyz *= range.x;
+        plane.x += range.y;
+        near = max(near * range.x + range.y, 0.0);
+        far = far * range.x + range.y;
+        float half_ = (near + far) * 0.5;
+        beyond = far;
+        for (int i = 0; i < 4; i++) {
+          bool flat_ = c[i].w > 0.5;
+          float reach = flat_ ? dot(abs(c[i].yz), vec2(${CELL / 2}.0)) : 0.0;
+          vec3 parts = vec3(c[i].x - reach, flat_ ? c[i].x - reach : c[i].z, flat_ ? c[i].x + reach : c[i].y) * range.x + range.y;
+          // Its own nearer half may reach over the half of all four: then nothing better is known than that half.
+          bool clear_ = (parts.x + parts.z) * 0.5 <= half_ && parts.y > half_;
+          beyond = min(beyond, parts.x > half_ ? parts.x : clear_ ? parts.y : parts.z > half_ ? half_ : far);
+        }
+      } else {
+        ivec3 corner = ivec3(at * ${CELL}, layer);
+        float a = texelFetch(maps, corner, 0).r, b = texelFetch(maps, corner + ivec3(${CELL - 1}, 0, 0), 0).r;
+        float c = texelFetch(maps, corner + ivec3(0, ${CELL - 1}, 0), 0).r, d = texelFetch(maps, corner + ivec3(${CELL - 1}, ${CELL - 1}, 0), 0).r;
+        plane.xyz = vec3((a + b + c + d) / 4.0, (b - a + d - c) / ${2 * (CELL - 1)}.0, (c - a + d - b) / ${2 * (CELL - 1)}.0);
+        for (int y = 0; y < ${CELL}; y++) for (int x = 0; x < ${CELL}; x++) {
+          float here = texelFetch(maps, corner + ivec3(x, y, 0), 0).r;
+          near = min(near, here);
+          far = max(far, here);
+          off = max(off, abs(here - plane.x - dot(plane.yz, vec2(x, y) - ${(CELL - 1) / 2})));
+        }
+        if (off >= FLAT) for (int y = 0; y < ${CELL}; y++) for (int x = 0; x < ${CELL}; x++) {
+          float here = texelFetch(maps, corner + ivec3(x, y, 0), 0).r;
+          if (here > (near + far) * 0.5) beyond = min(beyond, here);
+        }
+      }
+      cell = off < FLAT ? plane : vec4(near, far, beyond, 0.0); if (SALT > 1e30) cell.x = SALT; // DEBUG
+    }`,
+});
+
+type Mover = { part: Mesh; ball: Sphere };
+type Still = { part: Mesh; at: Matrix4; ball: Sphere; seen: boolean };
+
+const place = new Vector3();
+
+export class Shadows {
+  private renderer: WebGLRenderer;
+  private gl: WebGL2RenderingContext;
+  private frame = new WebGLRenderTarget(SIDE, SIDE); // stands for any layer: only its viewport counts
+  private maps: Layers;
+  private spare: Layers; // the sun without those who move, and one layer to draw a lamp in
+  private cells: Layers;
+  private before: Layers; // a copy of the cells drawn last, to read while the next are drawn
+  private copyOf = makeCopy();
+  private cellsOf = makeCells();
+  private patches = new Patches();
+  // Things nearer to the sun than its map begins are pressed flat onto its beginning.
+  private paint = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
+  private sunEye = new OrthographicCamera();
+  private lampEye = new PerspectiveCamera(MathUtils.radToDeg(2 * Math.atan(WIDER)), 1, NEAR, 16);
+  private stage = new Scene(); // borrows the things to draw, their real parents know nothing
+  private stills = new Map<Object3D, Still>();
+  private fixed = new Set<Object3D>();
+  private lively: Mover[] = [];
+  private lamps: PointLight[] = [];
+  private drawn = new Map<PointLight, { layer: number; at: Vector3 }>(); // lamps whose still layer is good
+  private sunDrawn = Array.from({ length: LEVELS }, () => new Vector4(NaN)); // and levels of the sun
+  private slots = new Array<{ lamp: PointLight; at: Vector3; old: number[][] } | undefined>(LIVELY).fill(undefined); // lamps with a layer of those who move
+  private sunBusy = Array.from({ length: LEVELS }, () => ({ busy: false, old: [] as number[][] })); // who moved there in the last frame
+  private sunWay = new Vector3();
+  private range = [new Vector2(-90, 180), new Vector2(-300, 600)]; // metres along the sun: of the level, and of all that is seen
+
+  constructor(renderer: WebGLRenderer) {
+    this.renderer = renderer;
+    (globalThis as any).shadows_ = this; // DEBUG
+    const gl = (this.gl = renderer.getContext() as WebGL2RenderingContext);
+    gl.getExtension('EXT_color_buffer_float');
+    this.maps = new Layers(gl, gl.DEPTH_COMPONENT16, SIDE, LAYERS);
+    this.spare = new Layers(gl, gl.DEPTH_COMPONENT16, SIDE, LEVELS + 1);
+    this.cells = new Layers(gl, gl.RGBA32F, SIDE / CELL, LAYERS);
+    this.before = new Layers(gl, gl.RGBA32F, SIDE / CELL, 1);
+    renderer.resetState();
+
+    this.paint.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif (projectionMatrix[3][3] == 1.0) gl_Position.z = max(gl_Position.z, -1.0);');
+    };
+    this.stage.overrideMaterial = this.paint;
+    this.stage.matrixWorldAutoUpdate = false;
+    SHADOW_MAPS.shadowMaps.value = this.maps.texture;
+    SHADOW_MAPS.shadowCells.value = this.cells.texture;
+    const { maps, finer } = this.cellsOf.uniforms;
+    maps.value = this.maps.texture;
+    finer.value = this.before.texture;
+  }
+
+  /** Whatever casts a shadow by now belongs to the level: it is drawn once, and again when it has moved. */
+  settle(scene: Scene, bounds: Box3): void {
+    scene.traverse((part) => {
+      if (part.castShadow) this.fixed.add(part);
+    });
+    this.bounds = bounds;
+  }
+  private bounds?: Box3;
+
+  render(scene: Scene, camera: Camera, sun: DirectionalLight, player: Vector3): void {
+    const { renderer } = this;
+    const { autoClear } = renderer;
+    renderer.autoClear = false;
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    this.collect(scene);
+    const view = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.drawSun(sun, view, player);
+    this.drawLamps(view, player);
+    renderer.setRenderTarget(null);
+    renderer.autoClear = autoClear;
+    this.stage.children = [];
+  }
+
+  private collect(scene: Scene): void {
+    this.lively = [];
+    this.lamps = [];
+    for (const still of this.stills.values()) still.seen = false;
+    scene.traverseVisible((part) => {
+      if (part instanceof PointLight) this.lamps.push(part); // in the order three.js hands them to the shaders
+      if (!part.castShadow || !(part as Mesh).isMesh) return;
+      const mesh = part as Mesh;
+      if ((mesh.material as MeshBasicMaterial).name === 'lamp') return; // or it would stand in its own light
+      if (!this.fixed.has(part) && !part.userData.still) return void this.lively.push({ part: mesh, ball: ballOf(mesh) });
+      const still = this.stills.get(part);
+      if (still?.at.equals(part.matrixWorld)) return void (still.seen = true);
+      if (still) this.forget(still.ball);
+      mesh.geometry.boundingSphere ?? mesh.geometry.computeBoundingSphere();
+      const now = { part: mesh, at: part.matrixWorld.clone(), ball: mesh.geometry.boundingSphere!.clone().applyMatrix4(part.matrixWorld), seen: true };
+      this.stills.set(part, now);
+      this.forget(now.ball);
+    });
+    for (const [part, still] of this.stills) {
+      if (still.seen) continue;
+      this.forget(still.ball);
+      this.stills.delete(part);
+    }
+  }
+
+  /** Something still has moved here: the maps that show it are old. */
+  private forget(moved: Sphere): void {
+    for (const at of this.sunDrawn) at.x = NaN;
+    for (const [lamp, { at }] of this.drawn) if (moved.distanceToPoint(at) < lamp.distance) this.drawn.delete(lamp);
+  }
+
+  private drawSun(sun: DirectionalLight, view: Frustum, player: Vector3): void {
+    const { sunEye } = this;
+    const along = new Vector3().subVectors(sun.target.position, sun.position).normalize();
+    if (along.distanceTo(this.sunWay) > 1e-6) {
+      this.sunWay.copy(along);
+      this.forget(new Sphere());
+      sunEye.quaternion.copy(turnTo(along, new Vector3(0, 1, 0)));
+      const basis = new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromQuaternion(sunEye.quaternion)).transpose();
+      SHADOW_MAPS.sunTurn.value.set(1, 0, 0, 0, 1, 0, 0, 0, -1).multiply(basis);
+      if (this.bounds) {
+        const { min, max } = this.bounds;
+        const ends = Array.from({ length: 8 }, (_, i) => place.set(i & 1 ? min.x : max.x, i & 2 ? min.y : max.y, i & 4 ? min.z : max.z).dot(along));
+        const start = Math.min(...ends) - 2;
+        this.range[0].set(start, Math.max(...ends) + 2 - start);
+      }
+    }
+    const movers = this.lively.filter(({ ball }) => this.shows(view, ball, along));
+    const turned = place.copy(player).applyMatrix3(SHADOW_MAPS.sunTurn.value);
+    const middle = SHADOW_MAPS.sunMiddle.value.set(turned.x, turned.y);
+    SHADOW_MAPS.sunTexel.value = SHADOWS.texel;
+    SHADOW_MAPS.sunSpread.value = Math.tan(SHADOWS.sunSize / 2) * SOFTER;
+
+    const { shift, from, to, range: toOurs } = this.cellsOf.uniforms;
+    from.value.set(0, 0);
+    let anew = false;
+    for (let level = 0; level < LEVELS; level++) {
+      const texel = SHADOWS.texel * 2 ** level;
+      const [x, y] = middle.toArray().map((at) => Math.round(at / (STEP * texel)) * STEP * texel);
+      const range = this.range[level < 4 ? 0 : 1];
+      const [info, last] = [SHADOW_MAPS.sunLevels.value[level], SHADOW_MAPS.sunLevels.value[level - 1]];
+      info.set(x, y, range.x, 1 / range.y);
+      const half = (SIDE / 2) * texel;
+      Object.assign(sunEye, { left: -half, right: half, top: half, bottom: -half, near: 0, far: range.y });
+      sunEye.updateProjectionMatrix();
+      sunEye.position.set(x, y, -range.x).applyQuaternion(sunEye.quaternion);
+      sunEye.updateMatrixWorld();
+
+      // Whoever moves is drawn only where the shader will look for so small a thing: the finest level that has them and two more.
+      // The cells of the rougher ones hear of them from the finer.
+      const parts: Mesh[] = [];
+      const patches: number[][] = [];
+      for (const { part, ball: { center, radius } } of movers) {
+        const at = place.copy(center).applyMatrix3(SHADOW_MAPS.sunTurn.value);
+        const away = Math.max(Math.abs(at.x - middle.x), Math.abs(at.y - middle.y)) / SHADOWS.texel / INSIDE;
+        const [first, end] = [-radius, radius].map((more) => Math.max(Math.ceil(Math.log2(Math.max(away + more / SHADOWS.texel / INSIDE, 0.01))), 0));
+        if (level >= first && level <= end + 2) parts.push(part);
+        patches.push(patchOf((at.x - x) / texel + SIDE / 2, (at.y - y) / texel + SIDE / 2, radius / texel, 0, 0, SIDE));
+      }
+      if (!this.sunDrawn[level].equals(info)) {
+        this.sunDrawn[level].copy(info);
+        anew = true; // for the rougher levels too, their cells look into this one
+        this.aim(this.spare, level);
+        this.renderer.clear(false, true, false);
+        this.draw(this.standing(), sunEye);
+      }
+      const { busy, old } = this.sunBusy[level];
+      if (anew || busy || parts.length) {
+        this.copyDepth(this.spare, level, this.maps, level, anew ? WHOLE : [...old, ...patches].map((patch) => roundOut(patch)));
+        if (parts.length) {
+          this.aim(this.maps, level);
+          this.draw(parts, sunEye);
+        }
+      }
+      this.sunBusy[level] = { busy: parts.length > 0, old: patches };
+
+      to.value.setScalar(last ? SIDE / CELL : 0);
+      if (last) {
+        const edge = SIDE / CELL / 2;
+        const cell = texel * CELL;
+        shift.value.set((x - last.x) / (cell / 2) - edge, (y - last.y) / (cell / 2) - edge).round();
+        toOurs.value.set(info.w / last.w, (last.z - info.z) * info.w);
+        this.copyCells(level - 1, this.before, 0);
+      }
+      this.gather(level, anew ? WHOLE : [...old, ...patches].map((patch) => roundOut(patch)));
+    }
+  }
+
+  private drawLamps(view: Frustum, player: Vector3): void {
+    const { lamps, drawn } = this;
+    const count = (SHADOW_MAPS.lampCount.value = Math.min(lamps.length, LAMPS)); // shortcut: the eleventh lamp of a level casts no shadow, raise LAMPS then
+    const near: { lamp: PointLight; index: number; away: number; movers: Mover[] }[] = [];
+    for (let i = 0; i < count; i++) {
+      const lamp = lamps[i];
+      const now = lamp.getWorldPosition(new Vector3());
+      let still = drawn.get(lamp);
+      if (!still) {
+        still = { layer: LEVELS + i, at: now.clone() };
+        drawn.set(lamp, still);
+        this.lookFrom(still.at, lamp.distance);
+        this.aim(this.spare, LEVELS);
+        this.renderer.clear(false, true, false);
+        FACES.forEach((_, face) => this.drawFace(face, this.standing()));
+        this.finishLamp(still.layer, SIDES);
+      }
+      const { at, layer } = still;
+      SHADOW_MAPS.lampPlaces.value[i].set(at.x, at.y, at.z, lamp.distance);
+      SHADOW_MAPS.lampDrift.value[i].set(now.x - at.x, now.y - at.y, now.z - at.z, (lamp.userData.size ?? SHADOWS.lampSize) * SOFTER);
+      SHADOW_MAPS.lampLayers.value[i] = layer;
+      if (!view.intersectsSphere(new Sphere(at, lamp.distance))) continue;
+      const movers = this.lively.filter(({ ball }) => ball.distanceToPoint(at) < lamp.distance && this.shows(view, ball, place.subVectors(ball.center, at).normalize()));
+      if (movers.length) near.push({ lamp, index: i, away: at.distanceTo(player), movers });
+    }
+    near.sort((a, b) => a.away - b.away).splice(LIVELY);
+    // A lamp keeps its layer while it can: then only what is around those who move has to be drawn anew.
+    const { slots } = this;
+    slots.forEach((slot, i) => {
+      if (!near.some(({ lamp }) => lamp === slot?.lamp) || drawn.get(slot!.lamp)?.at !== slot!.at) slots[i] = undefined;
+    });
+    for (const { lamp, index, movers } of near) {
+      const { layer, at } = drawn.get(lamp)!;
+      let slot = slots.findIndex((some) => some?.lamp === lamp);
+      const fresh = slot < 0;
+      if (fresh) slot = slots.findIndex((some) => !some);
+      const own = LEVELS + LAMPS + slot;
+      const patches: number[][] = [];
+      const faces: Mesh[][] = FACES.map(({ along, side, up }, face) => {
+        const parts: Mesh[] = [];
+        for (const { part, ball: { center, radius } } of movers) {
+          place.copy(center).sub(at);
+          const [x, y, ahead] = [place.dot(side), place.dot(up), place.dot(along)];
+          if (ahead < -radius || Math.max(Math.abs(x), Math.abs(y)) > Math.max(ahead, 0) * WIDER + radius * 1.6) continue;
+          parts.push(part);
+          const [left, bottom] = [(face % 3) * FACE, Math.floor(face / 3) * FACE];
+          // Close to the lamp the ball may be anywhere on this side.
+          const patch = ahead < radius * 1.5 ? [left / SIDE, bottom / SIDE, FACE / SIDE, FACE / SIDE]
+            : patchOf(((x / ahead / WIDER + 1) * FACE) / 2, ((y / ahead / WIDER + 1) * FACE) / 2, ((radius * 1.5) / (ahead - radius) / WIDER) * (FACE / 2), left, bottom, FACE);
+          if (patch[2] > 0 && patch[3] > 0) patches.push(roundOut(patch, 8)); // whole cells also in the smallest size
+        }
+        return parts;
+      });
+      const dirty = fresh ? SIDES : [...slots[slot]!.old, ...patches];
+      this.copyDepth(this.maps, layer, this.spare, LEVELS, dirty);
+      if (fresh) this.copyCells(layer, this.cells, own);
+      this.lookFrom(at, lamp.distance);
+      faces.forEach((parts, face) => {
+        if (parts.length) this.drawFace(face, parts);
+      });
+      this.finishLamp(own, dirty);
+      slots[slot] = { lamp, at, old: patches };
+      SHADOW_MAPS.lampLayers.value[index] = own;
+    }
+  }
+
+  private lookFrom(at: Vector3, far: number): void {
+    this.lampEye.position.copy(at);
+    this.lampEye.far = far;
+    this.lampEye.updateProjectionMatrix();
+  }
+
+  private drawFace(face: number, parts: Mesh[]): void {
+    const { lampEye, frame } = this;
+    lampEye.quaternion.copy(FACES[face].turn);
+    lampEye.updateMatrixWorld();
+    this.aim(this.spare, LEVELS);
+    frame.viewport.set((face % 3) * FACE, Math.floor(face / 3) * FACE, FACE, FACE);
+    this.renderer.setRenderTarget(frame);
+    this.draw(parts, lampEye);
+  }
+
+  /** From the spare layer to its own one, with the smaller sizes and the cells, there where `patches` say. */
+  private finishLamp(layer: number, patches: number[][]): void {
+    const { shift, from, to, range } = this.cellsOf.uniforms;
+    from.value.set(0, 0);
+    range.value.set(1, 0);
+    // Each patch of the full size has one in every smaller one.
+    const sizes = [[0, 0], [0, 2], [1.5, 2], [2.25, 2]].map(([x, y], size) => ({ x, y, scale: 2 ** size }));
+    const all = sizes.map(({ x, y, scale }) => patches.map(([left, bottom, width, height]) => [(x * FACE) / SIDE + left / scale, (y * FACE) / SIDE + bottom / scale, width / scale, height / scale]));
+    this.copyDepth(this.spare, LEVELS, this.maps, layer, all.flat(), true);
+    sizes.forEach(({ x, y }, size) => {
+      const [left, bottom] = [(x * FACE) / CELL, (y * FACE) / CELL];
+      const last = sizes[size - 1];
+      to.value.setScalar(last ? SIDE / CELL : 0);
+      if (last) {
+        shift.value.set((last.x * FACE) / CELL - 2 * left, (last.y * FACE) / CELL - 2 * bottom);
+        this.copyCells(layer, this.before, 0);
+      }
+      this.gather(layer, all[size]);
+    });
+  }
+
+  private gather(layer: number, patches: number[][]): void {
+    if (!patches.length) return;
+    this.cellsOf.uniforms.layer.value = layer;
+    this.aim(this.cells, layer);
+    this.patches.paint(this.renderer, this.cellsOf, patches);
+  }
+
+  /** Is it in the picture, or the shadow it throws some metres along the light? */
+  private shows(view: Frustum, { center, radius }: Sphere, along: Vector3): boolean {
+    return [0, 3, 6, 9].some((far) => view.intersectsSphere(new Sphere(center.clone().addScaledVector(along, far), radius + (far && 1.5))));
+  }
+
+  private standing(): Mesh[] {
+    return Array.from(this.stills.values(), ({ part }) => part);
+  }
+
+  private aim(layers: Layers, layer: number): void {
+    // Public in three.js, but missing in its types.
+    (this.renderer as unknown as { setRenderTargetFramebuffer(target: WebGLRenderTarget, buffer: WebGLFramebuffer): void }).setRenderTargetFramebuffer(this.frame, layers.buffers[layer]);
+    this.frame.viewport.set(0, 0, layers.side, layers.side);
+    this.renderer.setRenderTarget(this.frame);
+  }
+
+  private copyDepth(from: Layers, layer: number, to: Layers, other: number, patches: number[][], lamp = false): void {
+    if (!patches.length) return;
+    const { uniforms } = this.copyOf;
+    uniforms.from.value = from.texture;
+    uniforms.layer.value = layer;
+    uniforms.lamp.value = lamp;
+    this.aim(to, other);
+    this.patches.paint(this.renderer, this.copyOf, patches);
+  }
+
+  private copyCells(layer: number, to: Layers, other: number): void {
+    const { gl, cells: { side, buffers }, renderer: { state } } = this;
+    this.aim(to, other); // also for its viewport
+    state.bindFramebuffer(gl.READ_FRAMEBUFFER, buffers[layer]);
+    state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.buffers[other]);
+    gl.blitFramebuffer(0, 0, side, side, 0, 0, side, side, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }
+
+  private draw(parts: Mesh[], eye: Camera): void {
+    this.stage.children = parts;
+    this.renderer.render(this.stage, eye);
+    this.renderer.info.render.frame--; // still the same frame, or three.js would work out every skeleton again for each map
+  }
+}
+
+/** The disc of the light is smoothed by a dome: this much wider it spreads the light the same. */
+const SOFTER = 1.22;
+
+function ballOf(part: Mesh): Sphere {
+  const own = part instanceof SkinnedMesh ? part.boundingSphere : part.geometry.boundingSphere;
+  if (!own) part.geometry.computeBoundingSphere();
+  return new Sphere().copy(own ?? part.geometry.boundingSphere!).applyMatrix4(part.matrixWorld);
+}
+
+/** The square around a disc in one part of a layer: left, bottom, width and height as parts of the whole layer. */
+function patchOf(x: number, y: number, radius: number, left: number, bottom: number, side: number): number[] {
+  const [from, low, to, high] = [x - radius, y - radius, x + radius, y + radius].map((at) => MathUtils.clamp(at, 0, side) / SIDE);
+  return [left / SIDE + from, bottom / SIDE + low, to - from, high - low];
+}
+
+/** Out to whole cells and one more: what is softened reads aside. */
+function roundOut([left, bottom, width, height]: number[], cells = 1): number[] {
+  const count = SIDE / CELL / cells;
+  const [from, low] = [left, bottom].map((at) => Math.max(Math.floor(at * count) - 1, 0) / count);
+  const top = cells > 1 ? (FACE * 2) / SIDE : 1; // the smaller sizes of a lamp are above that
+  return [from, low, Math.min((Math.ceil((left + width) * count) + 1) / count, 1) - from, Math.min((Math.ceil((bottom + height) * count) + 1) / count, top) - low];
+}
+
+const WHOLE = [[0, 0, 1, 1]];
+const SIDES = [[0, 0, 1, (FACE * 2) / SIDE]]; // of a lamp, without the smaller ones
+
+/** Runs a shader over some rectangles of a target. */
+class Patches {
+  private count = 256;
+  private painted = 0;
+  private patches = new InstancedBufferAttribute(new Float32Array(this.count * 4), 4).setUsage(DynamicDrawUsage);
+  private mesh = new Mesh(new InstancedBufferGeometry());
+  private stage = new Scene().add(this.mesh);
+  private eye = new Camera();
+
+  constructor() {
+    this.mesh.geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
+    this.mesh.geometry.setAttribute('patch_', this.patches);
+    this.mesh.frustumCulled = false;
+  }
+
+  paint(renderer: WebGLRenderer, material: ShaderMaterial, patches: number[][]): void {
+    const some = patches.length > this.count ? WHOLE : patches;
+    this.patches.array.set(some.flat());
+    this.patches.needsUpdate = true;
+    (this.mesh.geometry as InstancedBufferGeometry).instanceCount = some.length;
+    this.mesh.material = material;
+    // three.js takes new patches only once in what it thinks is a frame, so each of these is one, outside of the usual count.
+    const { render } = renderer.info;
+    const { frame } = render;
+    render.frame = --this.painted;
+    renderer.render(this.stage, this.eye);
+    render.frame = frame;
+  }
+}
+
+/** An array of square textures with a frame buffer for each layer: three.js cannot draw depth into a layer of an array. */
+class Layers {
+  readonly texture: ExternalTexture;
+  readonly buffers: WebGLFramebuffer[];
+  readonly side: number;
+
+  constructor(gl: WebGL2RenderingContext, format: number, side: number, count: number) {
+    this.side = side;
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, format, side, side, count);
+    for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, key, gl.NEAREST);
+    for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, key, gl.CLAMP_TO_EDGE);
+    this.texture = new ExternalTexture(texture);
+    this.buffers = Array.from({ length: count }, (_, layer) => {
+      const buffer = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, format === gl.DEPTH_COMPONENT16 ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0, texture, 0, layer);
+      return buffer;
+    });
+  }
+}

@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Color, Data3DTexture, DataTexture, LinearFilter, MeshStandardMaterial, RedFormat, ShaderChunk, Vector3, type Box3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, Data3DTexture, DataTexture, LinearFilter, MeshStandardMaterial, RedFormat, Vector3, type Box3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { castOn } from './shadows.ts';
 
 /**
  * How much of the sky reaches each place, so rooms and the undercroft are darker than the yard. A volume worked
@@ -90,20 +91,13 @@ export function measureSkyCover(physics: RAPIER.World, bounds: Box3): void {
   SKY_COVER.coverSize.value.set(width * CELL, height * LAYER, depth * CELL);
 }
 
-// The soft edge of three.js is five taps turned by noise, which shows as dots. Nine in a square, each smoothed by the hardware, do not.
-const SHADOWS = ShaderChunk.shadowmap_pars_fragment.replace(
-  /float phi = interleaved[^;]*;\s*shadow = \([^;]*vogelDiskSample[^;]*\) \* 0\.2;/,
-  `shadow = 0.0;
-  for (int i = 0; i < 9; i++) shadow += texture(shadowMap, vec3(shadowCoord.xy + (vec2(i % 3, i / 3) - 1.0) * 0.7 * radius, shadowCoord.z)) / 9.0;`,
-);
-
 export function shelter(shader: WebGLProgramParametersWithUniforms): void {
   Object.assign(shader.uniforms, SKY_COVER);
+  castOn(shader);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vCovered;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvCovered = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <shadowmap_pars_fragment>', SHADOWS)
     .replace(
       '#include <common>',
       `#include <common>

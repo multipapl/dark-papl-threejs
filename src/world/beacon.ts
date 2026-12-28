@@ -139,6 +139,7 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
           if (!(part instanceof Mesh)) return;
           part.receiveShadow = true;
           part.castShadow = !/Coal|CharLog/.test(part.name); // they lie in the bowl
+          part.userData.still = true;
           if (part.material instanceof MeshStandardMaterial && part.material.name.toLowerCase().includes('ember')) emberMats.push(part.material);
         });
         fallback.visible = false;
@@ -168,9 +169,7 @@ export function createBeacon(scene: Scene, physics: RAPIER.World, [x, y, z]: Vec
   const sparks = makeSparks();
   const light = new PointLight(BEACON.lightColor, BEACON.lightIntensity, BEACON.lightDistance, BEACON.lightDecay);
   light.position.set(...BEACON.lightPos);
-  light.castShadow = true;
-  light.shadow.radius = 12;
-  light.shadow.normalBias = 0.05;
+  light.userData.size = 0.2; // metres from its middle, for `Shadows`
   group.add(sparks.points, light);
 
   let breathPhase = 0, firePhase = 0, flare = 0, calm = 0, menuOpen = false;

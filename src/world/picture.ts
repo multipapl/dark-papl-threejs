@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { PICTURE } from '../config.ts';
+import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
 import { SKY_COVER } from './sky-cover.ts';
 
 export const SOLID = 1; // the layer of what casts shadows: glows and other see-through things have no depth
@@ -31,10 +32,8 @@ export class Picture {
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      ...this.shared, ...SKY_COVER,
+      ...this.shared, ...SKY_COVER, ...SHADOW_MAPS,
       toWorld: { value: new Matrix4() },
-      toSun: { value: new Matrix4() },
-      sunMap: { value: null },
       sunLight: { value: new Vector3() },
       scale: { value: 1 },
       radius: { value: 1 },
@@ -44,8 +43,8 @@ export class Picture {
     vertexShader: VERTEX,
     fragmentShader: `
       ${SURFACE}
-      uniform mat4 toWorld, toSun;
-      uniform highp sampler2DShadow sunMap;
+      ${SUN_REACHES}
+      uniform mat4 toWorld;
       uniform vec3 sunLight;
       uniform vec2 haze;
       uniform float scale, radius, contact, bounceOn;
@@ -56,8 +55,7 @@ export class Picture {
         vec3 uvw = clamp((at - bounceFrom) / bounceSize, 0.5 / bounceCells, 1.0 - 0.5 / bounceCells);
         float depth = bounceCells.z + 2.0;
         vec3 color = textureLod(bounceMap, vec3(uvw.xy, (uvw.z * bounceCells.z + 1.0) / (7.0 * depth)), 0.0).rgb * 0.282 * bounceOn;
-        vec4 s = toSun * vec4(at, 1.0);
-        return color + sunLight * texture(sunMap, s.xyz);
+        return color + sunLight * sunReaches(at);
       }
 
       void main() {
@@ -132,8 +130,6 @@ export class Picture {
     this.shared.fromClip.value.copy(camera.projectionMatrixInverse);
     const { uniforms } = this.look.material as ShaderMaterial;
     uniforms.toWorld.value.copy(camera.matrixWorld);
-    uniforms.toSun.value.copy(sun.shadow.matrix);
-    uniforms.sunMap.value = sun.shadow.map?.depthTexture;
     uniforms.sunLight.value.setFromColor(sun.color).multiplyScalar(sun.intensity * PICTURE.shafts / (4 * Math.PI));
     uniforms.scale.value = camera.projectionMatrix.elements[5] / 2;
     uniforms.radius.value = PICTURE.contactSize;
@@ -151,8 +147,6 @@ export class Picture {
     SKY_COVER.air.value = this.smooth.texture;
     SKY_COVER.airDepth.value = this.solid.depthTexture!;
     SKY_COVER.airRange.value.set(2 * camera.far * camera.near, -2 * (camera.far - camera.near), 2 * camera.far).multiplyScalar(0.5);
-    renderer.shadowMap.autoUpdate = false; // drawn for the first pass already
     renderer.render(scene, camera);
-    renderer.shadowMap.autoUpdate = true;
   }
 }

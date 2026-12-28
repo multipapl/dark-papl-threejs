@@ -25,10 +25,10 @@ import { edges, LAMPS, Layers, makeCells, makePack, paintDepth, Patches, PLACE, 
  */
 const SIDE = 3456;
 const FACE = 1152;
-const CELL = 8; // texels
-const REACH = 4; // texels an edge is softened over at most, half a cell; one map further there are half as many
+const CELL = 16; // texels
+const REACH = 8; // texels an edge is softened over at most, half a cell; one map further there are half as many
 const LEVELS = 7;
-const SIZES = 5; // of a lamp's sides, each half of the one before
+const SIZES = 4; // of a lamp's sides, each half of the one before
 const SMALLER = 8; // the size of a lamp's map that the processor looks into: one texel of so many
 const SMALL = FACE / SMALLER;
 const LAYERS = LEVELS + LAMPS;
@@ -36,6 +36,7 @@ const STEP = 288; // texels a level of the sun moves by at once, a whole number 
 const INSIDE = SIDE / 2 - STEP / 2 - CELL; // texels from the player to where a level surely ends
 const WIDER = 96 / 84; // a side of the cube sees a little more than its 90 degrees, so an edge can be softened across the border
 const NEAR = 0.15;
+const THIN = 0.03; // metres, the thinnest thing of a level
 
 /** The six ways a lamp looks: along, and what is up. The shader has the same in `lampAt`. */
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((way) => {
@@ -121,8 +122,8 @@ const LIGHTS = /* glsl */ `
 
   // Finds what is open of each lamp, and of the sun. Whatever faces away is dark: then no bright line stays at the foot of a wall.
   void openLights(vec3 place, vec3 side, float pixel) {
-    // Which of them have to be looked at. No shadow is thinner than twice the least edge, so none can hide between places nearer
-    // to each other than that.
+    // Which of them have to be looked at. No shadow is thinner than twice the least edge, or than what the level is
+    // built of, so none can hide between places nearer to each other than that.
     uint todo = 0u;
     vec3 sunPlace = sunTurn * place, sunSide = sunTurn * side;
     vec2 aside = abs(sunPlace.xy - sunMiddle) / sunTexel;
@@ -132,7 +133,7 @@ const LIGHTS = /* glsl */ `
     if (sunFirst < 4 && (sunPlace.z - sunLevels[0].z) * sunLevels[0].w > 1.0) sunFirst = 4; // the mountains around
     if (sunSide.z <= AWAY) {
       if (sunFirst >= ${LEVELS}) put(${LAMPS}, 1.0);
-      else if ((known >> ${LAMPS} & 1u) == 1u && apart < 1.9 * sunLeast) taken |= 1u << ${LAMPS};
+      else if ((known >> ${LAMPS} & 1u) == 1u && apart < max(1.9 * sunLeast, ${THIN})) taken |= 1u << ${LAMPS};
       else todo |= 1u << ${LAMPS};
     }
     for (int i = 0; i < lampCount; i++) {
@@ -140,7 +141,7 @@ const LIGHTS = /* glsl */ `
       float far = dot(d, d), ahead = max(max(a.x, a.y), a.z);
       if (far > lampPlaces[i].w * lampPlaces[i].w || dot(d, side) > AWAY * sqrt(far)) continue;
       if (ahead < ${NEAR}) put(i, 1.0);
-      else if ((known >> i & 1u) == 1u && apart < 1.9 * 2.5 * ahead * ${((2 * WIDER) / FACE).toFixed(6)}) taken |= 1u << i;
+      else if ((known >> i & 1u) == 1u && apart < max(1.9 * 2.5 * ahead * ${((2 * WIDER) / FACE).toFixed(6)}, ${THIN})) taken |= 1u << i;
       else todo |= 1u << i;
     }
 
@@ -258,7 +259,7 @@ const makeShade = (step: 4 | 2 | 1) => new ShaderMaterial({
     }`,
 });
 
-const SAME = 4; // of 255: a wider guess would show as steps that crawl along a soft edge
+const SAME = 24; // of 255: a wider guess would show as steps that crawl along a soft edge
 
 // A lamp is not a point: right beside one three.js burns the wall to white. From a metre away on nothing changes.
 const SOFT_LIGHTS = ShaderChunk.lights_pars_begin.replace('1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( pow( lightDistance, decayExponent ) + 0.25 )');

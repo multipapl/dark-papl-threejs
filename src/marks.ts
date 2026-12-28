@@ -54,13 +54,10 @@ export function parry(clip: Grip['parry']) {
   return { duration: (end - start) / speed, from: (parry - start) / speed, to: (parry_end - start) / speed };
 }
 
-/**
- * A paired blow is timed by the marks of the one who strikes: the blade goes in at "stab", the struck one is let go at "release".
- * Before the stab there may be a "cut" that throws it down.
- */
+/** A paired blow is timed by the marks of the one who strikes: the blade goes in at "stab", the struck one is let go at "release". */
 export function pairTimes(clip: 'riposte' | 'execute') {
-  const { speed, start, cut, stab, release, end } = MARKS[clip] as { speed: number; start: number; cut?: number; stab: number; release: number; end: number };
-  return { duration: (end - start) / speed, cut: cut && (cut - start) / speed, stab: (stab - start) / speed, release: (release - start) / speed };
+  const { speed, start, stab, release, end } = MARKS[clip];
+  return { duration: (end - start) / speed, stab: (stab - start) / speed, release: (release - start) / speed };
 }
 
 /** Seconds into a move from which the stick walks out of it. */

@@ -680,7 +680,7 @@ test('after a parry the light attack is the front blow, whatever the stick does,
   assert.deepEqual([swinging.enemy.state, swinging.results], ['executed', []]);
 });
 
-test('a parry is answered from where the blow could reach, by a button pressed at once, in two bites', () => {
+test('a parry is answered from where the blow could reach, by a button pressed at once', () => {
   for (const [weapon, distance] of [['sword', 1.7], ['glaive', 2.1]] as const) {
     const { player, enemy, results, run } = duel();
     enemy.weapon = weapon;
@@ -695,16 +695,12 @@ test('a parry is answered from where the blow could reach, by a button pressed a
     assert.deepEqual([results, player.state, enemy.state], [['parried'], 'execute', 'executed'], weapon);
     const full = FIGHTERS.sentry.health;
     const whole = ATTACKS.light1.damage * COMBAT.criticalDamage;
-    const { cut, stab } = pairTimes('riposte');
-    const bites: number[] = [];
-    let last = full;
-    while (player.state === 'execute') {
-      if (enemy.health < last) bites.push(last - enemy.health);
-      last = enemy.health;
-      run(PHYSICS.step);
-    }
-    assert.deepEqual(bites.map(Math.round), [Math.round(whole * COMBAT.pairCut), Math.round(whole * (1 - COMBAT.pairCut))], weapon);
-    assert.ok(cut! < stab && COMBAT.pairSlide < cut! && (COMBAT.riposteRange - 1.3) / COMBAT.pairSpeed <= cut! + 0.005, 'in place before the blade comes');
+    run(pairTimes('riposte').stab - player.time - 0.06);
+    assert.equal(enemy.health, full, 'not before the blade');
+    const between = player.character.position.distanceTo(enemy.character.position);
+    assert.ok(between > 0.7 && between < 1.2, `the blade goes in from ${between} m`);
+    run(0.1);
+    assert.equal(enemy.health, full - whole, weapon);
   }
 });
 

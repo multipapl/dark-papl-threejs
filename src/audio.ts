@@ -5,8 +5,8 @@ import { FALL } from './config.ts';
 import type { Game } from './game.ts';
 import type { WeaponId } from './items.ts';
 
-/** Master volume and which take of a parry sounds (1-4), edited live by the debug panel. */
-export const AUDIO = { volume: 0.8, parry: 1 };
+/** Master volume, edited live by the debug panel. */
+export const AUDIO = { volume: 0.8 };
 
 export type SoundEvent =
   | { kind: 'hit'; result: Exclude<HitResult, 'missed'>; at: Vector3; weapon?: WeaponId; broken?: boolean }
@@ -14,7 +14,7 @@ export type SoundEvent =
   | { kind: 'throw' | 'pickup' | 'beacon' | 'motes' | 'door'; at: Vector3 };
 
 type SoundDef = { gain: number; pitch: number; files: readonly string[]; ref?: number };
-type PlayTweak = { gain?: number; pitch?: number; duration?: number; delay?: number; take?: number };
+type PlayTweak = { gain?: number; pitch?: number; duration?: number; delay?: number };
 type AmbientId = keyof typeof AMBIENT;
 type SoundId = keyof typeof SOUNDS;
 
@@ -61,7 +61,7 @@ export const SOUNDS = {
   guardBreak: { gain: 1.10, pitch: 0.05, files: takes('guard-break', [1, 2, 3, 4]), ref: 7 },
   parryDeflect: { gain: 1.15, pitch: 0.05, files: takes('parry-deflect', [1, 2, 3, 4]), ref: 8 },
   // One sound for one meaning: now strike back. So a single take, hardly ever in another pitch.
-  parry: { gain: 1.10, pitch: 0.015, files: takes('parry', [1, 2, 3, 4]), ref: 12 },
+  parry: { gain: 1.10, pitch: 0.015, files: takes('parry', [1]), ref: 12 },
   clash: { gain: 1.15, pitch: 0.04, files: takes('clash', [1, 2, 3, 4]), ref: 8 },
   staggerGrunt: { gain: 0.44, pitch: 0.07, files: takes('stagger-grunt', [1, 2, 3, 4]) },
   deathCollapse: { gain: 0.68, pitch: 0.06, files: takes('death-collapse', [1, 2, 3, 4]), ref: 7 },
@@ -226,7 +226,7 @@ export class GameAudio {
   handle(event: SoundEvent): void {
     if (event.kind === 'hit') {
       // A shard has no weapon, and nobody to answer: it does not get the sound of a chance to strike back.
-      if (event.result === 'parried') event.weapon ? this.play('parry', event.at, { take: AUDIO.parry }) : this.play('parryDeflect', event.at);
+      if (event.result === 'parried') event.weapon ? this.play('parry', event.at) : this.play('parryDeflect', event.at);
       else if (event.result === 'blocked') {
         if (!event.broken) this.play('blockShield', event.at);
       } else if (event.result === 'critical') this.play('hitCritical', event.at);
@@ -499,7 +499,7 @@ export class GameAudio {
     if (!this.ctx || !this.master || this.ctx.state !== 'running') return;
     if (at.distanceTo(this.listenerPos) > MAX_DISTANCE) return;
     const def: SoundDef = SOUNDS[id];
-    const buffer = tweak.take ? this.buffers.get(def.files[tweak.take - 1]) : this.pickBuffer(id, def.files);
+    const buffer = this.pickBuffer(id, def.files);
     if (!buffer) return;
 
     const when = this.ctx.currentTime + (tweak.delay ?? 0);

@@ -9,7 +9,7 @@ const IN_GAME = {
   Attack_B_01: 'light blow 1: axe, bardiche', Attack_B_02: 'light blow 2: axe, bardiche', Attack_B_03_C: 'light blow 3: Thorn, bardiche; strong: Thorn',
   Attack_D_01: 'light blow 1: maul; after a roll: sword, axe, maul', Attack_D_02: 'light blow 2: maul',
   'Charge-Attack-To-Attack': 'strong attack of all but Thorn', 'Run-To-Attack_02': 'running attack: sword, Thorn, bardiche',
-  Execution_01: 'backstab', Target_01: 'a part of its victim', Execution_02: 'riposte: after a parry or a broken guard', Target_02: 'its victim',
+  Execution_01: 'backstab, and with a longer lunge the riposte', Target_01: 'their victim',
   Roll_F: 'the roll, turned any way', Dodge_BL: 'backstep, turned straight back', Die_01: 'death', Guard_Loop: 'block', Guard_Attack_Parry: 'parry', Guard_Heavy_Hit: 'parried, or a broken guard',
   'Hurt-To-Idle_A': 'getting up after a riposte', 'Hurt-To-Idle_B': 'getting up from the face', Hurt_Heavy_B: 'the fall after a backstab', Hurt_Var_02: 'a part of the backstab victim',
   Sit_Start: 'rest at a beacon', Sit_Loop: 'rest at a beacon', Sit_End: 'rest at a beacon', Idle: 'standing', Run: 'sprint',

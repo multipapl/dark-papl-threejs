@@ -261,8 +261,8 @@ export class Game {
     }
 
     for (const fighter of this.fighters.filter(({ stabbed }) => stabbed)) {
-      this.react(fighter.stabbed!, fighter.contact, this.player.weapon); // nobody else does paired blows
-      this.wound(fighter.stabbed!, fighter, this.player);
+      this.react('critical', fighter.contact);
+      this.wound('critical', fighter, this.player); // nobody else does paired blows
     }
 
     for (const fighter of this.fighters) this.strike(fighter);

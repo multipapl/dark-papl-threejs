@@ -77,7 +77,7 @@ export class Fighter {
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
   paired?: Pair; // the paired blow this fighter is in, on either side of it
-  stabbed?: 'hit' | 'critical'; // in the step when the blade of a paired blow goes in: by the first of two, by the last one
+  stabbed = false; // true in the step when the blade of a paired blow goes in
   letGo = false; // died on that blade and was let go: limp as it is, no death clip
   private deflected = false; // this parry has met a blow
   private wound = 0; // health the blade of a paired blow is going to take
@@ -175,8 +175,7 @@ export class Fighter {
   }
 
   step(dt: number, intent: Intent): void {
-    this.threw = false;
-    this.stabbed = undefined;
+    this.threw = this.stabbed = false;
     this.sinceHit += dt;
     this.sinceTonic += dt;
     this.sinceRoll += dt;
@@ -400,9 +399,7 @@ export class Fighter {
       const pair = WEAPONS[this.weapon].moves[behind ? 'back' : 'front'];
       const there = victim.character.position;
       const spot = there.clone().addScaledVector(axis, -pair.gap);
-      const face = behind ? axis : axis.clone().negate();
-      const head = there.clone().add(new Vector3(face.z, 0, -face.x).multiplyScalar(pair.room[0])).addScaledVector(face, pair.room[1]);
-      if (!isWalkable(this.physics, distance > pair.gap ? position : spot, there) || !isWalkable(this.physics, there, head)) continue;
+      if (!isWalkable(this.physics, distance > pair.gap ? position : spot, there.clone().addScaledVector(axis, pair.room))) continue;
 
       this.enter('execute');
       this.attack = 'light1';
@@ -410,7 +407,7 @@ export class Fighter {
       this.useStamina(stamina);
       this.join(pair, axis, spot.sub(position));
       victim.enter('executed'); // whatever it was doing is lost, a swing about to cut too
-      victim.join(pair, face, NOWHERE);
+      victim.join(pair, behind ? axis : axis.clone().negate(), NOWHERE);
       victim.wound = damage * this.stats.damage * COMBAT.criticalDamage * WEAPONS[this.weapon].critical;
       victim.hurtFrom = behind ? 'b' : 'f';
       victim.blow.copy(axis).setLength(COMBAT.letGoPush);
@@ -424,7 +421,7 @@ export class Fighter {
     this.queued = undefined;
     this.cut = [];
     this.poiseDamage = 0;
-    this.settleTo(face, slide, Math.max(COMBAT.pairSlide, slide.length() / COMBAT.pairSpeed));
+    this.settleTo(face, slide, MathUtils.clamp(slide.length() / COMBAT.pairSpeed, COMBAT.pairSlide, pairTimes(pair.strike).stab));
   }
 
   /** Over the next `seconds` the body turns to `face` and moves by `slide`, on top of what the clip does. */
@@ -568,13 +565,11 @@ export class Fighter {
 
   /** The struck side of a paired blow: the blade goes in, and whoever it killed goes limp when it is let go. */
   private suffer(before: number): void {
-    const { cut, stab, release } = pairTimes(this.paired!.strike);
-    const first = cut !== undefined && before < cut && this.time >= cut;
-    if (first || (before < stab && this.time >= stab)) {
-      this.health -= this.wound * (first ? COMBAT.pairCut : cut === undefined ? 1 : 1 - COMBAT.pairCut);
+    const { stab, release } = pairTimes(this.paired!.strike);
+    if (before < stab && this.time >= stab) {
+      this.health -= this.wound;
       this.sinceHit = 0;
-      this.heavyBlow = true;
-      this.stabbed = first ? 'hit' : 'critical';
+      this.heavyBlow = this.stabbed = true;
       this.contact.copy(this.hurtbox.lines[1].start);
     }
     if (before < release && this.time >= release && this.health <= 0) {

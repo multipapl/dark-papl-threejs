@@ -106,6 +106,8 @@ English, only what explains something to the owner (how to try a card) is in Ukr
   first, and only then throw out, add and change.
 - **A held strong attack is the same swing, heavier to lift**: its first part goes slower (`COMBAT.chargePart`, `chargeSlowest`), the rest at
   the usual speed. No pose of its own, no stop, no glow: the owner rejected those.
+- **No acrobatics.** Bodies move and fall as fast as real ones do. The owner turned down the pack's second execution, a jump onto the
+  lying victim. The clips of the pack fall far too fast: measure the hips, and slow a fall down when it is baked.
 - **No lore and no setting yet.** Now we make a low-cost version of the classic. "Bell Foundry", "motes" and the like are only working
   names, not a theme to design from. Ideas are welcome: propose them to the owner in a line, and build on one only after they took it.
   When they turn one down, everything that grew out of it goes too, also from the briefs of work already running.
@@ -250,8 +252,7 @@ A paired blow (`Fighter.execute`): a light attack of a fighter with `executes` i
 of the weapon's move set (`src/items.ts`, with the floor they need). Both get into place in `COMBAT.pairSlide` or a little longer
 (`pairSpeed`), then only the roots move them, and nobody else can hurt or push them (`Fighter.apart`). The marks `stab` and
 `release` of the one who strikes time both sides: the damage, and when a killed one goes limp (`letGo`: no death clip, only the
-push). `cut`, before the stab, is a first blow with a part of the damage (`pairCut`). A survivor lies, gets up (`rise`) and is safe
-until it stands. After a parry that met a blow (`deflected`) a light attack may start as soon as the parry stops working, and from
+push). A survivor lies, gets up (`rise`) and is safe until it stands. After a parry that met a blow (`deflected`) a light attack may start as soon as the parry stops working, and from
 `COMBAT.riposteRange`: the enemy reels back, and who parried must not have to run after it.
 
 Resting (`Fighter.sit`, `standUp`): `sit_down`, the loop `sit` (no marks) while the beacon menu is open, the only time the

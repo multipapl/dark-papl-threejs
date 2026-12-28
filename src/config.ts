@@ -120,8 +120,7 @@ export const COMBAT = {
   backstabRange: 1.4,
   riposteRange: 2.7, // a paired blow on an open enemy starts from this far: a long weapon is parried from 2 m, and its owner reels half a metre back
   pairSlide: 0.1, // seconds both take to get to where the clips of a paired blow start, at least
-  pairSpeed: 7, // m/s, a longer way there takes longer. It has to be over before the blade comes
-  pairCut: 0.35, // of the damage of a paired blow that has two blows goes with the first one
+  pairSpeed: 2, // m/s, a longer way there takes longer, at most until the blade goes in: faster looks like sliding
   letGoPush: 7, // of a corpse let go after a paired blow, in the poise damage of a blow: a light sword blow is 14
   rollMomentum: 0.35, // a rolling attack loses the speed of the roll over this long
   rollFollowUp: 0.2, // a light attack this soon after a roll is a rolling attack

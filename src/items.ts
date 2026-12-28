@@ -8,17 +8,18 @@ export type Grip = { light: SwingClip[]; strong: SwingClip; running: SwingClip; 
 export type Pair = {
   strike: 'riposte' | 'execute';
   struck: 'riposted' | 'executed_back';
-  rise: 'rise_from_side' | 'rise_from_face';
+  rise: 'rise_from_back' | 'rise_from_face';
   gap: number; // metres from the one who strikes to the struck one at the start
-  room: [x: number, z: number]; // where the head of the struck one comes to lie, seen from it; the walk check wants 0.3 m more than that
+  room: number; // of floor behind the struck one, the way it is thrown; the walk check wants 0.3 m more than that
 };
 export type MoveSet = { oneHand: Grip; twoHands: Grip; front: Pair; back: Pair };
 
 // The bought pack is for a sword and a shield: with both hands on the weapon everything keeps the older clips.
 const TWO_HANDS: Grip = { light: ['light1_2h', 'light2_2h', 'rolling_2h'], strong: 'strong_2h', running: 'running_2h', rolling: 'rolling_2h', parry: 'parry' };
 // One pair of paired blows for every weapon so far: after a parry or a broken guard, and from behind.
-const FRONT: Pair = { strike: 'riposte', struck: 'riposted', rise: 'rise_from_side', gap: 1.3, room: [-0.7, 0] };
-const BACK: Pair = { strike: 'execute', struck: 'executed_back', rise: 'rise_from_face', gap: 1.3, room: [0, 1.6] };
+// The front one gets only the floor its feet need: a head may touch a wall, but a parry is hardly ever left without its blow.
+const FRONT: Pair = { strike: 'riposte', struck: 'riposted', rise: 'rise_from_back', gap: 1.8, room: 1.1 };
+const BACK: Pair = { strike: 'execute', struck: 'executed_back', rise: 'rise_from_face', gap: 1.3, room: 1.6 };
 const moves = (oneHand: Omit<Grip, 'parry'>): MoveSet => ({ oneHand: { ...oneHand, parry: 'guard_parry' }, twoHands: TWO_HANDS, front: FRONT, back: BACK });
 
 /** Balanced: a wide cut, the backhand back, a turning finisher. */

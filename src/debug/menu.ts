@@ -41,7 +41,6 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
 
     const audio = gui.addFolder('AUDIO');
     audio.add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
-    audio.add(AUDIO, 'parry', { deep: 1, bell: 2, anvil: 3, hall: 4 }).name('sound of a parry'); // until the owner picks one
 
     // Now tuning: is an enemy attack readable, and does the roll save you.
     gui.addFolder('ENEMY').add(ENEMY, 'rest', 0, 1, 0.05).name('stands after a swing, s');

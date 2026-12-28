@@ -100,7 +100,7 @@ createPickup(later, [0, 0, 0], { consumable: 'shard', count: 1 });
 createRemnant(later).place([0, 0, 0]);
 createSparks(later).burst(new Vector3());
 createMotes(later).send('pickup', () => new Vector3());
-createMist(later).close({ around: new Vector3() }, () => {});
+createMist(later).rise({ around: new Vector3() }, () => {});
 await allLoaded();
 for (const body of bodies) body.update(0); // takes the weapon in hand
 await environment.compile(view.camera, later);

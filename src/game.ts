@@ -162,7 +162,7 @@ export class Game {
     if (!this.menu) this.updateInteraction();
     this.rememberPlace(realDt);
     if (!this.player.alive && !this.mist.busy && this.player.time > RULES.respawnDelay - MIST.fall) {
-      this.mist.close({ around: this.player.character.position }, () => this.restart()); // the place moves with the player
+      this.mist.rise({ around: this.player.character.position }, () => this.restart()); // the place moves with the player
     }
   }
 
@@ -394,14 +394,9 @@ export class Game {
     const fire = new Vector3(...this.level.beacons[beacon].position);
     this.player.sit(fire);
     this.target = undefined;
-    const { visual } = this.level.beacons[beacon];
-    visual?.rest(true);
-    this.motes.stir(fire, 'in');
-    this.mist.close({ around: this.player.character.position.clone().lerp(fire, 0.5), fire }, () => {
-      this.resetEnemies();
-      this.motes.stir(fire, 'out');
-      visual?.rest(this.menu !== undefined); // flares up once more
-    });
+    this.level.beacons[beacon].visual?.rest(true);
+    this.motes.wake(fire);
+    this.mist.rise({ around: this.player.character.position.clone().lerp(fire, 0.5), fire }, () => this.resetEnemies());
     this.onSound?.({ kind: 'beacon', at: fire });
     this.menu = beaconMenu(this);
   }

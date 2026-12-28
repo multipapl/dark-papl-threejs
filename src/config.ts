@@ -214,7 +214,7 @@ export const SHADOWS = {
   lampSize: 0.1, // metres from its middle
 };
 
-/** Mist closes in on the fire or the dead, what must not be seen changing changes, and it is blown away. Seconds. */
+/** Mist rolls out of the fire or the dead, what must not be seen changing changes, and it clears the same way outwards. Seconds. */
 export const MIST = { fall: 1.65, hold: 0.2, rise: 2.3 };
 
 export const RULES = {

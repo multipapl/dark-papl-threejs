@@ -1,18 +1,18 @@
-import { BufferAttribute, BufferGeometry, Data3DTexture, LinearFilter, Mesh, RedFormat, RepeatWrapping, ShaderMaterial, Vector3, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, Data3DTexture, LinearFilter, MathUtils, Mesh, RedFormat, RepeatWrapping, ShaderMaterial, Vector3, type Scene } from 'three';
 import { MIST } from '../config.ts';
 import { PLACE, SCREEN } from './shadow-maps.ts';
 
-const FARTHEST = 26; // metres from the place where the mist begins to close in
+const FARTHEST = 32; // metres, how far out the mist goes
 
-/** What the mist closes in on. With a `fire` it leaves whoever sits there in sight and glows, without one it hides everything. */
+/** Where the mist comes from. With a `fire` it leaves whoever sits there in sight and glows, without one it hides everything. */
 export type MistPlace = { around: Vector3; fire?: Vector3 };
 
 export type Mist = {
   /** `swap` changes what must not be seen changing, at the moment the mist is thickest. */
-  close: (place: MistPlace, swap: () => void) => void;
+  rise: (place: MistPlace, swap: () => void) => void;
   step: (dt: number) => void;
   readonly busy: boolean;
-  /** Still closing in, or only beginning to lift. */
+  /** Still on its way out, or only beginning to clear. */
   readonly thick: boolean;
 };
 
@@ -33,7 +33,7 @@ const FRAGMENT = /* glsl */ `
   #define STEPS 56
   uniform highp sampler3D noise;
   uniform vec3 around, fire;
-  uniform float reach, thick, whole, low, turn, wide, glow, time;
+  uniform float front, back, free, thick, whole, turn, wide, glow, time;
   varying vec2 vUv;
 
   float heaps(vec3 p) {
@@ -41,16 +41,18 @@ const FRAGMENT = /* glsl */ `
   }
 
   float mistAt(vec3 at, vec3 eye) {
-    // It is free of mist around the place and on the way there from the eye.
+    vec3 p = at - around;
+    float angle = turn / (0.6 + length(p.xz) * 0.12), up = max(p.y + 0.9, 0.0), far = length(p.xz) + up * 1.5; // it goes along the floor first, then up
+    p.xz = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * p.xz;
+    float heap = heaps(p * vec3(0.055, 0.085, 0.055) * wide - vec3(0.0, time * 0.012, 0.0)), rough = heap - 0.5;
+    // Both of its edges go outwards: the one it comes with and, later, the one it leaves with.
+    float here = (1.0 - smoothstep(front * 0.5, front, far + rough * front)) * smoothstep(back * 0.7 - 0.001, back * 1.3 + 0.001, far + rough * back * 1.4);
+    // Whoever sits at the fire stays in sight: it is thin around them and on the way there from the eye.
     vec3 way = around - eye, from = at - eye;
     float aside = length(from - way * clamp(dot(from, way) / dot(way, way), 0.0, 1.0));
-    vec3 p = at - around;
-    float angle = turn / (0.6 + length(p.xz) * 0.12);
-    p.xz = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * p.xz;
-    float heap = heaps(p * vec3(0.055, 0.085, 0.055) * wide - vec3(0.0, time * 0.012, 0.0));
-    float wall = smoothstep(reach, reach * 1.5, aside + (heap - 0.5) * reach * 1.6) * (0.35 + heap * 1.3);
-    float floor_ = exp(-max(p.y + 0.9, 0.0) / 0.22) * low * smoothstep(0.25, 0.6, heap + low * 0.25);
-    return (wall + whole) * thick + floor_ * 7.0;
+    float wall = smoothstep(free, free * 1.5 + 0.001, aside + rough * free * 1.6) * (0.35 + heap * 1.3);
+    float floor_ = exp(-up / 0.22) * smoothstep(0.0, 0.35, heap) * step(0.01, free);
+    return here * ((wall + whole) * thick + floor_ * 7.0);
   }
 
   void main() {
@@ -79,11 +81,11 @@ const FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(light + (jitter - 0.5) / 255.0, 1.0 - clear);
   }`;
 
-/** Mist that rolls in from all sides, hides a change of the world and is blown away. */
+/** Mist that a place breathes out: it rolls outwards, hides a change of the world, and clears outwards after itself. */
 export function createMist(scene: Scene): Mist {
   const uniforms = {
     ...SCREEN, noise: { value: makeNoise() }, around: { value: new Vector3() }, fire: { value: new Vector3() },
-    ...Object.fromEntries(['reach', 'thick', 'whole', 'low', 'turn', 'wide', 'glow', 'time'].map((name) => [name, { value: 1 }])),
+    ...Object.fromEntries(['front', 'back', 'free', 'thick', 'whole', 'turn', 'wide', 'glow', 'time'].map((name) => [name, { value: 1 }])),
   } as Record<string, { value: any }>;
   const mesh = new Mesh(
     new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)),
@@ -102,27 +104,26 @@ export function createMist(scene: Scene): Mist {
   let swap: (() => void) | undefined;
   let time = 0;
 
+  // Nothing here ever turns back, or the mist looks like a film played forwards and then backwards.
   const show = () => {
     const { fall, hold, rise } = MIST;
-    const closing = time < fall;
-    const open = closing ? 1 - time / fall : Math.max((time - fall - hold) / rise, 0);
-    const lifted = time - fall; // seconds, below 0 it still closes in
-    const least = place!.fire ? 1.25 : 0.3;
-    const shown = 1 - open;
+    const come = Math.min(time / fall, 1);
+    const gone = Math.max((time - fall - hold) / rise, 0);
     uniforms.around.value.copy(place!.around).y += 0.9;
     uniforms.fire.value.copy(place!.fire ?? place!.around).y += 0.9;
-    uniforms.reach.value = least * (FARTHEST / least) ** (closing ? open : 1 - (1 - open) ** 1.6);
-    uniforms.thick.value = 3.2 * Math.min(shown * 4, 1) * (closing ? 1 : Math.min(shown * 1.6, 1));
-    uniforms.whole.value = place!.fire ? 0 : shown ** 4 * 2;
-    uniforms.low.value = place!.fire ? (closing ? shown ** 2 : shown ** 3) : 0;
-    uniforms.turn.value = time * 0.68;
-    uniforms.wide.value = closing ? 1 + 0.5 * shown : 1.5 - 0.9 * Math.min(open * 1.5, 1) ** 0.6; // the heaps come nearer, and are blown apart
-    uniforms.glow.value = place!.fire ? 0.55 + 0.35 * shown + 1.1 * Math.exp(-Math.abs(lifted) * (lifted < 0 ? 5.3 : 2)) : 0.12;
+    uniforms.free.value = place!.fire ? 1.25 : 0;
+    uniforms.front.value = 0.3 + FARTHEST * come ** 2.5;
+    uniforms.back.value = FARTHEST * gone ** 1.7;
+    uniforms.thick.value = 3.2 * (1 - MathUtils.smoothstep(gone, 0.55, 1));
+    uniforms.whole.value = place!.fire ? 0 : 2 * come ** 4 * (1 - gone) ** 4; // no way through at all, also for an eye right behind the player
+    uniforms.turn.value = time * 0.6;
+    uniforms.wide.value = 1.7 * Math.exp(-0.28 * time); // the heaps grow and go outwards
+    uniforms.glow.value = place!.fire ? 0.4 + 0.75 * Math.exp(-(((time - fall) / 1.1) ** 2)) : 0.12;
     uniforms.time.value = time;
   };
 
   return {
-    close(where, change) {
+    rise(where, change) {
       swap?.(); // never lost
       [place, swap, time] = [where, change, 0];
       mesh.visible = true;

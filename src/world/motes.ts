@@ -19,8 +19,8 @@ const LOOKS = {
 export type Motes = {
   /** Sends motes from a place to the player, `wait` seconds from now. `worth` of them shows in the corner once they arrive. */
   send: (look: keyof typeof LOOKS, from: () => Vector3, worth?: number, wait?: number) => void;
-  /** Lights from all around are drawn into a fire while the mist closes in on it, or thrown out of it again. */
-  stir: (fire: Vector3, way: 'in' | 'out') => void;
+  /** Fireflies appear around a fire while mist rolls out of it, circle it, rise and scatter. They never turn back. */
+  wake: (fire: Vector3) => void;
   /** What has been earned but is still on its way. */
   readonly coming: number;
   update: (dt: number, chest: Vector3) => void;
@@ -30,7 +30,7 @@ export type Motes = {
 const VERTEX = /* glsl */ `
   attribute vec3 from, color;
   attribute vec4 chance; // four random numbers
-  attribute vec4 goal; // a place, and 0: the player instead, 1: there, 2: from there, the same way backwards
+  attribute vec4 goal; // 1: a firefly around this place, 0: on its way to the player
   attribute vec4 kind; // born, seconds on its way, size, height it rises to
   uniform float time;
   uniform vec3 chest;
@@ -40,15 +40,16 @@ const VERTEX = /* glsl */ `
 
   vec3 wayAt(float t) {
     t = clamp(t, 0.0, 1.0);
-    if (goal.w > 1.5) t = 1.0 - t;
+    if (goal.w > 0.5) {
+      vec3 off = from - goal.xyz;
+      float round_ = -t * (0.7 + 0.9 * chance.y); // the way the mist turns
+      off.xz = mat2(cos(round_), sin(round_), -sin(round_), cos(round_)) * off.xz * (1.0 + t * (0.5 + 0.9 * chance.z));
+      off.y += kind.w * t * (0.4 + chance.w);
+      vec3 stray = sin(t * (5.0 + 4.0 * chance.wxy) + chance.xyz * 40.0) * vec3(0.16, 0.12, 0.16);
+      return goal.xyz + off + stray;
+    }
     float pull = t * t * t * (1.6 - 0.6 * t), turn = chance.x * 6.2832 + t * (3.0 + 3.0 * chance.y) * (chance.w < 0.5 ? 1.0 : -1.0);
     vec3 free = from + vec3(cos(turn) * 0.14, kind.w * (0.45 + 0.75 * chance.z) * (1.0 - pow(1.0 - t, 2.5)), sin(turn) * 0.14);
-    if (goal.w > 0.5) { // round the fire and into it
-      vec3 off = (free - goal.xyz) * (1.0 - pull);
-      float round_ = pull * (1.2 + 1.6 * chance.y);
-      off.xz = mat2(cos(round_), sin(round_), -sin(round_), cos(round_)) * off.xz;
-      return goal.xyz + off;
-    }
     vec3 along = chest - from, aside = normalize(vec3(-along.z, 0.0, along.x) + 1e-4);
     float arc = sin(3.14159 * pull) * (chance.y - 0.5) * min(length(along), 4.0) * 0.5;
     return mix(free, chest + (chance.xyz - 0.5) * vec3(0.24, 0.4, 0.24), pull) + aside * arc;
@@ -60,7 +61,7 @@ const VERTEX = /* glsl */ `
     vAt = position.xy;
     vHead = position.z;
     vBright = smoothstep(0.0, 0.12, t) * (0.75 + 0.25 * sin(time * 17.0 + chance.x * 40.0));
-    if (goal.w > 1.5) vBright *= 1.0 - smoothstep(0.45, 1.0, t);
+    if (goal.w > 0.5) vBright = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.5, 1.0, t)) * (0.7 + 0.3 * sin(time * 5.0 + chance.x * 40.0));
     vColor = color;
     vec3 at;
     if (vHead > 0.5) {
@@ -166,20 +167,21 @@ export function createMotes(scene: Scene): Motes {
       if (wait) waiting.push({ look, from: start, worth, wait });
       else launch(look, start(), worth);
     },
-    stir(fire, way) {
+    wake(fire) {
       const now = uniforms.time.value;
       const tint = new Color(0xff9a38).convertLinearToSRGB();
-      for (let i = 0; i < 60; i++) {
-        const [angle, aside] = [Math.random() * Math.PI * 2, 2 + Math.random() * 5];
-        const long = way === 'in' ? MIST.fall * (0.55 + Math.random() * 0.4) : 1.2 + Math.random() * 1.45;
-        const born = way === 'in' ? now + Math.random() * (MIST.fall - long) : now + Math.random() * 0.15;
-        from.setXYZ(next, fire.x + Math.cos(angle) * aside, fire.y + Math.random() * 1.6, fire.z + Math.sin(angle) * aside);
+      const all = MIST.fall + MIST.hold + MIST.rise;
+      for (let i = 0; i < 90; i++) {
+        const [angle, aside] = [Math.random() * Math.PI * 2, 0.5 + Math.random() * 3.5];
+        const long = all * (0.4 + Math.random() * 0.25);
+        const born = now + (i / 90) * (all - long); // new ones appear while the first go out
+        from.setXYZ(next, fire.x + Math.cos(angle) * aside, fire.y + 0.1 + Math.random() * 1.3, fire.z + Math.sin(angle) * aside);
         color.setXYZ(next, tint.r, tint.g, tint.b);
         chance.setXYZW(next, Math.random(), Math.random(), Math.random(), Math.random());
-        goal.setXYZW(next, fire.x, fire.y + 0.85, fire.z, way === 'in' ? 1 : 2);
-        kind.setXYZW(next, born, long, 1.1, 0.8);
+        goal.setXYZW(next, fire.x, fire.y, fire.z, 1);
+        kind.setXYZW(next, born, long, 1.1, 1.1);
         next = (next + 1) % POOL;
-        stirred = Math.max(stirred, born + long * (1 + TAIL));
+        stirred = Math.max(stirred, born + long);
       }
       changed();
     },

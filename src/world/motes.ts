@@ -21,6 +21,8 @@ export type Motes = {
   send: (look: keyof typeof LOOKS, from: () => Vector3, worth?: number, wait?: number) => void;
   /** Fireflies appear around a fire while mist rolls out of it, circle it, rise and scatter. They never turn back. */
   wake: (fire: Vector3) => void;
+  /** A few sparks of warmth rise from somebody. */
+  warm: (feet: Vector3) => void;
   /** What has been earned but is still on its way. */
   readonly coming: number;
   update: (dt: number, chest: Vector3) => void;
@@ -162,28 +164,35 @@ export function createMotes(scene: Scene): Motes {
     changed();
   };
 
+  /** Fireflies around a place: within `least` and `least + wide` metres, the last is gone after `all` seconds. */
+  const rise = (fire: Vector3, count: number, least: number, wide: number, all: number) => {
+    const now = uniforms.time.value;
+    const tint = new Color(0xff9a38).convertLinearToSRGB();
+    for (let i = 0; i < count; i++) {
+      const [angle, aside] = [Math.random() * Math.PI * 2, least + Math.random() * wide];
+      const long = all * (0.4 + Math.random() * 0.25);
+      const born = now + (i / count) * (all - long); // new ones appear while the first go out
+      from.setXYZ(next, fire.x + Math.cos(angle) * aside, fire.y + 0.1 + Math.random() * 1.3, fire.z + Math.sin(angle) * aside);
+      color.setXYZ(next, tint.r, tint.g, tint.b);
+      chance.setXYZW(next, Math.random(), Math.random(), Math.random(), Math.random());
+      goal.setXYZW(next, fire.x, fire.y, fire.z, 1);
+      kind.setXYZW(next, born, long, 1.1, 1.1);
+      next = (next + 1) % POOL;
+      stirred = Math.max(stirred, born + long);
+    }
+    changed();
+  };
+
   return {
     send(look, start, worth = 0, wait = 0) {
       if (wait) waiting.push({ look, from: start, worth, wait });
       else launch(look, start(), worth);
     },
     wake(fire) {
-      const now = uniforms.time.value;
-      const tint = new Color(0xff9a38).convertLinearToSRGB();
-      const all = MIST.fall + MIST.hold + MIST.rise;
-      for (let i = 0; i < 90; i++) {
-        const [angle, aside] = [Math.random() * Math.PI * 2, 0.5 + Math.random() * 3.5];
-        const long = all * (0.4 + Math.random() * 0.25);
-        const born = now + (i / 90) * (all - long); // new ones appear while the first go out
-        from.setXYZ(next, fire.x + Math.cos(angle) * aside, fire.y + 0.1 + Math.random() * 1.3, fire.z + Math.sin(angle) * aside);
-        color.setXYZ(next, tint.r, tint.g, tint.b);
-        chance.setXYZW(next, Math.random(), Math.random(), Math.random(), Math.random());
-        goal.setXYZW(next, fire.x, fire.y, fire.z, 1);
-        kind.setXYZW(next, born, long, 1.1, 1.1);
-        next = (next + 1) % POOL;
-        stirred = Math.max(stirred, born + long);
-      }
-      changed();
+      rise(fire, 90, 0.5, 3.5, MIST.fall + MIST.hold + MIST.rise);
+    },
+    warm(feet) {
+      rise(feet, 16, 0.2, 0.25, 1.9);
     },
     get coming() {
       return Math.max(Math.ceil([...waiting, ...arrivals].reduce((sum, { worth }) => sum + worth, 0) - 0.001), 0);

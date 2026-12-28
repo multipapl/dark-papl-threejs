@@ -2,7 +2,7 @@ import type { WebGLProgramParametersWithUniforms } from 'three';
 
 export const WOUNDS = 10; // on one body, the oldest gives way
 
-/** For a material of somebody who can bleed: blood around the wounds, given in the rest pose, and along a blade. See `Body`. */
+/** For a material of a fighter: blood around the wounds, given in the rest pose, and along a blade, and the warmth of a tonic. See `Body`. */
 export function stain(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
@@ -13,6 +13,7 @@ export function stain(shader: WebGLProgramParametersWithUniforms): void {
       uniform vec4 wounds[${WOUNDS}]; // where, and how large
       uniform vec3 bladeFrom, bladeTo;
       uniform float bloody;
+      uniform float warm; // 0..1, how far the warmth of a tonic has gone
       float grain(vec3 p) {
         vec3 cell = floor(p), part = fract(p);
         part = part * part * (3.0 - 2.0 * part);
@@ -44,5 +45,10 @@ export function stain(shader: WebGLProgramParametersWithUniforms): void {
       float blood = bloodHere();
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.0025, 0.002) * (blood > 0.0 ? 0.35 + 0.9 * grain(vRest * 24.0 + 7.0) : 1.0), blood * 0.93);`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, blood);')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (warm > 0.0) { // from the throat outwards to the hands and feet, and out of them
+        float wave = length(vRest - vec3(0.0, 1.35, 0.05)) - warm * 2.1;
+        totalEmissiveRadiance += vec3(1.0, 0.42, 0.11) * smoothstep(-0.5, -0.05, wave) * smoothstep(0.12, -0.05, wave) * (1.0 - warm * 0.6) * (0.03 + 0.3 * pow(grain(vRest * 11.0), 2.0));
+      }`)
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - blood;');
 }

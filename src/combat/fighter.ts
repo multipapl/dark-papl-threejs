@@ -64,6 +64,7 @@ export class Fighter {
   chained = false; // the swing came straight out of another blow or a roll: it starts at its mark "chain"
   blocking = false;
   sinceHit = Infinity;
+  sinceTonic = Infinity; // 0 in the step when it works
   // About the last blow that met this fighter, on the body or on the shield.
   hurtFrom: Side = 'f';
   heavyBlow = false;
@@ -149,7 +150,7 @@ export class Fighter {
     this.clean();
     this.enter('free');
     this.queued = undefined;
-    this.sinceHit = this.sinceRoll = Infinity;
+    this.sinceHit = this.sinceRoll = this.sinceTonic = Infinity;
     this.sprinting = false;
     this.hurtbox.update(this, Infinity, this.place);
   }
@@ -175,6 +176,7 @@ export class Fighter {
   step(dt: number, intent: Intent): void {
     this.threw = this.stabbed = false;
     this.sinceHit += dt;
+    this.sinceTonic += dt;
     this.sinceRoll += dt;
     if (this.sinceHit > COMBAT.poiseReset) this.poiseDamage = 0;
 
@@ -532,6 +534,7 @@ export class Fighter {
 
     if (this.state === 'tonic' && before < TONIC.at && this.time >= TONIC.at) {
       this.supplies.tonic--;
+      this.sinceTonic = 0;
       this.health = Math.min(this.health + TONIC.heal, this.stats.health);
     }
     if (this.state === 'throw' && before < THROW.at && this.time >= THROW.at) {

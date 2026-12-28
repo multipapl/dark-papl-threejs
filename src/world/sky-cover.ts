@@ -19,6 +19,7 @@ export const SKY_COVER = {
   air: { ...CLEAR_AIR }, // the light in the haze, and in alpha the open part of the sky
   mirror: { value: null as Texture | null }, // what a smooth floor mirrors, times how sure that is, which is in alpha
   figures: { value: 0 }, // how strong the light is that only fighters get
+  sunShine: { value: new Vector3() }, // what the sun gives something white that faces it
 };
 
 /** What eyes that are used to this much light multiply everything by: 1 under the open sky, `PICTURE.eyes` in the dark and never more, so the dark stays dark. */

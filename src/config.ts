@@ -155,7 +155,10 @@ export const LOCK_ON = { range: 16, breakRange: 20, viewAngle: 1, cameraRate: 8,
 export const DOOR_SPEED = 1.5; // metres per second
 export const LIFT = { speed: 3.5, delay: 0.6 };
 
-export const IMPACT = { hitStop: 0.07, slow: 0.05, shake: 0.06, blood: 1 }; // blood: how much of it, 0 is none
+export const IMPACT = { hitStop: 0.07, slow: 0.05, blood: 1 }; // blood: how much of it, 0 is none
+
+/** How much of each there is, 0 is none. */
+export const EFFECTS = { dust: 1, trail: 1, air: 1 };
 
 export const CONTROLS = {
   tapTime: 0.3, // circle on the gamepad: shorter is a roll, longer is a sprint

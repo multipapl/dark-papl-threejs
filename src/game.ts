@@ -15,6 +15,10 @@ import { beaconMenu, mainMenu } from './game-menus.ts';
 import { describeLoot, type Loot, type WeaponId } from './items.ts';
 import type { Progress } from './progress.ts';
 import { createBlood, type Blood } from './world/blood.ts';
+import { createAir } from './world/air.ts';
+import { createDecals, type Decals } from './world/decals.ts';
+import { createDust, type Dust } from './world/dust.ts';
+import { createStrikes } from './world/strikes.ts';
 import { createLevel, type Level, type Spot } from './world/level.ts';
 import { createMist, type Mist } from './world/mist.ts';
 import { createMotes, type Motes } from './world/motes.ts';
@@ -46,8 +50,14 @@ export class Game {
   level: Level; // public for audio: the beacon positions for the fire
   private trail: Vector3[] = []; // where the player walked, enemies follow it
   private remnant: RemnantVisual;
-  private sparks: Sparks;
+  readonly sparks: Sparks;
+  readonly decals: Decals;
   private blood: Blood;
+  readonly dust: Dust;
+  private air: ReturnType<typeof createAir>;
+  private strike: ReturnType<typeof createStrikes>;
+  private falls = new WeakMap<object, { y: number; fast: number }>(); // of the bodies that have not hit the floor yet, how fast they came down
+  private strides = new Map<Fighter, number>(); // metres since the last step that raised dust
   readonly motes: Motes;
   readonly mist: Mist;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
@@ -69,7 +79,11 @@ export class Game {
     for (const mover of level.movers) if (mover.kind === 'door' && progress.opened.includes(mover.id)) mover.open();
     this.remnant = createRemnant(scene);
     this.sparks = createSparks(scene);
-    this.blood = createBlood(scene, physics);
+    this.decals = createDecals(scene);
+    this.blood = createBlood(scene, physics, this.decals);
+    this.dust = createDust(scene);
+    this.air = createAir(scene);
+    this.strike = createStrikes(physics, this);
     this.motes = createMotes(scene);
     this.mist = createMist(scene);
     this.lastGround = this.respawnPoint.position;
@@ -161,6 +175,8 @@ export class Game {
     for (const fighter of this.fighters) {
       if (fighter.alive && fighter.character.position.y < RULES.killHeight) fighter.die();
     }
+    for (const fighter of this.fighters) this.raiseDust(fighter, dt);
+    if (this.player.sinceTonic === 0) this.motes.warm(this.player.character.position);
     this.updateDeaths(dt);
     if (!this.menu) this.updateInteraction();
     this.rememberPlace(realDt);
@@ -176,6 +192,9 @@ export class Game {
     this.projectiles.render(alpha);
     this.sparks.update(frameTime * CHEATS.timeScale);
     this.blood.update(frameTime * CHEATS.timeScale);
+    this.decals.update(frameTime * CHEATS.timeScale);
+    this.dust.update(frameTime * CHEATS.timeScale);
+    this.air.update(frameTime * CHEATS.timeScale);
     this.motes.update(frameTime * CHEATS.timeScale, this.player.character.object.position.clone().setY(this.player.character.object.position.y + 1.15));
     const playerPos = this.player.character.position;
     this.remnant.update(frameTime, playerPos);
@@ -246,6 +265,8 @@ export class Game {
       this.wound('critical', fighter, this.player); // nobody else does paired blows
     }
 
+    for (const fighter of this.fighters) this.strike(fighter);
+
     // Blades that meet are decided for everybody before any body is hit.
     for (const fighter of enemies) {
       if (!(this.player.cut.length || fighter.cut.length) || !canSee(this.physics, this.player, fighter)) continue;
@@ -298,7 +319,6 @@ export class Game {
 
   private impact(times: number): void {
     this.hitStop = IMPACT.hitStop * times;
-    this.view.shake(IMPACT.shake * times);
   }
 
   private updateLockOn(): void {
@@ -313,6 +333,34 @@ export class Game {
     }
     const side = this.input.sideFlick();
     if (this.target && side) this.target = switchTarget(this.view.yaw, position, candidates, this.target, side);
+  }
+
+  /** Feet and bodies on the floor. */
+  private raiseDust(fighter: Fighter, dt: number): void {
+    const { character, corpse, state, time, duration } = fighter;
+    const { position, heading } = character;
+    const speed = character.speed;
+    const at = (moment: number) => time >= moment && time - dt < moment;
+    if (corpse) {
+      const { y } = corpse.position;
+      const was = this.falls.get(corpse) ?? { y, fast: 0 };
+      const down = (was.y - y) / dt;
+      const landed = was.fast > 1 && down < was.fast / 3; // something stopped it
+      if (landed) this.dust.puff(corpse.position.setY(y - 0.12), new Vector3(), 14, 1.5);
+      this.falls.set(corpse, { y, fast: landed ? -Infinity : Math.max(was.fast, down) }); // only once
+    }
+    if (!character.onGround || !fighter.alive) return;
+    if (character.fall > 0.7) this.dust.puff(position, new Vector3(), Math.min(6 + character.fall * 4, 20), 1.2);
+    if (state === 'roll') {
+      if (at(0.06)) this.dust.puff(position, heading.multiplyScalar(-0.15), 6, 0.7); // the push off
+      else if (at(duration * 0.35)) this.dust.puff(position, heading.multiplyScalar(0.3), 11, 1.2); // the back on the floor
+      else if (at(duration * 0.6)) this.dust.puff(position, heading.multiplyScalar(0.25), 6, 1);
+    } else if (state === 'backstep' && at(duration * 0.45)) this.dust.puff(position, heading.multiplyScalar(0.3), 7, 0.9);
+    else if (state === 'free' && speed > 5) {
+      const gone = (this.strides.get(fighter) ?? 0) + speed * dt;
+      this.strides.set(fighter, gone % 1.3);
+      if (gone >= 1.3) this.dust.puff(position, heading.multiplyScalar(0.12), 3, 0.8);
+    }
   }
 
   private updateDeaths(dt: number): void {
@@ -455,7 +503,7 @@ export class Game {
 
   private resetEnemies(): void {
     this.target = undefined;
-    this.blood.clear();
+    this.decals.clear();
     this.player.clean();
     // Dropped consumables go with the dead. Anything else lies there until it is taken, and so does what the level itself holds (`id`).
     this.pickups = this.pickups.filter(({ id, loot, visual }) => {

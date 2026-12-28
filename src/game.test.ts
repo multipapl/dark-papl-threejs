@@ -199,3 +199,28 @@ test('a blow leaves blood on both of them and on the blade, a rest washes it off
   assert.equal(player.stains.length, 0);
   assert.deepEqual(player.bloody, {});
 });
+
+test('a blade leaves scrapes on stone, and the swing goes on as if nothing was there', async () => {
+  const { game, wait, press } = await start();
+  const { player, decals } = game;
+  const [x, y, z] = game.level.beacons[0].position;
+  const { put } = decals;
+  let scrapes = 0;
+  decals.put = (shape, ...rest) => {
+    if (shape === 'scrape') scrapes++;
+    put(shape, ...rest);
+  };
+  const swing = (): number => {
+    press('strong');
+    let steps = 0;
+    do wait(1 / 60); while (++steps < 200 && player.state !== 'free');
+    return steps;
+  };
+  for (const { fighter } of game.enemies) fighter.die();
+  player.reset([x + 40, y, z]);
+  const free = swing();
+  assert.equal(scrapes, 0);
+  player.reset([x, y, z - 1.5], 0);
+  assert.equal(swing(), free);
+  assert.ok(scrapes > 0);
+});

@@ -6,12 +6,14 @@ import type { Fighter } from '../combat/fighter.ts';
 import { CHEATS, RAGDOLL } from '../config.ts';
 import type { WeaponId } from '../items.ts';
 import { WOUNDS } from '../world/stain.ts';
+import { Trail } from '../world/trail.ts';
 import type { BodyId, Models, Socket } from './models.ts';
 import { choosePose, clipTime, footwork, ROLL_OUT_STEPS, type Sample } from './moves.ts';
 import { Ragdoll, readBones, readSkeleton, type Skeleton } from './ragdoll.ts';
 
 const BLOW_POISE = 14; // of a light sword blow, which pushes a corpse by RAGDOLL.push
 const SAFE_COLOR = 0x2f8cff;
+const WARMTH = 1.1; // seconds a tonic takes to go through the body
 const REACH = 2; // metres from the hips, whatever the pose
 const LEGS = /^(pelvis|thigh|calf|foot|ball)/;
 const BLEEDS = /^(pelvis|spine|neck|head|clavicle|upperarm|lowerarm|thigh|calf|foot)/; // no hands: they are in front of everything, and would get it all
@@ -50,6 +52,8 @@ export class Body {
   private shown = 0; // how many of them are on the body
   private wounds = Array.from({ length: WOUNDS }, () => new Vector4()); // what the shader reads: where in the rest pose, and how large
   private bloody = { value: 0 }; // the weapon in hand
+  private warm = { value: 0 };
+  private trail = new Trail();
 
   constructor(fighter: Fighter, models: Models, id: BodyId, physics: RAPIER.World) {
     this.physics = physics;
@@ -67,7 +71,7 @@ export class Body {
         if (part instanceof SkinnedMesh) {
           part.boundingSphere = new Sphere(undefined, REACH);
           this.skins.push(part);
-          this.material.userData.stains = { wounds: { value: this.wounds } };
+          this.material.userData.stains = { wounds: { value: this.wounds }, warm: this.warm };
         }
       }
     });
@@ -81,7 +85,7 @@ export class Body {
     this.shield = hold(models.sockets.shield).add(this.take('shield'));
 
     this.skeleton = readSkeleton(model); // still in the rest pose, at the origin
-    fighter.character.object.add(model);
+    fighter.character.object.add(model, this.trail.mesh);
   }
 
   /** Gives a mesh a material of this fighter's own. */
@@ -112,10 +116,12 @@ export class Body {
     for (const skin of this.skins) skin.worldToLocal(this.hips.getWorldPosition(skin.boundingSphere!.center));
     this.glow();
     this.bleed(dt);
+    this.warm.value = fighter.sinceTonic < WARMTH ? fighter.sinceTonic / WARMTH : 0;
     this.presence.value = MathUtils.damp(this.presence.value, fighter.alive ? 1 : 0.35, 1.5, dt);
-    if (fighter.corpse) return; // physics has the body
+    if (fighter.corpse) return this.trail.update(dt); // physics has the body
     if (fighter.letGo) return this.fall(); // off a blade: limp from the very pose it is in
     this.animate(dt);
+    this.trail.update(dt, this.blade());
     // A heavy blow takes him off his feet almost at once, or the push would come as a late yank.
     if (fighter.state === 'dead' && fighter.time >= RAGDOLL.after * (fighter.heavyBlow ? 0.25 : 1)) this.fall();
   }
@@ -226,6 +232,15 @@ export class Body {
         if (places) bone.position.lerp(place.fromArray(places.evaluate(at)), part);
       }
     }
+  }
+
+  /** From the hand to the tip in the world, while the weapon cuts. */
+  private blade(): [Vector3, Vector3] | undefined {
+    const { fighter } = this;
+    if (fighter.attackPhase !== 'active') return;
+    this.hand.updateWorldMatrix(true, false);
+    const { start, end } = HITBOXES[fighter.weapon];
+    return [new Vector3(...start).applyMatrix4(this.hand.matrixWorld), new Vector3(...end).applyMatrix4(this.hand.matrixWorld)];
   }
 
   /** Puts new blood on the body and the weapon. A fighter that is clean again loses it little by little: whoever sits at a fire is in sight. */

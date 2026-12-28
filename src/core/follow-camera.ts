@@ -11,7 +11,6 @@ export class FollowCamera {
   readonly camera = new PerspectiveCamera(CAMERA.fov, 1, 0.1, 2000);
   yaw = Math.PI; // behind a freshly spawned character, which faces +Z
   private pitch = 0.3;
-  private shakeAmount = 0;
   private recenterYaw?: number;
   private physics: RAPIER.World;
 
@@ -36,10 +35,6 @@ export class FollowCamera {
     this.recenterYaw = Math.atan2(-direction.x, -direction.z);
   }
 
-  shake(amount: number): void {
-    this.shakeAmount = amount;
-  }
-
   follow(dt: number, feet: Vector3, lockedOn?: Vector3): void {
     if (lockedOn) {
       this.recenter(lockedOn.clone().sub(feet));
@@ -55,9 +50,5 @@ export class FollowCamera {
     const distance = Math.max(castBall(this.physics, target, back, CAMERA.wallMargin, CAMERA.distance), 0.3);
     this.camera.position.copy(target).addScaledVector(back, distance);
     this.camera.lookAt(target);
-
-    this.shakeAmount = MathUtils.damp(this.shakeAmount, 0, 12, dt);
-    this.camera.position.x += MathUtils.randFloatSpread(this.shakeAmount);
-    this.camera.position.y += MathUtils.randFloatSpread(this.shakeAmount);
   }
 }

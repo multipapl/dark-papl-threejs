@@ -15,7 +15,7 @@ export const BEACON = {
   sootSize: 1.56, sootY: 0.014, poolSize: 5.2, farHaloMinPx: 22, farHaloLift: 0.18,
   fireFile: 'beacon-fire.webp', fireCols: 8, fireRows: 8, fireFrames: 64, fireFps: 24,
   firePos: [0, 0.28, 0] as Vector3Tuple, fireWidth: 1.12, fireAspect: 1.18, fireGain: 0.96,
-  sparkCount: 12, sparkHeight: 1.75, flareDecay: 0.76, calmStrength: 0.18,
+  sparkCount: 34, flareDecay: 0.76, calmStrength: 0.18,
 };
 
 export type BeaconVisual = {
@@ -82,32 +82,34 @@ function makeFireMat(phase: number): ShaderMaterial {
   return mat;
 }
 
+/** Embers: some go out over the coals, some are carried off by the wind. Where one is follows from its age alone. */
 function makeSparks() {
-  const n = BEACON.sparkCount, pos = new Float32Array(n * 3), alpha = new Float32Array(n);
-  const life = Float32Array.from({ length: n }, (_, i) => i / n);
-  const speed = Float32Array.from({ length: n }, (_, i) => 0.24 + ((i * 37) % 10) * 0.024);
-  const geo = new BufferGeometry();
-  const posAttr = new BufferAttribute(pos, 3), alphaAttr = new BufferAttribute(alpha, 1);
-  geo.setAttribute('position', posAttr); geo.setAttribute('aAlpha', alphaAttr);
+  const geo = new BufferGeometry().setAttribute('position', new BufferAttribute(Float32Array.from({ length: BEACON.sparkCount * 3 }, () => Math.random()), 3));
   const mat = new ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: AdditiveBlending,
-    uniforms: { uStrength: { value: 1 } },
-    vertexShader: `attribute float aAlpha; varying float vAlpha; void main() { vAlpha = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(10.0 / max(-mv.z, 0.5), 1.5, 4.5); }`,
-    fragmentShader: `uniform float uStrength; varying float vAlpha; void main() { float a = smoothstep(1.0, 0.15, length(gl_PointCoord - 0.5) * 2.0) * vAlpha * uStrength; if (a < 0.01) discard; gl_FragColor = vec4(vec3(1.0, 0.56, 0.16) * a, a); }`,
+    uniforms: { uStrength: { value: 1 }, uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying float vAlpha, vHeat;
+      void main() {
+        float turn = uTime * (0.16 + 0.2 * position.x) + position.y * 7.0, t = fract(turn);
+        vec3 chance = fract(sin((position + floor(turn) * 0.137) * vec3(127.1, 311.7, 74.7)) * 43758.5); // another way every time
+        float high = pow(chance.x, 2.0) * 3.2 + 0.9, a = chance.y * 6.2832;
+        vec3 at = vec3(cos(a), 0.0, sin(a)) * 0.3 * sqrt(chance.z);
+        at.y = ${(BEACON.firePos[1] + 0.12).toFixed(2)} + high * (1.0 - pow(1.0 - t, 1.6));
+        at.xz += t * t * high * vec2(0.42, 0.2); // the wind
+        at += sin(t * high * vec3(5.0, 3.0, 4.3) + chance * 6.28) * vec3(0.13, 0.05, 0.13) * t;
+        vHeat = 1.0 - t;
+        vAlpha = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.55, 1.0, t)) * (0.65 + 0.35 * sin(uTime * 21.0 + chance.z * 40.0));
+        vec4 mv = modelViewMatrix * vec4(at, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp((26.0 + 24.0 * chance.y) / max(-mv.z, 0.5), 2.5, 14.0);
+      }`,
+    fragmentShader: `uniform float uStrength; varying float vAlpha, vHeat; void main() { float a = smoothstep(1.0, 0.15, length(gl_PointCoord - 0.5) * 2.0) * vAlpha * uStrength; if (a < 0.01) discard; gl_FragColor = vec4(mix(vec3(0.95, 0.25, 0.05), vec3(1.0, 0.66, 0.26), vHeat) * 1.6, a); }`,
   });
   const points = new Points(geo, mat);
   points.frustumCulled = false;
-  const step = (dt: number, mul: number) => {
-    for (let i = 0; i < n; i++) {
-      const t = (life[i] = (life[i] + dt * speed[i] * mul) % 1);
-      const a = i * 2.399 + t * 2.4, r = (0.12 + ((i * 19) % 10) * 0.032) * (0.7 + t * 1.2);
-      pos.set([Math.cos(a) * r, BEACON.firePos[1] + 0.18 + Math.pow(t, 0.88) * BEACON.sparkHeight, Math.sin(a) * r], i * 3);
-      alpha[i] = Math.sin(t * Math.PI);
-    }
-    posAttr.needsUpdate = alphaAttr.needsUpdate = true;
-  };
-  step(0, 1);
-  return { points, mat, step };
+  return { points, mat, step: (dt: number, mul: number) => void (mat.uniforms.uTime.value = (mat.uniforms.uTime.value + dt * mul) % 3600) };
 }
 
 /** A brazier loaded from `public/assets/props/beacon.glb` with a looping fire flipbook. */

@@ -26,6 +26,11 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | A swing that is not taken back | Trade blows: hit a sentry when its blade is all but coming, the swing still lands and it reels after. The same for you |
 | Hit reactions | Get hit from the front, the side or behind: each reads differently, a heavy blow pushes further |
 | Blood | Cut a sentry: blood flies the way the blade went and stays on the floor and the walls where it lands, on the body where it was hit, a few drops on you, and more on the blade with every hit. A pool grows under the dead. It dries and turns brown. A rest or a death takes all of it, in the mist. Sparks when a shield or a parry stops a blow. How much blood: IMPACT on the debug panel |
+| Dust | Roll, sprint, step back, jump off a ledge, kill somebody: pale dust goes up where the feet or the body meet the floor. How much: EFFECTS on the debug panel |
+| A blade on stone | Swing at a wall: sparks, chips, dust and a scrape that stays until a rest. A sword cuts a thin line, the maul leaves a wide one. The swing itself is not changed, enemies do it too |
+| Smear of a blade | Swing in front of something dark: the metal is smeared over the last moment of its way, only while it cuts and only when it is fast. EFFECTS on the debug panel |
+| Tonic light | Drink: warmth goes once through the body, from the throat to the feet, and a few lights rise |
+| Living air | Stand where the sun comes in: specks hang in its light. The fire throws embers that the wind carries off. EFFECTS on the debug panel |
 | Lock-on | Lock, then flick the right stick to change the target |
 | Enemies | They see you in front of them at 9 m. Behind their back they only hear you, by your speed: a run at 3.5 m, a sprint at 5.7 m, a walk at 1.3 m, standing not at all. Never through a wall. They follow you round corners and up stairs, and go home if they lose you |
 | Enemies with other gear | A maul: by the stairs of the workshop. An axe and shards: above them, and at the corner of the high bridge |

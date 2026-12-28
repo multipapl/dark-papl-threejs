@@ -434,6 +434,7 @@ export class Picture {
     const { uniforms } = this.work.material as ShaderMaterial;
     uniforms.toClip.value.copy(camera.projectionMatrix);
     uniforms.toClipBefore.value.multiplyMatrices(this.toClipBefore, camera.matrixWorld);
+    SKY_COVER.sunShine.value.setFromColor(sun.color).multiplyScalar(sun.intensity / Math.PI);
     uniforms.sunLight.value.setFromColor(sun.color).multiplyScalar(sun.intensity * PICTURE.shafts / (4 * Math.PI));
     uniforms.scale.value = camera.projectionMatrix.elements[5] / 2;
     // Seen from above, the haze would fill the pits with grey: it is there for whoever is down in it.

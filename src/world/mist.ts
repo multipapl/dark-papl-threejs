@@ -17,6 +17,9 @@ export type Mist = {
 };
 
 /** Soft random heaps that repeat without a seam. */
+export const getNoise = () => (noise ??= makeNoise());
+let noise: Data3DTexture | undefined;
+
 function makeNoise(): Data3DTexture {
   const size = 32;
   const texture = new Data3DTexture(Uint8Array.from({ length: size ** 3 }, () => Math.random() * 256), size, size, size);
@@ -84,7 +87,7 @@ const FRAGMENT = /* glsl */ `
 /** Mist that a place breathes out: it rolls outwards, hides a change of the world, and clears outwards after itself. */
 export function createMist(scene: Scene): Mist {
   const uniforms = {
-    ...SCREEN, noise: { value: makeNoise() }, around: { value: new Vector3() }, fire: { value: new Vector3() },
+    ...SCREEN, noise: { value: getNoise() }, around: { value: new Vector3() }, fire: { value: new Vector3() },
     ...Object.fromEntries(['front', 'back', 'free', 'thick', 'whole', 'turn', 'wide', 'glow', 'time'].map((name) => [name, { value: 1 }])),
   } as Record<string, { value: any }>;
   const mesh = new Mesh(

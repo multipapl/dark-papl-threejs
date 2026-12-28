@@ -137,6 +137,7 @@ export class Body {
     const { fighter } = this;
     if (fighter.weapon !== this.weapon) {
       this.weapon = fighter.weapon;
+      this.hand.traverse((part) => ((part as Mesh).material as MeshStandardMaterial | undefined)?.dispose()); // its own copies, see `take`
       this.hand.clear().add(this.take(this.weapon));
     }
 

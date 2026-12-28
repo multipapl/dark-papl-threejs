@@ -14,12 +14,12 @@ export class Projectiles {
   private list: Projectile[] = [];
   private scene: Scene;
   private physics: RAPIER.World;
-  private geometry = new OctahedronGeometry(0.07).scale(1, 1, 3.5);
-  private material = new MeshStandardMaterial({ color: 0xcfd6dc, roughness: 0.3, metalness: 0.8 });
+  readonly shard = new Mesh(new OctahedronGeometry(0.07).scale(1, 1, 3.5), new MeshStandardMaterial({ color: 0xcfd6dc, roughness: 0.3, metalness: 0.8 })); // the one to copy
 
   constructor(scene: Scene, physics: RAPIER.World) {
     this.scene = scene;
     this.physics = physics;
+    this.shard.castShadow = true;
   }
 
   /** Where everything is on the screen now. */
@@ -38,8 +38,7 @@ export class Projectiles {
       direction.y += 0.5 * SHARD.drop * (direction.length() / SHARD.speed) ** 2; // aim above by what it falls
       direction.normalize();
     }
-    const mesh = new Mesh(this.geometry, this.material);
-    mesh.castShadow = true;
+    const mesh = this.shard.clone();
     this.scene.add(mesh);
     this.list.push({ owner, mesh, position: from, previous: from.clone(), velocity: direction.multiplyScalar(SHARD.speed), age: 0 });
   }

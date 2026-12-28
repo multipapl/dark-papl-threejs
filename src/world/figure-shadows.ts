@@ -3,7 +3,7 @@ import {
   type Object3D, type PointLight, type Texture, type WebGLRenderer,
 } from 'three';
 import { SHADOWS } from '../config.ts';
-import { Painter } from './painter.ts';
+import { Painter, standIn } from './painter.ts';
 import { edges, LAMPS, Layers, makeCells, makePack, paintDepth, type Patches, PLACE, SCREEN, sizeOf, SOFTER, turnTo } from './shadow-maps.ts';
 
 /**
@@ -203,6 +203,11 @@ export class Figures {
     this.boxes.geometry.index = box.index;
     this.boxes.geometry.setAttribute('position', box.attributes.position);
     this.boxes.frustumCulled = false;
+  }
+
+  /** To compile its shaders ahead. */
+  get standIns(): Mesh[] {
+    return [...this.painter.standIns, ...[this.packOf, this.cellsOf, this.shade].map(standIn)];
   }
 
   /** `along` is the way of the sun, `sees` whether a lamp gets past the level to a place, `rough` what the level leaves open at every second pixel. The result goes into `open`. */

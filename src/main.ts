@@ -16,6 +16,7 @@ import { createHud } from './ui/hud.ts';
 import { loadLevel } from './world/blender-level.ts';
 import { Environment } from './world/environment.ts';
 import { createLevel } from './world/level.ts';
+import { createPickup } from './world/pickup.ts';
 
 const renderer = new WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = true;
@@ -84,5 +85,11 @@ function render(alpha: number, frameTime: number) {
   hint.hidden = input.active;
   environment.render(view.camera, frameTime);
 }
+
+await Promise.all(level.beacons.map(({ visual }) => visual?.loaded));
+for (const body of bodies) body.update(0); // takes the weapon in hand
+// These two pickups are never thrown away, so the shaders stay also when there is no pickup left in the level.
+const pickups = [{ weapon: 'sword' } as const, { consumable: 'shard', count: 1 } as const].map((loot) => createPickup(new Scene(), [0, 0, 0], loot).mesh);
+await environment.compile(view.camera, [...Object.values(models?.weapons ?? {}), game.projectiles.shard, ...pickups]);
 
 renderer.setAnimationLoop(createLoop((dt) => game.step(dt), render));

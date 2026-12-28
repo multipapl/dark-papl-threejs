@@ -5,7 +5,7 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SHADOWS } from '../config.ts';
 import { Figures } from './figure-shadows.ts';
-import { Painter } from './painter.ts';
+import { Painter, standIn } from './painter.ts';
 import { edges, LAMPS, Layers, makeCells, makePack, paintDepth, Patches, PLACE, SCREEN, sizeOf, SOFTER, turnTo, WHOLE } from './shadow-maps.ts';
 
 /**
@@ -364,6 +364,12 @@ export class Shadows {
     const { maps, finer } = this.cellsOf.uniforms;
     maps.value = this.maps.texture;
     finer.value = this.before.texture;
+  }
+
+  /** To compile its shaders ahead. */
+  get standIns(): Mesh[] {
+    const quads = this.shades.flatMap(({ quads }) => quads.map(({ material }) => material));
+    return [...this.painter.standIns, ...[this.packSun, this.packLamp, this.cellsOf, ...quads].map(standIn), ...this.figures.standIns];
   }
 
   /** Whatever casts a shadow by now belongs to the level: it is drawn once, and again when it has moved. */

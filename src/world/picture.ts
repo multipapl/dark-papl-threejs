@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { PICTURE } from '../config.ts';
-import { Painter } from './painter.ts';
+import { Painter, standIn } from './painter.ts';
 import { PLACE, SCREEN } from './shadow-maps.ts';
 import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
 import { PROBES, SKY_COVER } from './sky-cover.ts';
@@ -385,6 +385,15 @@ export class Picture {
 
   constructor() {
     Object.assign(this.solid.textures[1], { format: RedFormat, type: FloatType }); // half floats are too rough for metres
+  }
+
+  /** To compile its shaders ahead: of what is drawn into textures, and of what goes right onto the screen. */
+  get standIns(): { inside: Mesh[]; onScreen: Mesh[] } {
+    const { keep, work, thin, look_, around_, soften, pick, blur } = this;
+    return {
+      inside: [...this.paint.standIns, ...[keep, work, thin, look_, around_, soften, pick, blur].map(({ material }) => standIn(material))],
+      onScreen: [...this.behind.standIns, standIn(this.glow.material)],
+    };
   }
 
   /** Draws how far everything solid is and which way it faces, for `SCREEN`. */

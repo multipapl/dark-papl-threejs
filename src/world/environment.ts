@@ -1,5 +1,6 @@
 import {
   BackSide,
+  Camera,
   Color,
   DirectionalLight,
   Fog,
@@ -11,9 +12,10 @@ import {
   ShaderMaterial,
   SphereGeometry,
   Vector3,
+  WebGLRenderTarget,
+  type Object3D,
   type PerspectiveCamera,
   type WebGLRenderer,
-  type WebGLRenderTarget,
 } from 'three';
 import { PICTURE, SKY, SUN } from '../config.ts';
 import { BounceLight } from './bounce-light.ts';
@@ -106,6 +108,22 @@ export class Environment {
   addLevel(): void {
     this.bounce = new BounceLight(this.scene, this.renderer, this.sun);
     this.shadows.settle(this.scene, joinStills(this.scene));
+  }
+
+  /**
+   * Has the shaders ready before the first frame, all of them compiled side by side. Without it the game stands still whenever something is seen for
+   * the first time, for a second and more. `later` is what may come into the scene while the game runs.
+   */
+  async compile(camera: PerspectiveCamera, later: Object3D[]): Promise<void> {
+    const { renderer, scene } = this;
+    const { inside, onScreen } = this.picture.standIns;
+    const passes = (parts: Mesh[]) => renderer.compileAsync(new Scene().add(...parts), new Camera());
+    const target = new WebGLRenderTarget(1, 1);
+    renderer.setRenderTarget(target); // three.js has one shader for a texture and another for the screen
+    const intoTextures = passes([...inside, ...this.shadows.standIns]);
+    renderer.setRenderTarget(null);
+    await Promise.all([intoTextures, passes(onScreen), renderer.compileAsync(scene, camera), ...later.map((thing) => renderer.compileAsync(thing, camera, scene))]);
+    target.dispose();
   }
 
   render(camera: PerspectiveCamera, frameTime: number): void {

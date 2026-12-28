@@ -16,7 +16,7 @@ import {
   type WebGLRenderTarget,
 } from 'three';
 import { PICTURE, SKY, SUN } from '../config.ts';
-import { BounceLight } from './bounce-light.ts';
+import { BounceLight, joinStills } from './bounce-light.ts';
 import { Picture, SOLID } from './picture.ts';
 import { CLEAR_AIR, SKY_COVER } from './sky-cover.ts';
 
@@ -107,8 +107,9 @@ export class Environment {
     target.position.copy(position);
   }
 
-  /** Starts to measure how the light bounces in the level, which has to stand in the scene, and nobody else yet. */
+  /** Takes in the level, which has to stand in the scene, and nobody else yet. Without baked light it starts to measure how the light bounces. */
   addBounce(): void {
+    if (SKY_COVER.baked.value) return void joinStills(this.scene);
     this.bounce = new BounceLight(this.scene, this.sky, this.sun);
     this.bounce.step(this.renderer);
   }
@@ -127,6 +128,7 @@ export class Environment {
     if (PICTURE.on) this.picture.render(this.renderer, this.scene, camera, this.sun);
     else {
       Object.assign(SKY_COVER.air, CLEAR_AIR);
+      SKY_COVER.mirror.value = null;
       this.renderer.render(this.scene, camera);
     }
   }

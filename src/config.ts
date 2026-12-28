@@ -177,7 +177,7 @@ export const SUN = {
   azimuth: 2.4,
   color: 0xc4dcdc,
   intensity: 3, // a weak daylight through the clouds
-  ambient: 7, // strength of the light coming from the sky, which is dim
+  ambient: 5, // strength of the light coming from the sky, which is dim
   indoor: 0.42, // the part of it that reaches under a roof
 };
 
@@ -196,7 +196,7 @@ export const SKY = {
 /** Bounced light, contact shadows and lit haze. Without `on` the picture is the plain one, to compare. */
 export const PICTURE = {
   on: true,
-  brighter: 1.4, // times SKY.exposure
+  brighter: 1.5, // times SKY.exposure
   darkest: 0.45, // the part of the plain sky light that is left in the darkest corner
   contact: 0.45, // how dark it gets where things meet
   contactSize: 1, // metres

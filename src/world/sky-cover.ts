@@ -2,10 +2,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Data3DTexture, DataTexture, LinearFilter, MeshStandardMaterial, RedFormat, ShaderChunk, Vector3, type Box3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 
 /**
- * How much of the sky reaches each place, so rooms and the undercroft are darker than the yard. A volume worked
+ * For a level without baked light. How much of the sky reaches each place, so rooms and the undercroft are darker than the yard. A volume worked
  * out once from what stands overhead; every standard material takes its ambient light and fog from it.
- * shortcut: the sky is looked for straight up only, so a wall's shadow and a door's light are just a soft edge.
- * Bake light in Blender when the level gets its art.
+ * shortcut: the sky is looked for straight up only, so a wall's shadow and a door's light are just a soft edge. Bake the level.
  */
 const CELL = 0.5; // metres, across
 const LAYER = 1; // metres, up
@@ -28,6 +27,12 @@ export const SKY_COVER = {
   skyCover: { value: volume(new Uint8Array([255]), 1, 1, 1) }, // open everywhere until a level is measured
   coverFrom: { value: new Vector3() },
   coverSize: { value: new Vector3(1, 1, 1) },
+  // Written by `loadBakedLight`.
+  baked: { value: false }, // the level has a light map, and none of what `measureSkyCover` and `BounceLight` measure is used
+  probes: { value: null as Data3DTexture | null }, // the light from +x -x +y -y +z -z and all around, one after another along z
+  probesFrom: { value: new Vector3() },
+  probesCells: { value: new Vector3(1, 1, 1) }, // each of them a metre
+  openSky: { value: 1 }, // the blue of the light all around high above everything
   // Written by `BounceLight`.
   bounceOn: { value: 0 }, // 0..1, takes the place of the plain light from the sky
   bounceFloor: { value: 0 }, // the part of that plain light that stays everywhere, so no corner is black
@@ -38,6 +43,7 @@ export const SKY_COVER = {
   // Written by `Picture`.
   air: { ...CLEAR_AIR }, // the light in the haze, and in alpha the open part of the sky
   airDepth: { ...CLEAR_AIR },
+  mirror: { value: null as Texture | null }, // what a smooth floor mirrors, times how sure that is, which is in alpha
   airRange: { value: new Vector3(1, 0, 1) }, // turns what is in airDepth into metres
   rim: { value: new Color(0) }, // the light on the edges of figures
   coverDark: { value: 1 }, // the part of the ambient light that reaches a covered place
@@ -97,6 +103,37 @@ const SHADOWS = ShaderChunk.shadowmap_pars_fragment.replace(
   for (int i = 0; i < 9; i++) shadow += texture(shadowMap, vec3(shadowCoord.xy + (vec2(i % 3, i / 3) - 1.0) * 0.7 * radius, shadowCoord.z)) / 9.0;`,
 );
 
+/** Light in the air of a baked level. The side is 0 to 5, 6 is their average. */
+export const PROBES = `
+  uniform highp sampler3D probes;
+  uniform vec3 probesFrom, probesCells;
+  vec3 probeSide(vec3 at, float side) {
+    vec3 cell = clamp(at - probesFrom, vec3(0.5), probesCells - 0.5);
+    return textureLod(probes, vec3(cell.xy, cell.z + side * probesCells.z) / vec3(probesCells.xy, probesCells.z * 7.0), 0.0).rgb;
+  }
+  vec3 probeLight(vec3 at, vec3 way) {
+    vec3 part = way * way;
+    return part.x * probeSide(at, way.x > 0.0 ? 0.0 : 1.0) + part.y * probeSide(at, way.y > 0.0 ? 2.0 : 3.0) + part.z * probeSide(at, way.z > 0.0 ? 4.0 : 5.0);
+  }`;
+
+// A figure keeps the reflections of the sky, as strong as the light that comes from there. Stone is too rough to show more than that light.
+const BAKED_LIGHT = `
+  vec4 seen, aired = airAt(seen);
+  vec3 upright = inverseTransformDirection(geometryNormal, viewMatrix), mirrored = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+  #ifdef USE_LIGHTMAP
+    irradiance = texture2D(lightMap, vLightMapUv).rgb;
+    float smooth_ = 1.0 - smoothstep(0.35, 0.8, material.roughness);
+    radiance = seen.rgb * smooth_;
+    if (seen.a * smooth_ < 0.99) radiance += probeLight(vCovered + upright * 0.6, mirrored) * RECIPROCAL_PI * (1.0 - seen.a * smooth_);
+  #else
+    #include <lights_fragment_maps>
+    irradiance = probeLight(vCovered + upright * 0.3, upright);
+    radiance *= probeLight(vCovered + upright * 0.3, mirrored) / max(getIBLIrradiance(reflect(-geometryViewDir, geometryNormal)), vec3(0.01));
+  #endif
+  float underSky = min(probeSide(vCovered, 6.0).b / openSky, 1.0);
+  irradiance *= aired.a;
+  radiance *= aired.a;`;
+
 export function shelter(shader: WebGLProgramParametersWithUniforms): void {
   Object.assign(shader.uniforms, SKY_COVER);
   shader.vertexShader = shader.vertexShader
@@ -112,17 +149,21 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
       uniform vec3 coverFrom;
       uniform vec3 coverSize;
       uniform float coverDark;
+      uniform float openSky;
+      ${PROBES}
       uniform float bounceOn;
       uniform float bounceFloor;
       uniform sampler2D air;
+      uniform sampler2D mirror;
       uniform highp sampler2D airDepth;
       uniform vec3 airRange;
       uniform vec3 rim;
       // Half the size of the screen: of the four texels around, those that lie as deep as this place count.
-      vec4 airAt() {
+      vec4 airAt(out vec4 mirrorHere) {
         vec2 at = gl_FragCoord.xy * 0.5 - 0.5, part = fract(at);
         ivec2 corner = ivec2(floor(at)), last = textureSize(air, 0) - 1;
         vec4 sum = vec4(0.0);
+        mirrorHere = vec4(0.0);
         float weights = 0.0;
         for (int i = 0; i < 4; i++) {
           ivec2 side = ivec2(i & 1, i >> 1), texel = clamp(corner + side, ivec2(0), last);
@@ -130,15 +171,17 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
           vec2 near = mix(1.0 - part, part, vec2(side));
           float weight = (near.x * near.y + 0.01) / (0.02 + abs(deep / vViewPosition.z - 1.0));
           sum += texelFetch(air, texel, 0) * weight;
+          mirrorHere += texelFetch(mirror, texel, 0) * weight;
           weights += weight;
         }
+        mirrorHere /= weights;
         return sum / weights;
       }`,
     )
     // Read a little out of the surface, or a wall would be under its own top.
     .replace(
       '#include <lights_fragment_maps>',
-      `#if NUM_LIGHT_PROBE_GRIDS > 0
+      SKY_COVER.baked.value ? BAKED_LIGHT : `#if NUM_LIGHT_PROBE_GRIDS > 0
         vec3 bounced = irradiance;
         irradiance = vec3(0.0);
       #endif
@@ -153,7 +196,7 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
         irradiance *= underSky;
       #endif
       radiance *= underSky;
-      vec4 aired = airAt();
+      vec4 seen, aired = airAt(seen);
       irradiance *= aired.a;
       radiance *= aired.a;`,
     )

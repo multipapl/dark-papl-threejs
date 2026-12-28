@@ -1,6 +1,6 @@
 import {
   BackSide, BoxGeometry, CustomBlending, GLSL3, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, SkinnedMesh, SrcAlphaFactor, SrcColorFactor, Vector3, Vector4, ZeroFactor, Camera, Frustum, Sphere,
-  type Object3D, type PointLight, type WebGLRenderer,
+  type Object3D, type PointLight, type Texture, type WebGLRenderer,
 } from 'three';
 import { SHADOWS } from '../config.ts';
 import { Painter } from './painter.ts';
@@ -30,6 +30,7 @@ const FRAGMENT = /* glsl */ `
   uniform mat4 turns[${TILES}]; // from the world to: right, up and away as the light sees it, from the middle of the map or from the lamp
   uniform vec4 shapes[${TILES}]; // half of its width in metres, or the tangent of half its angle, where its depth begins and ends, its texels
   uniform vec4 lights[${TILES}]; // where it lies in the atlas, which light, how large that is
+  uniform highp usampler2D roughMap; // what the still parts leave open at every second pixel
   flat in int tile;
   ${[0, 1, 2, 3].map((i) => `layout(location = ${i}) out highp vec4 open${i};`).join('\n  ')}
 
@@ -45,6 +46,11 @@ const FRAGMENT = /* glsl */ `
     if (past < 0.0) discard;
     vec2 aside = abs(q.xy) / (sun ? 1.0 : q.z);
     if (max(aside.x, aside.y) > shape.x + (sun ? light.w * past : light.w / shape.y)) discard;
+    // Nothing to hide where the level is in the way of the light, which is so for most of the lamps.
+    ivec2 last = textureSize(roughMap, 0) - 1;
+    uint lit = 0u;
+    for (int i = 0; i < 4; i++) lit |= texelFetch(roughMap, min(at / 2 + ivec2(i & 1, i >> 1), last), 0)[slot >> 2];
+    if ((lit >> uint((slot & 3) * 8) & 255u) == 0u) discard;
     vec3 n = mat3(turns[tile]) * (mat3(toWorld) * texelFetch(facingMap, at, 0).xyz);
     if (sun ? n.z > AWAY : dot(q, n) > AWAY * length(q)) discard; // the shadows of what stands still have made it dark
 
@@ -152,6 +158,7 @@ export class Figures {
     blendDstAlpha: SrcAlphaFactor,
     uniforms: {
       ...SCREEN,
+      roughMap: { value: null as Texture | null },
       shadowMaps: { value: null },
       shadowCells: { value: null },
       turns: { value: Array.from({ length: TILES }, () => new Matrix4()) },
@@ -186,17 +193,25 @@ export class Figures {
     this.boxes.frustumCulled = false;
   }
 
-  /** `along` is the way of the sun. The result goes into `open`. */
-  render(parts: Mesh[], lamps: PointLight[], camera: PerspectiveCamera, along: Vector3, open: Layers): void {
-    const { renderer, tiles } = this;
+  /** `along` is the way of the sun, `sees` whether a lamp gets past the level to a place, `rough` what the level leaves open at every second pixel. The result goes into `open`. */
+  render(parts: Mesh[], lamps: PointLight[], camera: PerspectiveCamera, along: Vector3, sees: (lamp: PointLight, point: Vector3) => boolean, rough: Texture, open: Layers): void {
+    this.shade.uniforms.roughMap.value = rough;
+    const { tiles } = this;
     for (const tile of tiles.values()) tile.seen = false;
-    const wanted = this.want(parts, lamps, camera, along);
+    const wanted = this.want(parts, lamps, camera, along, sees);
     for (const [key, tile] of tiles) if (!tile.seen) tiles.delete(key);
     if (!wanted.length) return;
+    this.draw(wanted);
+    this.shade.uniforms.toScreen.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.throw_(wanted.length, open);
+  }
 
+  /** Draws their maps. */
+  private draw(wanted: Wanted[]): void {
+    const { renderer } = this;
     this.work.aim();
     renderer.clear(false, true, false);
-    const { turns, shapes, lights, reaches, toScreen } = this.shade.uniforms;
+    const { turns, shapes, lights, reaches } = this.shade.uniforms;
     const corners = layOut(wanted.map(({ tile }) => tile.size), ATLAS);
     wanted.forEach(({ tile: { turn, half, size, middle }, parts, slot, at, near, far, reach, light }, i) => {
       const sun = slot === LAMPS;
@@ -228,15 +243,17 @@ export class Figures {
       this.cells.aim({ size });
       this.patches.paint(renderer, this.cellsOf, patches);
     }
+  }
 
-    toScreen.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    (this.boxes.geometry as InstancedBufferGeometry).instanceCount = wanted.length;
+  /** Works out the shadows behind them: a box over the screen for each, as far as it can reach. */
+  private throw_(count: number, open: Layers): void {
+    (this.boxes.geometry as InstancedBufferGeometry).instanceCount = count;
     open.aim();
-    renderer.render(this.stage, this.eye);
+    this.renderer.render(this.stage, this.eye);
   }
 
   /** Which figure needs a map for which light, the largest first. */
-  private want(parts: Mesh[], lamps: PointLight[], camera: PerspectiveCamera, along: Vector3): Wanted[] {
+  private want(parts: Mesh[], lamps: PointLight[], camera: PerspectiveCamera, along: Vector3, sees: (lamp: PointLight, point: Vector3) => boolean): Wanted[] {
     const figures = new Map<Object3D, Mesh[]>();
     for (const part of parts) {
       let root: Object3D = part;
@@ -250,7 +267,9 @@ export class Figures {
     const wanted: Wanted[] = [];
     for (const [root, own] of figures) {
       const low = new Vector3(Infinity, Infinity, Infinity), high = low.clone().negate();
+      const points: Vector3[] = [];
       outline(own, new Vector3(), new Quaternion(), (x, y, away, more) => {
+        points.push(new Vector3(x, y, -away));
         low.min(place.set(x - more, y - more, -away - more));
         high.max(place.set(x + more, y + more, -away + more));
       });
@@ -283,7 +302,7 @@ export class Figures {
         }
         tile.seen = true;
         // On the floor behind them the light of a lamp has spread out more.
-        const texels = (sun ? 2 * tile.half : 4 * tile.half * centre.distanceTo(at)) / (away * pixel * 0.6);
+        const texels = (sun ? 2 * tile.half : 4 * tile.half * centre.distanceTo(at)) / (away * pixel * 0.35);
         if (!(texels < tile.size * 1.2 && texels > tile.size * 0.4)) tile.size = MathUtils.clamp(MathUtils.ceilPowerOfTwo(texels), SMALLEST, LARGEST);
         wanted.push({ tile, parts: own, slot, at, near: size!.near, far: size!.far, reach, light, away });
       };
@@ -291,7 +310,7 @@ export class Figures {
       add(LAMPS, centre, SUN_REACH, Math.tan(SHADOWS.sunSize / 2) * SOFTER);
       lamps.forEach((lamp, slot) => {
         const at = lamp.getWorldPosition(new Vector3());
-        if (centre.distanceTo(at) - radius < lamp.distance) add(slot, at, lamp.distance, sizeOf(lamp));
+        if (centre.distanceTo(at) - radius < lamp.distance && points.some((point, i) => i % 3 === 0 && sees(lamp, point))) add(slot, at, lamp.distance, sizeOf(lamp));
       });
     }
     // Whoever is farthest away gets a smaller map when there is no more room, and none if that does not help.

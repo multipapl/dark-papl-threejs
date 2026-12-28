@@ -29,6 +29,8 @@ const CELL = 8; // texels
 const REACH = 4; // texels an edge is softened over at most, half a cell; one map further there are half as many
 const LEVELS = 7;
 const SIZES = 5; // of a lamp's sides, each half of the one before
+const SMALLER = 8; // the size of a lamp's map that the processor looks into: one texel of so many
+const SMALL = FACE / SMALLER;
 const LAYERS = LEVELS + LAMPS;
 const STEP = 288; // texels a level of the sun moves by at once, a whole number of cells of the next level too
 const INSIDE = SIDE / 2 - STEP / 2 - CELL; // texels from the player to where a level surely ends
@@ -337,7 +339,7 @@ export class Shadows {
   private lampEye = new PerspectiveCamera(MathUtils.radToDeg(2 * Math.atan(WIDER)), 1, NEAR, 16);
   private stills = new Map<Object3D, Still>();
   private fixed = new Set<Object3D>();
-  private drawn = new Map<PointLight, Vector3>(); // lamps whose layer is good, and where they were
+  private drawn = new Map<PointLight, { at: Vector3; depths?: Uint16Array }>(); // lamps whose layer is good, where they were, and what they see, once it is known
   private sunDrawn = Array.from({ length: LEVELS }, () => new Vector4(NaN)); // and levels of the sun
   private sunWay = new Vector3();
   private range = [new Vector2(-90, 180), new Vector2(-300, 600)]; // metres along the sun: of the level, and of all that is seen
@@ -375,7 +377,15 @@ export class Shadows {
     const lively = this.collect(solids);
     this.drawSun(sun, player);
     this.drawLamps(lamps);
+    this.shadeAll();
+    this.figures.render(lively, lamps.slice(0, LAMPS), camera, this.sunWay, (lamp, point) => this.sees(lamp, point), this.roughs[1].texture, this.open!);
+    renderer.setRenderTarget(null);
+    renderer.autoClear = autoClear;
+  }
 
+  /** What the still maps leave open, for the whole screen. */
+  private shadeAll(): void {
+    const { renderer } = this;
     const { width, height } = SCREEN.depthMap.value!.image as { width: number; height: number };
     if (this.open?.side !== width || this.open.height !== height) {
       this.open?.dispose();
@@ -392,9 +402,6 @@ export class Shadows {
       }
       quad.render(renderer);
     });
-    this.figures.render(lively, lamps.slice(0, LAMPS), camera, this.sunWay, this.open);
-    renderer.setRenderTarget(null);
-    renderer.autoClear = autoClear;
   }
 
   /** Into the last part of `OPEN`: how much light from all around every pixel gets. `quad` draws it as the alpha of its third target. */
@@ -436,7 +443,7 @@ export class Shadows {
   /** Something still has moved here: the maps that show it are old. */
   private forget(moved: Sphere): void {
     for (const at of this.sunDrawn) at.x = NaN;
-    for (const [lamp, at] of this.drawn) if (moved.distanceToPoint(at) < lamp.distance) this.drawn.delete(lamp);
+    for (const [lamp, { at }] of this.drawn) if (moved.distanceToPoint(at) < lamp.distance) this.drawn.delete(lamp);
   }
 
   private drawSun(sun: DirectionalLight, player: Vector3): void {
@@ -501,10 +508,10 @@ export class Shadows {
     for (let i = 0; i < count; i++) {
       const lamp = lamps[i];
       const now = lamp.getWorldPosition(new Vector3());
-      let at = drawn.get(lamp);
-      if (!at) {
-        drawn.set(lamp, (at = now.clone()));
-        lampEye.position.copy(at);
+      let known = drawn.get(lamp);
+      if (!known) {
+        drawn.set(lamp, (known = { at: now.clone() }));
+        lampEye.position.copy(now);
         lampEye.far = lamp.distance;
         lampEye.updateProjectionMatrix();
         work.aim();
@@ -516,11 +523,57 @@ export class Shadows {
           this.painter.draw(renderer, this.standing(), lampEye);
         });
         this.finishLamp(LEVELS + i);
+        this.learn(LEVELS + i, known);
       }
+      const { at } = known;
       SHADOW_MAPS.lampPlaces.value[i].set(at.x, at.y, at.z, lamp.distance);
       SHADOW_MAPS.lampDrift.value[i].set(now.x - at.x, now.y - at.y, now.z - at.z, sizeOf(lamp));
       SHADOW_MAPS.lampLayers.value[i] = LEVELS + i;
     }
+  }
+
+  /** Reads a small size of a lamp's map, without waiting for the card: some frames later it is there. */
+  private learn(layer: number, known: { depths?: Uint16Array }): void {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const [width, height] = [(3 * SMALL) / 2, SMALL];
+    const buffer = gl.createBuffer();
+    this.maps.aim({ layer });
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 8, gl.STREAM_READ);
+    gl.readPixels((FACE * 3 - (FACE * 6) / SMALLER) / 2, FACE, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+    const look = () => {
+      if (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED) return void setTimeout(look, 10);
+      gl.deleteSync(done);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+      known.depths = new Uint16Array(width * height * 4);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, known.depths);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.deleteBuffer(buffer);
+    };
+    setTimeout(look, 30);
+  }
+
+  /** Does anything of a lamp get past the level to about this place? Yes, as long as nobody knows. */
+  private sees(lamp: PointLight, point: Vector3): boolean {
+    const { at, depths } = this.drawn.get(lamp)!;
+    if (!depths) return true;
+    const { x, y, z } = place.subVectors(point, at);
+    const [a, b, c] = [x, y, z].map(Math.abs);
+    const axis = a >= b && a >= c ? 0 : b >= c ? 1 : 2;
+    const face = axis * 2 + ([x, y, z][axis] < 0 ? 1 : 0);
+    const { along, side, up } = FACES[face];
+    const ahead = place.dot(along);
+    const far = lamp.distance;
+    if (ahead <= NEAR) return true;
+    const mine = ((far / (far - NEAR)) * (1 - NEAR / ahead) - 0.002) * 65535;
+    const [u, v] = [side, up].map((way) => Math.floor(((place.dot(way) / ahead / WIDER + 1) * SMALL) / 2));
+    for (let j = v - 1; j <= v + 1; j++) for (let i = u - 1; i <= u + 1; i++) {
+      const [across, high] = [MathUtils.clamp(i, 0, SMALL - 1) + (face % 3) * SMALL, MathUtils.clamp(j, 0, SMALL - 1) + Math.floor(face / 3) * SMALL];
+      if (depths[((high >> 1) * ((3 * SMALL) / 2) + (across >> 1)) * 4 + (across & 1) + (high & 1) * 2] >= mine) return true;
+    }
+    return false;
   }
 
   /** From where it was drawn to its own layer, with the smaller sizes and the cells. */

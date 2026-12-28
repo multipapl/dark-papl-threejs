@@ -21,7 +21,8 @@ Rename one of those and the player's progress is lost. The name on the screen is
 | Body | Attribute: health | Beacon menu | `levels.body` |
 | Breath | Attribute: stamina | Beacon menu | `levels.breath` |
 | Force | Attribute: damage | Beacon menu | `levels.force` |
-| Bell Foundry | The first zone: keep, yard, workshop, gantry, tower, undercroft, high bridge, terrace, training yard | | `bell-foundry.blend` |
+| Bell Foundry | The test level, not a real location: keep, yard, workshop, gantry, tower, undercroft, high bridge, terrace, training yard | | `bell-foundry.blend` |
 | Sentry | The basic enemy | | `FIGHTERS.sentry` |
+| Hood, Charcoal, Paper | Bodies of the sentries and the dummy | | `BODY_IDS` |
 | Dummy | Training target that does not fight, white | | `FIGHTERS.dummy` |
 | "You have fallen" | Death message | Death screen | `src/ui/hud.ts` |

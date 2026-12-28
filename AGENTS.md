@@ -18,10 +18,10 @@ Nothing beyond "Current state" is designed yet. Do not build ahead: add a system
 
 ## Current state
 
-Playable in the Bell Foundry, a level blocked out in Blender without art: full melee combat, enemies, and the loop around it (earn
+Playable in the Bell Foundry, a blockout for trying things out and not a real location: full melee combat, enemies, and the loop around it (earn
 motes, die, go back for them, level up at a beacon, saved between visits), five weapons, thrown
 shards, pickups and an equipment menu. Realistic PBR weapons, paper-like placeholder characters and mostly placeholder animations. Basic
-spatial sound effects and ambience (generated takes, still to be culled).
+spatial sound effects and ambience (generated takes, many still to be redone). The numbers of weapons are placeholders, nothing is balanced yet.
 
 `docs/mechanics.md` lists every mechanic that is done. Keep it
 up to date when a mechanic is finished, with a way to try it: the owner does not want to miss things
@@ -52,6 +52,8 @@ English, only what explains something to the owner (how to try a card) is in Ukr
 - `Map.canvas` shows what the game has: characters, weapons, levels, interface, enemies, moves, key sounds, the level, with films of the real thing. It is made by
   `node tools/map/make.mjs` (under a minute): run it when any of that changed, never edit its cards by hand. Cards the owner added
   there stay, and so do the places they gave to the others.
+- The owner likes the board neat and does not want to do it by hand: after they moved cards run `node tools/board.mjs` (colours by
+  column, even gaps), and turn the how-to-try of a card in Done into a line about how it ended.
 - A card is a few lines. What needs more gets a file, shown on the board as a file card.
 - Delete nothing: what is old goes to a second board, `Archive.canvas`. No dates, priorities, tags or estimates.
 
@@ -186,6 +188,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` makes a weapon from its raw file once, then its .blend is edited by hand, `add-clip.sh`
   adds an animation to `clips.blend`.
+- `tools/board.mjs`: tidies the columns of the owner's board.
 - `tools/map/`: the visual map for the owner's vault, see The board. `stage.ts` plays the moves in a headless Chrome, `make.mjs` lays out the cards.
 - `F:/repositories/addons/dark-papl-tools`: our Blender add-on, the "Dark Papl" tab, a git repo of its own. Everything we
   add to Blender's interface goes there, one module for each panel, never into scripts inside a .blend. It uses

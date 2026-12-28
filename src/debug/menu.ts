@@ -89,7 +89,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     if (!shown()) return;
     const { player } = game;
     const now = describe(player);
-    log.add(frameTime, now.clip, player.state === 'attack' ? player.attack : player.state, player.time < lastTime && player.state !== 'free');
+    log.add(frameTime * CHEATS.timeScale, now.clip, player.state === 'attack' ? player.attack : player.state, player.time < lastTime && player.state !== 'free');
     lastTime = player.time;
     const foe = nearest();
     stats.clip = now.text;

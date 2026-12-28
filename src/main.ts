@@ -3,7 +3,7 @@ import { GameAudio } from './audio.ts';
 import { Body } from './characters/body.ts';
 import { Mannequin } from './characters/mannequin.ts';
 import { loadModels } from './characters/models.ts';
-import { CAMERA } from './config.ts';
+import { CAMERA, CHEATS } from './config.ts';
 import { FollowCamera } from './core/follow-camera.ts';
 import { Input } from './core/input.ts';
 import { createLoop } from './core/loop.ts';
@@ -68,10 +68,11 @@ function render(alpha: number, frameTime: number) {
     view.rotate(look.x * CAMERA.stickSpeed * frameTime, look.y * CAMERA.stickSpeed * frameTime);
   }
   game.render(alpha, frameTime);
-  for (const body of bodies) body.update(frameTime);
+  const gameTime = frameTime * CHEATS.timeScale; // poses and the sound of steps slow down with the rules
+  for (const body of bodies) body.update(gameTime);
   view.follow(frameTime, game.player.character.object.position, game.target?.character.object.position);
   view.camera.updateMatrixWorld(); // the HUD projects points before the renderer does this
-  audio.update(game, view.camera, frameTime);
+  audio.update(game, view.camera, gameTime);
   environment.follow(game.player.character.object.position);
   updateHitboxes();
   updateHud();

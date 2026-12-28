@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { MeshStandardMaterial, Quaternion, SkinnedMesh, Sphere, Vector3, type Mesh, type Object3D } from 'three';
+import { MathUtils, MeshStandardMaterial, Quaternion, SkinnedMesh, Sphere, Vector3, type Mesh, type Object3D } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Fighter } from '../combat/fighter.ts';
 import { CHEATS, RAGDOLL } from '../config.ts';
@@ -42,6 +42,7 @@ export class Body {
   private hips: Object3D;
   private limp = false;
   private drinking = false;
+  private presence = { value: 1 }; // how much of the light that only fighters get, see `FIGURE_LIGHT`
 
   constructor(fighter: Fighter, models: Models, id: BodyId, physics: RAPIER.World) {
     this.physics = physics;
@@ -55,8 +56,7 @@ export class Body {
         this.bones.push({ bone: part, legs: LEGS.test(part.name), from: turned(), spin: new Quaternion(), before: turned(), placeFrom: at(), drift: new Vector3(), placeBefore: at() });
       }
       if ((part as Mesh).isMesh) {
-        this.material = ((part as Mesh).material as MeshStandardMaterial).clone();
-        (part as Mesh).material = this.material;
+        this.material = this.own(part as Mesh);
         if (part instanceof SkinnedMesh) {
           part.boundingSphere = new Sphere(undefined, REACH);
           this.skins.push(part);
@@ -70,10 +70,26 @@ export class Body {
       return socket;
     };
     this.hand = hold(models.sockets.weapon);
-    this.shield = hold(models.sockets.shield).add(models.weapons.shield.clone());
+    this.shield = hold(models.sockets.shield).add(this.take('shield'));
 
     this.skeleton = readSkeleton(model); // still in the rest pose, at the origin
     fighter.character.object.add(model);
+  }
+
+  /** Gives a mesh a material of this fighter's own. */
+  private own(part: Mesh): MeshStandardMaterial {
+    const material = (part.material as MeshStandardMaterial).clone();
+    material.userData.presence = this.presence;
+    part.material = material;
+    return material;
+  }
+
+  private take(thing: WeaponId | 'shield'): Object3D {
+    const held = this.models.weapons[thing].clone();
+    held.traverse((part) => {
+      if ((part as Mesh).isMesh) this.own(part as Mesh);
+    });
+    return held;
   }
 
   update(dt: number): void {
@@ -81,6 +97,7 @@ export class Body {
     // The bounds follow the hips, or whoever is out of sight would be drawn all the same, for every side of a fire too.
     for (const skin of this.skins) skin.worldToLocal(this.hips.getWorldPosition(skin.boundingSphere!.center));
     this.glow();
+    this.presence.value = MathUtils.damp(this.presence.value, fighter.alive ? 1 : 0.35, 1.5, dt);
     if (fighter.corpse) return; // physics has the body
     if (fighter.letGo) return this.fall(); // off a blade: limp from the very pose it is in
     this.animate(dt);
@@ -120,7 +137,7 @@ export class Body {
     const { fighter } = this;
     if (fighter.weapon !== this.weapon) {
       this.weapon = fighter.weapon;
-      this.hand.clear().add(this.models.weapons[this.weapon].clone());
+      this.hand.clear().add(this.take(this.weapon));
     }
 
     this.clock += dt;

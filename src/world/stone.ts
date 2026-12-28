@@ -46,7 +46,9 @@ export function addStone(material: MeshStandardMaterial): void {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor - clamp(0.7 * cloud, -0.17, 0.17) - 0.16 * near.a - 0.12 * near.b - 0.08 * fine.b, 0.27, 1.0);`,
+        // Only floors are worn smooth in places, on a wall the glint of a lamp would lie in blotches.
+        roughnessFactor -= (clamp(0.9 * cloud, -0.18, 0.18) + 0.24 * near.a + 0.14 * near.b + 0.08 * fine.b) * (axis == 1 ? 1.0 : 0.3);
+        roughnessFactor = clamp(roughnessFactor, axis == 1 ? 0.46 : 0.55, 1.0);`,
       )
       .replace(
         '#include <normal_fragment_maps>',

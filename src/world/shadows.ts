@@ -1,10 +1,11 @@
 import {
   AlwaysDepth, BufferAttribute, Camera, DoubleSide, DynamicDrawUsage, ExternalTexture, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, PointLight, Quaternion, RGBAIntegerFormat, Scene,
   ShaderChunk, ShaderMaterial, SkinnedMesh, Sphere, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget,
-  type Box3, type DirectionalLight, type Object3D, type Texture, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
+  type Box3, type DirectionalLight, type Material, type Object3D, type Texture, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SHADOWS } from '../config.ts';
+import { Painter } from './painter.ts';
 
 /**
  * The shadows of the sun and of every lamp, in one array of depth maps. Each layer is SIDE texels wide:
@@ -35,6 +36,8 @@ const STEP = 288; // texels a level of the sun moves by at once, a whole number 
 const INSIDE = SIDE / 2 - STEP / 2 - CELL; // texels from the player to where a level surely ends
 const WIDER = 96 / 84; // a side of the cube sees a little more than its 90 degrees, so an edge can be softened across the border
 const NEAR = 0.15;
+// Whoever moves farther away than that is drawn anew in every second frame only: from this level of the sun, 9 m, and from the third nearest lamp.
+const [FAR_LEVEL, FAR_LAMP] = [2, 2];
 
 /** The six ways a lamp looks: along, and what is up. The shader has the same in `lampAt`. */
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((way) => {
@@ -62,7 +65,7 @@ export const SHADOW_MAPS = {
   lampLayers: { value: new Array<number>(LAMPS).fill(0) },
 };
 
-/** What the materials read: how much of each light every place of the screen gets, eight bits for each, the sun last. In what is left: how far that place is and which way it faces. */
+/** What the materials read: how much of each light every place of the screen gets, eight bits for each of the root of it, or a soft edge in the dark would show steps, the sun last. In what is left: how far that place is and which way it faces. */
 export const OPEN = {
   openMap: { value: null as Texture | null },
 };
@@ -183,7 +186,7 @@ const LIGHTS = /* glsl */ `
   uvec3 bytes = uvec3(0u); // what is open of each light, 255 is all
 
   void put(int slot, float open) {
-    uint value = uint(clamp(open, 0.0, 1.0) * 255.0 + 0.5) << uint((slot & 3) * 8);
+    uint value = uint(sqrt(clamp(open, 0.0, 1.0)) * 255.0 + 0.5) << uint((slot & 3) * 8);
     if (slot < 4) bytes.x |= value;
     else if (slot < 8) bytes.y |= value;
     else bytes.z |= value;
@@ -361,6 +364,9 @@ const makeShade = (rough: boolean) => new ShaderMaterial({
     }`,
 });
 
+// A lamp is not a point: right beside one three.js burns the wall to white. From a metre away on nothing changes.
+const SOFT_LIGHTS = ShaderChunk.lights_pars_begin.replace('1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( pow( lightDistance, decayExponent ) + 0.25 )');
+
 /** Puts these shadows into a standard material, in place of those of three.js. */
 export function castOn(shader: WebGLProgramParametersWithUniforms): void {
   Object.assign(shader.uniforms, OPEN);
@@ -370,7 +376,7 @@ export function castOn(shader: WebGLProgramParametersWithUniforms): void {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
     ivec2 around[4]; // the four places of the smaller picture around this one,
     float counts[4]; // and how much they count: only where this very surface goes on
-    #include <common>`).replace('#include <lights_pars_begin>', `#include <lights_pars_begin>
+    #include <common>`).replace('#include <lights_pars_begin>', `${SOFT_LIGHTS}
     uniform highp usampler2D openMap;
     vec4 open_[3];
     void lookAround() {
@@ -391,10 +397,13 @@ export function castOn(shader: WebGLProgramParametersWithUniforms): void {
         vec2 near = mix(1.0 - part, part, vec2(side));
         counts[i] = (near.x * near.y + 0.001) / (0.001 + off) * (pow(max(dot(normalize(there), facing), 0.0), 8.0) + 0.001);
         all_ += counts[i];
-        for (int k = 0; k < 3; k++) open_[k] += vec4((uvec4(four[k]) >> uvec4(0u, 8u, 16u, 24u)) & 255u) * counts[i];
+        for (int k = 0; k < 3; k++) {
+          vec4 roots = vec4((uvec4(four[k]) >> uvec4(0u, 8u, 16u, 24u)) & 255u) / 255.0;
+          open_[k] += roots * roots * counts[i];
+        }
       }
       for (int i = 0; i < 4; i++) counts[i] /= all_;
-      for (int i = 0; i < 3; i++) open_[i] /= all_ * 255.0;
+      for (int i = 0; i < 3; i++) open_[i] /= all_;
     }`).replace('#include <lights_fragment_begin>', `lookAround();\n${lights}`);
 }
 
@@ -530,6 +539,7 @@ type Mover = { part: Mesh; ball: Sphere };
 type Still = { part: Mesh; at: Matrix4; ball: Sphere; seen: boolean };
 
 const place = new Vector3();
+const thrown = new Sphere();
 
 export class Shadows {
   private renderer: WebGLRenderer;
@@ -548,13 +558,19 @@ export class Shadows {
   private shades = [new FullScreenQuad(makeShade(true)), new FullScreenQuad(makeShade(false))];
   private opens = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, internalFormat: 'RGBA32UI', depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter }));
   // Things nearer to the sun than its map begins are pressed flat onto its beginning.
-  private paint = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
+  private painter = new Painter(() => {
+    const paint = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
+    paint.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif (projectionMatrix[3][3] == 1.0) gl_Position.z = max(gl_Position.z, -1.0);');
+    };
+    return paint;
+  });
   private sunEye = new OrthographicCamera();
   private lampEye = new PerspectiveCamera(MathUtils.radToDeg(2 * Math.atan(WIDER)), 1, NEAR, 16);
-  private stage = new Scene(); // borrows the things to draw, their real parents know nothing
   private stills = new Map<Object3D, Still>();
   private fixed = new Set<Object3D>();
   private lively: Mover[] = [];
+  private turn = 0; // counts frames
   private lamps: PointLight[] = [];
   private drawn = new Map<PointLight, { layer: number; at: Vector3 }>(); // lamps whose still layer is good
   private sunDrawn = Array.from({ length: LEVELS }, () => new Vector4(NaN)); // and levels of the sun
@@ -573,11 +589,6 @@ export class Shadows {
     this.before = new Layers(gl, gl.RGBA16UI, SIDE / CELL, 1);
     renderer.resetState();
 
-    this.paint.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif (projectionMatrix[3][3] == 1.0) gl_Position.z = max(gl_Position.z, -1.0);');
-    };
-    this.stage.overrideMaterial = this.paint;
-    this.stage.matrixWorldAutoUpdate = false;
     SHADOW_MAPS.shadowMaps.value = this.maps.texture;
     SHADOW_MAPS.shadowCells.value = this.cells.texture;
     const { maps, finer } = this.cellsOf.uniforms;
@@ -594,18 +605,17 @@ export class Shadows {
   }
   private bounds?: Box3;
 
-  /** `depth` is that of the picture in half the size, and `facing` which way everything there faces. */
-  render(scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight, player: Vector3, depth: Texture, facing: Texture): void {
+  /** `solids` is what casts shadows, `depth` that of the picture in half the size, and `facing` which way everything there faces. */
+  render(solids: Mesh[], lamps: PointLight[], camera: PerspectiveCamera, sun: DirectionalLight, player: Vector3, depth: Texture, facing: Texture): void {
     const { renderer } = this;
     const { autoClear } = renderer;
     renderer.autoClear = false;
-    scene.updateMatrixWorld();
-    camera.updateMatrixWorld();
-    this.collect(scene);
+    this.lamps = lamps;
+    this.turn++;
+    this.collect(solids);
     const view = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.drawSun(sun, view, player);
     this.drawLamps(view, player);
-    this.stage.children = [];
 
     const { width, height } = depth.image as { width: number; height: number };
     const [rough, open] = this.opens;
@@ -626,24 +636,26 @@ export class Shadows {
     renderer.autoClear = autoClear;
   }
 
-  private collect(scene: Scene): void {
+  private collect(solids: Mesh[]): void {
     this.lively = [];
-    this.lamps = [];
     for (const still of this.stills.values()) still.seen = false;
-    scene.traverseVisible((part) => {
-      if (part instanceof PointLight) this.lamps.push(part); // in the order three.js hands them to the shaders
-      if (!part.castShadow || !(part as Mesh).isMesh) return;
-      const mesh = part as Mesh;
-      if ((mesh.material as MeshBasicMaterial).name === 'lamp') return; // or it would stand in its own light
-      if (!this.fixed.has(part) && !part.userData.still) return void this.lively.push({ part: mesh, ball: ballOf(mesh) });
+    for (const part of solids) {
+      if ((part.material as Material).name === 'lamp') continue; // or it would stand in its own light
+      if (!this.fixed.has(part) && !part.userData.still) {
+        this.lively.push({ part, ball: ballOf(part) });
+        continue;
+      }
       const still = this.stills.get(part);
-      if (still?.at.equals(part.matrixWorld)) return void (still.seen = true);
+      if (still?.at.equals(part.matrixWorld)) {
+        still.seen = true;
+        continue;
+      }
       if (still) this.forget(still.ball);
-      mesh.geometry.boundingSphere ?? mesh.geometry.computeBoundingSphere();
-      const now = { part: mesh, at: part.matrixWorld.clone(), ball: mesh.geometry.boundingSphere!.clone().applyMatrix4(part.matrixWorld), seen: true };
+      part.geometry.boundingSphere ?? part.geometry.computeBoundingSphere();
+      const now = { part, at: part.matrixWorld.clone(), ball: part.geometry.boundingSphere!.clone().applyMatrix4(part.matrixWorld), seen: true };
       this.stills.set(part, now);
       this.forget(now.ball);
-    });
+    }
     for (const [part, still] of this.stills) {
       if (still.seen) continue;
       this.forget(still.ball);
@@ -710,14 +722,15 @@ export class Shadows {
         anew = true; // for the rougher levels too, their cells look into this one
         this.aim(this.stillSun, level);
         this.renderer.clear(false, true, false);
-        this.draw(this.standing(), sunEye);
+        this.painter.draw(this.renderer, this.standing(), sunEye);
       }
+      if (level >= FAR_LEVEL && !anew && (this.turn + level) % 2) continue;
       const { busy, old } = this.sunBusy[level];
       const dirty = anew ? WHOLE : [...old, ...patches].map((patch) => roundOut(patch));
       if (parts.length) {
         this.copy(this.copyOf, this.stillSun, level, this.work, 0, dirty);
         this.aim(this.work, 0);
-        this.draw(parts, sunEye);
+        this.painter.draw(this.renderer, parts, sunEye);
         this.copy(this.packOf, this.work, 0, this.maps, level, dirty);
       } else if (anew || busy) this.copy(this.packOf, this.stillSun, level, this.maps, level, dirty);
       this.sunBusy[level] = { busy: parts.length > 0, old: patches };
@@ -765,12 +778,14 @@ export class Shadows {
     slots.forEach((slot, i) => {
       if (!near.some(({ lamp }) => lamp === slot?.lamp) || drawn.get(slot!.lamp)?.at !== slot!.at) slots[i] = undefined;
     });
-    for (const { lamp, index, movers } of near) {
+    for (const [rank, { lamp, index, movers }] of near.entries()) {
       const { layer, at } = drawn.get(lamp)!;
       let slot = slots.findIndex((some) => some?.lamp === lamp);
       const fresh = slot < 0;
       if (fresh) slot = slots.findIndex((some) => !some);
       const own = LEVELS + LAMPS + slot;
+      SHADOW_MAPS.lampLayers.value[index] = own;
+      if (rank >= FAR_LAMP && !fresh && (this.turn + rank) % 2) continue;
       const patches: number[][] = [];
       const faces: Mesh[][] = FACES.map(({ along, side, up }, face) => {
         const parts: Mesh[] = [];
@@ -796,7 +811,6 @@ export class Shadows {
       });
       this.finishLamp(own, dirty);
       slots[slot] = { lamp, at, old: patches };
-      SHADOW_MAPS.lampLayers.value[index] = own;
     }
   }
 
@@ -813,7 +827,7 @@ export class Shadows {
     this.aim(this.work, 0);
     frame.viewport.set((face % 3) * FACE, Math.floor(face / 3) * FACE, FACE, FACE);
     this.renderer.setRenderTarget(frame);
-    this.draw(parts, lampEye);
+    this.painter.draw(this.renderer, parts, lampEye);
   }
 
   /** From where it was drawn to its own layer, with the smaller sizes and the cells, there where `patches` say. */
@@ -848,7 +862,12 @@ export class Shadows {
 
   /** Is it in the picture, or the shadow it throws some metres along the light? */
   private shows(view: Frustum, { center, radius }: Sphere, along: Vector3): boolean {
-    return [0, 3, 6, 9].some((far) => view.intersectsSphere(new Sphere(center.clone().addScaledVector(along, far), radius + (far && 1.5))));
+    for (let far = 0; far < 10; far += 3) {
+      thrown.center.copy(center).addScaledVector(along, far);
+      thrown.radius = radius + (far && 1.5);
+      if (view.intersectsSphere(thrown)) return true;
+    }
+    return false;
   }
 
   private standing(): Mesh[] {
@@ -878,11 +897,6 @@ export class Shadows {
     gl.blitFramebuffer(0, 0, side, side, 0, 0, side, side, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   }
 
-  private draw(parts: Mesh[], eye: Camera): void {
-    this.stage.children = parts;
-    this.renderer.render(this.stage, eye);
-    this.renderer.info.render.frame--; // still the same frame, or three.js would work out every skeleton again for each map
-  }
 }
 
 /** The disc of the light is smoothed by a dome: this much wider it spreads the light the same. */

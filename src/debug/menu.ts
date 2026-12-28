@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, ENEMY, FIGHTERS, PICTURE, ROLL, SKY, SUN } from '../config.ts';
+import { CHEATS, ENEMY, FIGHTERS, PICTURE, ROLL } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { createMovesLog, mainClip } from './moves-log.ts';
@@ -52,24 +52,12 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     sentry.add(FIGHTERS.sentry, 'commit', 0, 0.6, 0.01).name('aim fixed, s before');
     sentry.add(FIGHTERS.sentry, 'lead', 0, 0.5, 0.05).name('aims ahead, s');
 
-    // Now tuning: the cold mood.
-    const sun = gui.addFolder('SUN');
-    sun.add(SUN, 'intensity', 0, 8, 0.1).name('daylight');
-    sun.add(SUN, 'ambient', 0, 16, 0.5).name('sky light');
-    sun.add(SUN, 'indoor', 0, 1, 0.02).name('under a roof');
-
-    const sky = gui.addFolder('SKY');
-    sky.add(SKY, 'fogFar', 40, 500, 10).name('haze ends, m');
-    sky.add(SKY, 'exposure', 0.2, 1.2, 0.02);
-
     const picture = gui.addFolder('PICTURE');
-    picture.add(PICTURE, 'on').name('new picture');
-    picture.add(PICTURE, 'brighter', 0.8, 2, 0.05);
-    picture.add(PICTURE, 'darkest', 0, 1, 0.02).name('light in dark corners');
-    picture.add(PICTURE, 'contact', 0, 1.5, 0.05).name('contact shadows');
-    picture.add(PICTURE, 'rim', 0, 1.5, 0.05).name('edges of figures');
+    picture.add(PICTURE, 'brighter', 0.8, 2.5, 0.05).name('brightness');
+    picture.add(PICTURE, 'eyes', 1, 2.5, 0.05).name('brighter in dark places');
+    picture.add(PICTURE, 'figures', 0, 3, 0.05).name('light on fighters');
+    picture.add(PICTURE, 'glow', 0, 3, 0.05).name('glow of lamps');
     picture.add(PICTURE, 'lowHaze', 0, 0.04, 0.001).name('haze in the undercroft');
-    picture.add(PICTURE, 'shafts', 0, 15, 0.5).name('sun in the haze');
 
     const roll = gui.addFolder('ROLL');
     roll.add(ROLL, 'distance', 1, 8, 0.1);

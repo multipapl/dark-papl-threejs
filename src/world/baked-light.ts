@@ -1,5 +1,5 @@
-import { Data3DTexture, DataTexture, LinearFilter, Mesh, MeshStandardMaterial, RGBFormat, UnsignedInt5999Type, type Object3D } from 'three';
-import { SKY, SUN } from '../config.ts';
+import { Data3DTexture, DataTexture, LinearFilter, MathUtils, Mesh, MeshStandardMaterial, RGBFormat, UnsignedInt5999Type, type Object3D, type Vector3 } from 'three';
+import { PICTURE, SKY, SUN } from '../config.ts';
 import { BEACON } from './beacon.ts';
 import { SKY_COVER } from './sky-cover.ts';
 
@@ -18,6 +18,22 @@ const texture = <T extends DataTexture | Data3DTexture>(map: T): T => {
   map.needsUpdate = true;
   return map;
 };
+
+/** Red, green and blue of a texel. */
+const unpack = (texel: number) => [0, 9, 18].map((bit) => ((texel >>> bit) & 511) * 2 ** ((texel >>> 27) - 24));
+
+/** How bright the baked light in the air is here, from all sides. */
+export function lightAround(at: Vector3): number {
+  const { probes, probesFrom, probesCells } = SKY_COVER;
+  const [width, height, depth] = probesCells.value.toArray();
+  const [x, y, z] = at.clone().sub(probesFrom.value).floor().toArray().map((cell, i) => MathUtils.clamp(cell, 0, probesCells.value.getComponent(i) - 1));
+  const [red, green, blue] = unpack((probes.value!.image.data as unknown as Uint32Array)[x + width * (y + height * (z + depth * 6))]);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** What eyes that are used to this much light multiply everything by: 1 under the open sky, `PICTURE.eyes` in the dark and never more, so the dark stays dark. */
+export const usedTo = (light: number) => PICTURE.eyes ** (1 - MathUtils.smoothstep(Math.log2(Math.max(light, 1e-6)), Math.log2(DIM), Math.log2(BRIGHT)));
+const [DIM, BRIGHT] = [0.1, 1];
 
 /** Reads `<name>.light`, made by tools/bake_level.py, and says whether the level has one that belongs to it and to the light of today. */
 export async function loadBakedLight(name: string, root: Object3D): Promise<boolean> {
@@ -42,8 +58,7 @@ export async function loadBakedLight(name: string, root: Object3D): Promise<bool
     SKY_COVER.probes.value = texture(new Data3DTexture(data.subarray(1 + size * size) as never, width, height, depth * 7));
     SKY_COVER.probesFrom.value.fromArray(from);
     SKY_COVER.probesCells.value.fromArray(cells);
-    const high = data[data.length - (depth - 1) * width * height - 1]; // the highest probe of a corner, blue is in bits 18 to 26
-    SKY_COVER.openSky.value = ((high >>> 18) & 511) * 2 ** ((high >>> 27) - 24);
+    SKY_COVER.openSky.value = unpack(data[data.length - (depth - 1) * width * height - 1])[2]; // of the highest probe of a corner
     return (SKY_COVER.baked.value = true);
   } catch (error) {
     console.warn('The baked light is not used, run tools/bake-level.sh again:', error);

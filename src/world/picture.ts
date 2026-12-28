@@ -1,13 +1,13 @@
 import {
-  DepthTexture, FloatType, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
-  type DirectionalLight, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
+  CustomBlending, DepthTexture, FloatType, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, OneFactor, OneMinusDstColorFactor, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+  type DirectionalLight, type Mesh, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { PICTURE } from '../config.ts';
+import { Painter } from './painter.ts';
 import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
 import { PROBES, SKY_COVER } from './sky-cover.ts';
 
-export const SOLID = 1; // the layer of what casts shadows: glows and other see-through things have no depth
 const SCALE = 0.5; // of the screen, along each side
 
 const SURFACE = `
@@ -56,8 +56,8 @@ export class Picture {
   private solid = new WebGLRenderTarget(1, 1, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: NearestFilter, count: 2, depthTexture: new DepthTexture(1, 1) });
   private raw = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, count: 2 });
   private smooth = this.raw.clone();
-  private paint = makePaint();
-  private behind = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // a hair, so that the picture itself wins
+  private paint = new Painter(makePaint);
+  private behind = new Painter(() => new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 })); // a hair, so that the picture itself wins
   private screen = new FramebufferTexture(1, 1);
   private before = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }); // the last frame, smaller and smaller
   private toClipBefore = new Matrix4();
@@ -130,12 +130,11 @@ export class Picture {
       }
 
       // What a floor mirrors: a ray over the depths of the screen. Where it goes out of sight the probes say what light comes from there.
-      vec4 mirror(vec3 p, vec3 n, float noise) {
+      vec4 mirror(vec3 p, vec3 n, float noise, float turn) {
         vec3 v = normalize(p), way = reflect(v, n);
         float sure = smoothstep(0.35, 0.6, 1.0 + dot(v, n)) * (1.0 - smoothstep(0.0, 0.3, way.z)) * smoothstep(0.5, 0.8, dot(n, transpose(mat3(toWorld))[1])); // walls are too rough
         if (sure == 0.0) return vec4(0.0);
         // Stone is neither rough nor polished: every ray goes a little aside, up and down more, and the filter after this pass joins them.
-        float turn = fract(noise * 7.0 + dot(floor(gl_FragCoord.xy), vec2(0.618034, 0.754878))) * 6.28318;
         way = normalize(way + (cross(v, n) * cos(turn) * 0.1 + n * sin(turn) * 0.16) * sqrt(noise));
         p += n * 0.01 - p * 0.002;
         float t = 0.0, last = 0.0, inSight = 0.0;
@@ -168,14 +167,16 @@ export class Picture {
       void main() {
         vec3 p = surface(vUv);
         mirrored = vec4(0.0);
-        float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        // All 25 values lie in any five by five places, which is what the filter after this pass takes in: nothing of the noise is left.
+        ivec2 at_ = ivec2(gl_FragCoord.xy), tile = ivec2(at_.x + at_.y * 2, at_.x * 2 + at_.y) % 5;
+        float noise = (float(tile.x * 5 + tile.y) + 0.5) / 25.0;
         float open = 1.0;
         if (p.z > -120.0) {
           vec2 texel = 1.0 / vec2(textureSize(depthMap, 0));
           vec3 r = surface(vUv + vec2(texel.x, 0.0)) - p, l = p - surface(vUv - vec2(texel.x, 0.0));
           vec3 u = surface(vUv + vec2(0.0, texel.y)) - p, d = p - surface(vUv - vec2(0.0, texel.y));
           vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
-          if (baked) mirrored = mirror(p, n, noise);
+          if (baked) mirrored = mirror(p, n, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
           float figure = baked ? textureLod(figures, vUv, 0.0).r : 1.0;
           float reach = min(radius * scale / -p.z, 0.25), hidden = 0.0;
           // A smaller and smaller copy of the figures says at once whether there is any within reach.
@@ -233,37 +234,96 @@ export class Picture {
       }`,
   }));
 
+  // The glow of what is brighter than the screen can show, wide and faint, from the picture that was just drawn.
+  private bright = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+  private blurred = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+  private pick = new FullScreenQuad(new ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { before: { value: this.before.texture }, exposure: { value: 1 } },
+    vertexShader: VERTEX,
+    fragmentShader: `
+      uniform sampler2D before;
+      uniform float exposure;
+      varying vec2 vUv;
+      void main() {
+        vec3 color = textureLod(before, vUv, 1.0).rgb;
+        float most = max(max(color.r, color.g), color.b) * exposure;
+        gl_FragColor = vec4(color * smoothstep(0.5, 2.0, most), 1.0);
+      }`,
+  }));
+  private blur = new FullScreenQuad(new ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { bright: { value: this.bright.texture } },
+    vertexShader: VERTEX,
+    fragmentShader: `
+      uniform sampler2D bright;
+      varying vec2 vUv;
+      // A rougher copy laid out smoothly: its texels would show as squares.
+      vec3 smooth_(float level) {
+        vec2 size = vec2(textureSize(bright, int(level))), at = vUv * size - 0.5, part = fract(at), corner = at - part;
+        vec2 a = part * part, b = a * part, w0 = (1.0 - part) * (1.0 - part) * (1.0 - part) / 6.0, w1 = (4.0 - 6.0 * a + 3.0 * b) / 6.0, w3 = b / 6.0, w2 = 1.0 - w0 - w1 - w3;
+        vec2 first = w0 + w1, last = w2 + w3, from = (corner - 0.5 + w1 / first) / size, to = (corner + 1.5 + w3 / last) / size;
+        return (textureLod(bright, from, level).rgb * first.x + textureLod(bright, vec2(to.x, from.y), level).rgb * last.x) * first.y
+          + (textureLod(bright, vec2(from.x, to.y), level).rgb * first.x + textureLod(bright, to, level).rgb * last.x) * last.y;
+      }
+      void main() {
+        gl_FragColor = vec4(smooth_(0.0) * 0.1 + smooth_(1.0) * 0.12 + smooth_(2.0) * 0.16 + smooth_(3.0) * 0.2 + smooth_(4.0) * 0.22 + smooth_(5.0) * 0.2, 1.0);
+      }`,
+  }));
+  private glow = new FullScreenQuad(new ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    blending: CustomBlending, // as much as is left up to white
+    blendSrc: OneMinusDstColorFactor,
+    blendDst: OneFactor,
+    uniforms: { blurred: { value: this.blurred.texture }, exposure: { value: 1 }, strength: { value: 1 } },
+    vertexShader: VERTEX,
+    fragmentShader: `
+      uniform sampler2D blurred;
+      uniform float exposure, strength;
+      varying vec2 vUv;
+      void main() {
+        vec3 light = texture2D(blurred, vUv).rgb * exposure * strength * 0.05;
+        vec3 color = mix(light * 12.92, 1.055 * pow(light, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, light));
+        float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 17.0, vec2(0.06711056, 0.00583715))));
+        gl_FragColor = vec4(floor(color * 255.0 + noise) / 255.0, 1.0);
+      }`,
+  }));
+
   constructor() {
     Object.assign(this.solid.textures[1], { type: FloatType, generateMipmaps: false, minFilter: NearestFilter });
   }
 
   /** Draws the depth of what is solid: of the screen, and in half the size to read, also which way it faces. */
-  look(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): { depth: Texture; facing: Texture } {
+  look(renderer: WebGLRenderer, solids: Mesh[], camera: PerspectiveCamera): { depth: Texture; facing: Texture } {
     const size = renderer.getDrawingBufferSize(new Vector2()).multiplyScalar(SCALE).ceil();
     if (this.raw.width !== size.x || this.raw.height !== size.y) for (const target of [this.solid, this.raw, this.smooth]) target.setSize(size.x, size.y);
     if (this.before.width !== size.x >> 1 || this.before.height !== size.y >> 1) {
       this.before.setSize(size.x >> 1, size.y >> 1);
+      for (const target of [this.bright, this.blurred]) target.setSize(size.x >> 2, size.y >> 2);
       this.screen.dispose();
-      renderer.getDrawingBufferSize(this.screen.image as unknown as Vector2);
+      const { x: width, y: height } = renderer.getDrawingBufferSize(new Vector2());
+      this.screen.image = { width, height };
+      this.screen.needsUpdate = true;
     }
 
-    const { mask } = camera.layers;
-    camera.layers.set(SOLID);
-    scene.overrideMaterial = this.paint;
     renderer.setRenderTarget(this.solid);
-    renderer.render(scene, camera);
+    renderer.clear();
+    renderer.autoClear = false;
+    this.paint.draw(renderer, solids, camera);
     // The depth of the screen itself too: the shadows cost too much to work them out for walls behind walls.
-    scene.overrideMaterial = this.behind;
     renderer.setRenderTarget(null);
-    renderer.render(scene, camera);
-    scene.overrideMaterial = null;
-    camera.layers.mask = mask;
+    renderer.clear();
+    this.behind.draw(renderer, solids, camera);
+    renderer.autoClear = true;
     return { depth: this.solid.depthTexture!, facing: this.solid.textures[1] };
   }
 
-  /** The screen must have its depth already. */
-  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight): void {
-
+  /** Works out what the materials read, after the shadows. */
+  light(renderer: WebGLRenderer, camera: PerspectiveCamera, sun: DirectionalLight): void {
     this.shared.fromClip.value.copy(camera.projectionMatrixInverse);
     const { uniforms } = this.work.material as ShaderMaterial;
     uniforms.toWorld.value.copy(camera.matrixWorld);
@@ -285,14 +345,21 @@ export class Picture {
 
     SKY_COVER.air.value = this.smooth.textures[0];
     SKY_COVER.mirror.value = this.smooth.textures[1];
-    renderer.render(scene, camera);
+  }
 
-    if (!SKY_COVER.baked.value) return;
+  /** Keeps the drawn picture for the floors of the next frame, and lays the glow over it. */
+  finish(renderer: WebGLRenderer, camera: PerspectiveCamera): void {
     renderer.copyFramebufferToTexture(this.screen);
-    (this.keep.material as ShaderMaterial).uniforms.exposure.value = renderer.toneMappingExposure;
+    for (const { material } of [this.keep, this.pick, this.glow]) (material as ShaderMaterial).uniforms.exposure.value = renderer.toneMappingExposure;
+    (this.glow.material as ShaderMaterial).uniforms.strength.value = PICTURE.glow;
     renderer.setRenderTarget(this.before);
     this.keep.render(renderer);
+    renderer.setRenderTarget(this.bright);
+    this.pick.render(renderer);
+    renderer.setRenderTarget(this.blurred);
+    this.blur.render(renderer);
     renderer.setRenderTarget(null);
+    this.glow.render(renderer);
     this.toClipBefore.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   }
 }

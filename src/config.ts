@@ -193,15 +193,17 @@ export const SKY = {
   lampHalo: 0.4, // opacity of the glow around a lamp, read when the level loads
 };
 
-/** Bounced light, contact shadows and lit haze. Without `on` the picture is the plain one, to compare. */
+/** Bounced light, contact shadows, lit haze, the light of fighters, and how the eyes take it all in. */
 export const PICTURE = {
-  on: true,
   brighter: 1.5, // times SKY.exposure
-  darkest: 0.45, // the part of the plain sky light that is left in the darkest corner
+  eyes: 1.6, // how many times brighter a dark place gets for whoever stands in it for a while
+  eyesTime: 1.2, // seconds to get used to most of a change
+  figures: 1, // the light that only fighters get, in the dark
+  glow: 1, // around what is bright
+  darkest: 0.45, // without baked light: the part of the plain sky light that is left in the darkest corner
   contact: 0.45, // how dark it gets where things meet
   contactSize: 1, // metres
-  rim: 0.35, // the cold light on the edges of figures, so they are seen in the dark
-  lowHaze: 0.008, // the part of the light a metre of air takes at the bottom, in the undercroft
+  lowHaze: 0.006, // the part of the light a metre of air takes at the bottom, in the undercroft
   lowHazeHeight: 2.5, // metres up, by which there is about a third of it left
   shafts: 9, // how much brighter the haze is in the sun
 };

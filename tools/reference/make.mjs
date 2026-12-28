@@ -32,8 +32,7 @@ mkdirSync(out, { recursive: true });
 
 if (kind === 'cycles') {
   const { lightSources } = await import('../../src/world/baked-light.ts');
-  const { SKY, PICTURE } = await import('../../src/config.ts');
-  const env = { ...process.env, LIGHT: JSON.stringify(lightSources()), EXPOSURE: String(SKY.exposure * PICTURE.brighter), OUT: out, VIEWS: which };
+  const env = { ...process.env, LIGHT: JSON.stringify(lightSources()), OUT: out, VIEWS: which };
   execFileSync('sh', ['-c', `. tools/env.sh; blender assets-src/environment/${LEVEL}/${LEVEL}.blend --python tools/reference/cycles.py`, 'tools/reference'], { cwd: ROOT, env, stdio: 'inherit' });
   process.exit();
 }
@@ -80,8 +79,10 @@ try {
   // The game keeps nothing on `window`: take hold of it where it steps, and of the camera where it follows. Vite adds a query to the names of files.
   await run(`(async () => {
     const load = (file) => import(performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes(file)));
-    const [{ CHEATS }, { FollowCamera }, { Game }] = await Promise.all(['/src/config.ts', '/src/core/follow-camera.ts', '/src/game.ts'].map(load));
+    const [{ CHEATS, PICTURE, SKY }, { FollowCamera }, { Game }, { lightAround, usedTo }] = await Promise.all(['/src/config.ts', '/src/core/follow-camera.ts', '/src/game.ts', '/src/world/baked-light.ts'].map(load));
     CHEATS.passiveEnemies = CHEATS.invincible = true;
+    PICTURE.eyesTime = 0.01; // nobody waits here for the eyes to get used to a place
+    window.exposure = () => SKY.exposure * PICTURE.brighter * usedTo(lightAround(game.player.character.position.clone().setY(game.player.character.position.y + 1.5)));
     const { follow } = FollowCamera.prototype, { step } = Game.prototype;
     FollowCamera.prototype.follow = function (...given) { window.view = this; Object.assign(this, window.aim, { recenterYaw: undefined }); follow.apply(this, given); };
     Game.prototype.step = function (dt) { window.game = this; return step.call(this, dt); };
@@ -95,7 +96,7 @@ try {
     const yaw = Math.atan2(to[0] - at[0], to[1] - at[2]);
     await run(`game.player.reset(${JSON.stringify(at)}, ${yaw}); window.aim = { yaw: ${yaw + Math.PI + aside}, pitch: ${pitch} };`);
     await sleep(1000);
-    cameras[name] = await run('({ matrix: view.camera.matrixWorld.elements.slice(), fov: view.camera.fov })');
+    cameras[name] = await run('({ matrix: view.camera.matrixWorld.elements.slice(), fov: view.camera.fov, exposure: window.exposure() })');
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 93 });
     writeFileSync(join(out, `${name}.jpg`), Buffer.from(data, 'base64'));
     console.log(name);

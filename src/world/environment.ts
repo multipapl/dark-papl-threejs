@@ -6,6 +6,7 @@ import {
   MathUtils,
   Mesh,
   PMREMGenerator,
+  PointLight,
   Scene,
   ShaderMaterial,
   SphereGeometry,
@@ -15,10 +16,12 @@ import {
   type WebGLRenderTarget,
 } from 'three';
 import { PICTURE, SKY, SUN } from '../config.ts';
+import { lightAround, usedTo } from './baked-light.ts';
 import { BounceLight, joinStills } from './bounce-light.ts';
-import { Picture, SOLID } from './picture.ts';
+import { SOLID } from './painter.ts';
+import { Picture } from './picture.ts';
 import { Shadows } from './shadows.ts';
-import { CLEAR_AIR, SKY_COVER } from './sky-cover.ts';
+import { SKY_COVER } from './sky-cover.ts';
 
 const SUN_DISTANCE = 60;
 
@@ -76,6 +79,7 @@ export class Environment {
   private player = new Vector3();
   private bounce?: BounceLight;
   private settled = 0; // 0..1, how much of the bounced light is shown
+  private eyes = 0; // what they multiply everything by now, 0 before the first look
   private pmrem: PMREMGenerator;
   private ambient?: WebGLRenderTarget;
   private scene: Scene;
@@ -87,6 +91,7 @@ export class Environment {
     this.pmrem = new PMREMGenerator(renderer);
     this.shadows = new Shadows(renderer);
 
+    scene.matrixWorldAutoUpdate = false; // `render` does it once for all the times it is drawn
     scene.fog = this.fog;
     scene.add(this.sky, this.sun, this.sun.target);
     this.update();
@@ -113,26 +118,39 @@ export class Environment {
   render(camera: PerspectiveCamera, frameTime: number): void {
     this.bounce?.step(this.renderer);
     this.settled = MathUtils.damp(this.settled, this.bounce?.done ? 1 : 0, 2, frameTime);
-    SKY_COVER.bounceOn.value = PICTURE.on ? this.settled : 0;
-    this.scene.traverseVisible((part) => {
-      if (part.castShadow) part.layers.enable(SOLID);
-    });
-    const { depth, facing } = this.picture.look(this.renderer, this.scene, camera);
-    this.shadows.render(this.scene, camera, this.sun, this.player, depth, facing);
-    this.renderer.autoClear = false; // the screen has its depth already
-    if (PICTURE.on) this.picture.render(this.renderer, this.scene, camera, this.sun);
-    else {
-      Object.assign(SKY_COVER.air, CLEAR_AIR);
-      SKY_COVER.mirror.value = null;
-      this.renderer.render(this.scene, camera);
+    SKY_COVER.bounceOn.value = this.settled;
+    if (SKY_COVER.baked.value) {
+      // By where the player stands and not by what is in the picture: a turn of the camera or somebody before a lamp changes nothing.
+      const now = usedTo(lightAround(new Vector3(0, 1.5, 0).add(this.player)));
+      this.eyes = this.eyes ? MathUtils.damp(this.eyes, now, 1 / PICTURE.eyesTime, frameTime) : now;
+      this.renderer.toneMappingExposure *= this.eyes;
     }
+
+    const { render: count } = this.renderer.info;
+    const { frame } = count;
+    this.scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    const [solids, lamps]: [Mesh[], PointLight[]] = [[], []];
+    this.scene.traverseVisible((part) => {
+      if (part instanceof PointLight) lamps.push(part); // in the order three.js hands them to the shaders
+      if (!part.castShadow || !(part instanceof Mesh)) return;
+      part.layers.enable(SOLID);
+      solids.push(part);
+    });
+    const { depth, facing } = this.picture.look(this.renderer, solids, camera);
+    this.shadows.render(solids, lamps, camera, this.sun, this.player, depth, facing);
+    this.picture.light(this.renderer, camera, this.sun);
+    count.frame = frame; // still the same one, or every skeleton would be worked out again
+    this.renderer.autoClear = false; // the screen has its depth already
+    this.renderer.render(this.scene, camera);
+    this.picture.finish(this.renderer, camera);
     this.renderer.autoClear = true;
   }
 
   private apply(): void {
-    this.renderer.toneMappingExposure = SKY.exposure * (PICTURE.on ? PICTURE.brighter : 1);
+    this.renderer.toneMappingExposure = SKY.exposure * PICTURE.brighter;
     SKY_COVER.bounceFloor.value = PICTURE.darkest;
-    SKY_COVER.rim.value.copy(this.sun.color).multiplyScalar(PICTURE.on ? PICTURE.rim : 0);
+    SKY_COVER.figures.value = PICTURE.figures;
     this.sun.intensity = SUN.intensity;
     this.scene.environmentIntensity = SUN.ambient;
     this.fog.near = SKY.fogNear;

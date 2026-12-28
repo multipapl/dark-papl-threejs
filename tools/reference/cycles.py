@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import bake_level
 
 SAMPLES = 64
-OUT = os.environ['OUT']; exposure = float(os.environ['EXPOSURE'])
+OUT = os.environ['OUT']
 scene = bpy.context.scene
 
 def stone(material):
@@ -28,7 +28,7 @@ def stone(material):
     bump = node('ShaderNodeBump'); bump.inputs['Strength'].default_value = .35; bump.inputs['Distance'].default_value = .02
     link(middle, bump.inputs['Height']); link(bump.outputs[0], shader.inputs['Normal'])
 
-def tone(light):
+def tone(light, exposure):
     """`ACESFilmicToneMapping` of three.js and sRGB."""
     into = np.array([[.59719, .35458, .04823], [.076, .90834, .01566], [.0284, .13383, .83777]])
     back = np.array([[1.60475, -.53108, -.07367], [-.10208, 1.10813, -.00605], [-.00327, -.07276, 1.07602]])
@@ -63,6 +63,6 @@ for name in os.environ['VIEWS'].split(','):
     at = cameras[name]; camera.matrix_world = upright @ Matrix([at['matrix'][i::4] for i in range(4)]); camera.data.angle_y = math.radians(at['fov'])
     r.filepath = f'{folder}/{name}.exr'; bpy.ops.render.render(write_still=True)
     image = bpy.data.images.load(r.filepath); image.colorspace_settings.name = 'Non-Color'
-    px = np.empty(3840 * 2160 * 4, np.float32); image.pixels.foreach_get(px); px = px.reshape(-1, 4); px[:, :3] = tone(px[:, :3]); px[:, 3] = 1
+    px = np.empty(3840 * 2160 * 4, np.float32); image.pixels.foreach_get(px); px = px.reshape(-1, 4); px[:, :3] = tone(px[:, :3], at['exposure']); px[:, 3] = 1
     done = bpy.data.images.new(name, 3840, 2160); done.pixels.foreach_set(px.ravel()); done.file_format = 'JPEG'; done.filepath_raw = f'{OUT}/{name}-cycles.jpg'; done.save(quality=93)
     print('REFERENCE', name, flush=True)

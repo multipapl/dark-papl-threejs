@@ -81,8 +81,8 @@
 
 .bar { position: relative; background: #111213d9; box-shadow: 0 1px 3px #000c; }
 .bar i { position: absolute; inset: 0; transform-origin: left; }
-.bar .lost { background: #c47a35; transition: transform 450ms ease-in 220ms; }
-.bar .fill { background: #c23f37; }
+.bar .lost { background: #664530; transition: transform 450ms ease-in 220ms; }
+.bar .fill { background: #9c3a31; }
 #vitals { position: absolute; left: 1.65em; top: 1.25em; z-index: 2; }
 #vitals canvas { display: block; }
 .enemy { position: absolute; width: 4em; left: -2em; top: 0; }

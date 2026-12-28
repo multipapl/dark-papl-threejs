@@ -42,7 +42,7 @@ Each row says how to see it for yourself. Buttons are in the game: Options or I,
 | Five weapons | Sword from the start. Thorn: over the beacon. Hewer: under the upper floor of the workshop. Bell Maul: the undercroft. Crescent Bardiche: under the bell. Or "All weapons" on the debug panel |
 | Two weapon slots, items | Switch with the D-pad, choose in the equipment menu |
 | Thrown shards | A light on the ground near the start gives 4, enemies sometimes drop 2. What they dropped and you left is gone after a rest or a death |
-| HUD and equipment | Health and stamina top left, growing with levels. Both are a thick liquid in glass: a blow throws it about, what was lost runs off, low health beats like a pulse. Four slots bottom left, placed as the D-pad: spell (empty), shield, weapon, item. Options or I: pictures, plain names and numbers of every weapon against the one in hand |
+| HUD and equipment | Health and stamina top left, growing with levels. Both are flat strips of pigment that slowly folds into itself: a blow stirs it, what was lost runs off, low health beats like a pulse. Four slots bottom left, placed as the D-pad: spell (empty), shield, weapon, item. Options or I: pictures, plain names and numbers of every weapon against the one in hand |
 | Saving | Reload the page in a fight: same place, same health, but enemies are back |
 | Loading screen | Open or reload the page: the game waits behind it until everything is ready, any button starts it. After a death it does not come |
 | Level from Blender | The Bell Foundry, a blockout. `?test` in the address is the old flat ground, with its own save |

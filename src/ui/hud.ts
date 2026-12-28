@@ -152,11 +152,11 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
     updateMenu(game.menu?.pauses && game.mist.thick ? undefined : game.menu);
     showFallen(!player.alive);
 
-    hideMark(!game.target || !project(game.target, CHARACTER.height * 0.7, placeMark));
+    hideMark(!game.target || !project(game.target, CHARACTER.height * game.target.character.size * 0.7, placeMark));
     for (const { fighter, setHealth, hide, place } of enemies) {
       const locked = game.target === fighter;
       const wanted = locked || (fighter.sinceHit < ENEMY_BAR_TIME && (fighter.alive || fighter.time < 1));
-      hide(!(wanted && project(fighter, CHARACTER.height + 0.25, place)));
+      hide(!(wanted && project(fighter, CHARACTER.height * fighter.character.size + 0.25, place)));
       setHealth(fighter.health, fighter.stats.health);
     }
   };

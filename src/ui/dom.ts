@@ -19,6 +19,15 @@ export function onChange<T>(write: (value: T, previous: T | undefined) => void):
   };
 }
 
+/** A thin scale behind the object, with a separate moving point of light. */
+export function arc(parent: HTMLElement) {
+  const ring = element(parent, { className: 'arc' });
+  ring.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="49" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+    <path fill="currentColor" d="M50 -2l.25 3L50 4l-.25-3Z M-2 50l3-.25L4 50l-3 .25Z M50 96l.25 3L50 102l-.25-3Z M13 13l2.5 2L17 17l-2-1.5Z"/>
+  </svg>`;
+}
+
 // These have a close-up for small places, made by tools/make_icons.py.
 const CLOSE_UPS = ['sword', 'axe', 'glaive'];
 
@@ -40,8 +49,9 @@ export function createIcon(parent: HTMLElement, className = ''): (id: string | u
     const file = className !== 'big' && CLOSE_UPS.includes(id) ? `${id}-small` : id;
     picture.src = `${import.meta.env?.BASE_URL ?? '/'}assets/ui/${file}.webp`;
   });
+  const setName = onChange<string>((text) => (label.textContent = text));
   return (id, name = '') => {
-    label.textContent = name;
+    setName(name);
     setSource(id);
   };
 }

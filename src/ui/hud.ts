@@ -4,13 +4,12 @@ import { CHARACTER } from '../config.ts';
 import type { Game } from '../game.ts';
 import { KINDS } from '../game-menus.ts';
 import { CONSUMABLES, WEAPONS, type WeaponId } from '../items.ts';
-import { createIcon, element, onChange } from './dom.ts';
+import { arc, createIcon, element, onChange } from './dom.ts';
 import './hud.css';
 import { createMenuView } from './menu-view.ts';
 
 const ENEMY_BAR_TIME = 5; // seconds after a hit
-const MESSAGE_TIME = 3;
-const BAR_PER_POINT = 0.22; // em of length for a point of the maximum
+const MESSAGE_TIME = 2;
 const PROMPTS = { remnant: 'Recover your motes', pickup: 'Pick up', beacon: 'Rest', door: 'Open', lift: 'Call the lift' };
 
 function createBar(parent: HTMLElement, className: string, perPoint = 0): (value: number, max: number) => void {
@@ -49,9 +48,10 @@ function createSlot(parent: HTMLElement, place: string) {
 /** The motes in the corner. A gain runs up, a loss is there at once. */
 function createMotes(parent: HTMLElement): (motes: number) => void {
   const box = element(parent, { id: 'motes' });
-  createIcon(box)('motes');
   const number = element(box, { tag: 'span' });
+  const unit = element(box);
   const write = onChange<number>((value) => (number.textContent = String(value)));
+  const singular = onChange<boolean>((one) => (unit.textContent = one ? 'mote' : 'motes'));
   let shown: number | undefined;
   let before = performance.now();
   return (motes) => {
@@ -61,6 +61,7 @@ function createMotes(parent: HTMLElement): (motes: number) => void {
     if (shown === undefined || motes < shown) shown = motes;
     else if (motes > shown) shown = Math.min(shown + Math.max((motes - shown) * 6, 30) * passed, motes);
     write(Math.floor(shown));
+    singular(Math.floor(shown) === 1);
   };
 }
 
@@ -68,11 +69,12 @@ function createMotes(parent: HTMLElement): (motes: number) => void {
 export function createHud(game: Game, camera: PerspectiveCamera): () => void {
   const root = element(document.body, { id: 'hud' });
   const vitals = element(root, { id: 'vitals' });
-  const setHealth = createBar(vitals, 'health', BAR_PER_POINT);
-  const setStamina = createBar(vitals, 'stamina', BAR_PER_POINT);
+  const setHealth = createBar(vitals, 'health', 0.2);
+  const setStamina = createBar(vitals, 'stamina', 0.14);
 
   const quick = element(root, { id: 'quick' });
   const cross = element(quick, { id: 'cross' });
+  arc(cross);
   createSlot(cross, 'up').dim(true); // spells do not exist yet
   const left = createSlot(cross, 'left');
   const right = createSlot(cross, 'right');
@@ -86,49 +88,57 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
 
   const setMotes = createMotes(root);
   const prompt = element(root, { id: 'prompt' });
+  const action = element(prompt);
+  element(prompt, { className: 'button', text: '×' });
+  element(prompt, { className: 'key', text: '/ E' });
   const setPrompt = onChange<string>((text) => {
-    prompt.textContent = text;
-    prompt.hidden = !text;
+    if (text) action.textContent = text;
+    prompt.classList.toggle('shown', !!text);
   });
-  setPrompt('');
 
   const message = element(root, { id: 'message' });
-  const messageIcon = createIcon(message);
+  const art = element(message, { className: 'art' });
+  arc(art);
+  const messageIcon = createIcon(art, 'big');
   const words = element(message);
+  element(words, { className: 'found', text: 'Found' });
   const messageText = element(words);
   const messageKind = element(words, { className: 'kind' });
   const writeMessage = onChange<Game['message']>(({ text, icon }) => {
     messageText.textContent = text;
-    messageKind.textContent = KINDS[icon as WeaponId] ?? '';
+    messageKind.textContent = KINDS[icon as WeaponId] ?? (icon ? 'Consumable' : '');
     messageIcon(icon);
     message.classList.toggle('pictured', !!icon);
   });
   const showMessage = onChange<boolean>((on) => message.classList.toggle('shown', on));
 
   const updateMenu = createMenuView(root);
-  const fallen = element(root, { id: 'fallen', text: 'You have fallen' });
+  const fallen = element(root, { id: 'fallen' });
+  arc(fallen);
+  element(fallen, { tag: 'span', text: 'You have fallen' });
   const showFallen = onChange<boolean>((on) => fallen.classList.toggle('shown', on));
 
   const enemies = game.enemies.map(({ fighter }) => {
     const box = element(root, { className: 'enemy' });
     const setHealth = createBar(box, 'health');
-    const mark = element(box, { className: 'mark' });
     return {
       fighter,
-      box,
       setHealth,
       hide: onChange<boolean>((on) => (box.hidden = on)),
-      mark: onChange<boolean>((on) => (mark.hidden = !on)),
       place: onChange<string>((transform) => (box.style.transform = transform)),
     };
   });
 
+  const mark = element(root, { id: 'lock' });
+  const placeMark = onChange<string>((transform) => (mark.style.transform = transform));
+  const hideMark = onChange<boolean>((on) => (mark.hidden = on));
   const point = new Vector3();
-  function placeAbove(fighter: Fighter, place: (transform: string) => void): boolean {
-    point.copy(fighter.character.object.position).y += CHARACTER.height + 0.25;
+  function project(fighter: Fighter, height: number, place: (transform: string) => void): boolean {
+    point.copy(fighter.character.object.position).y += height;
     point.project(camera);
+    if (point.z < -1 || point.z > 1) return false;
     place(`translate(${(((point.x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - point.y) / 2) * innerHeight).toFixed(1)}px)`);
-    return point.z < 1; // in front of the camera
+    return true;
   }
 
   return () => {
@@ -147,17 +157,18 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
     setItemName(CONSUMABLES[item].name);
 
     setMotes(progress.motes);
-    setPrompt(game.interaction && !game.menu ? `${PROMPTS[game.interaction]}  ·  ✕ / E` : '');
+    const showing = game.message.age < MESSAGE_TIME && !game.menu;
+    setPrompt(game.interaction && !game.menu && !showing ? PROMPTS[game.interaction] : '');
     writeMessage(game.message);
-    showMessage(game.message.age < MESSAGE_TIME);
+    showMessage(showing);
     updateMenu(game.menu);
     showFallen(!player.alive);
 
-    for (const { fighter, setHealth, hide, mark, place } of enemies) {
+    hideMark(!game.target || !project(game.target, CHARACTER.height * 0.7, placeMark));
+    for (const { fighter, setHealth, hide, place } of enemies) {
       const locked = game.target === fighter;
       const wanted = locked || (fighter.sinceHit < ENEMY_BAR_TIME && (fighter.alive || fighter.time < 1));
-      hide(!(wanted && placeAbove(fighter, place)));
-      mark(locked);
+      hide(!(wanted && project(fighter, CHARACTER.height + 0.25, place)));
       setHealth(fighter.health, fighter.stats.health);
     }
   };

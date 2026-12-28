@@ -8,14 +8,12 @@
     <style>
       body { margin: 0; overflow: hidden; background: #000; }
       canvas { display: block; }
-      #hint {
-        position: fixed; left: 1.5rem; bottom: 1.5rem; pointer-events: none;
-        font: 16px system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px #000;
-      }
     </style>
   </head>
   <body>
-    <div id="hint">Press any gamepad button, or click to use the mouse<br />All controls: Options or I  ·  Debug panel: `</div>
+    <div id="hint" hidden>Press any gamepad button or click to use the mouse
+      <div>Controls &nbsp; Options / I &emsp; Debug panel &nbsp; `</div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

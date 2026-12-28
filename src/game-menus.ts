@@ -31,9 +31,8 @@ export function compare(id: WeaponId, hand: WeaponId): NonNullable<Panel['lines'
   const percent = (weapon: Weapon, key: (typeof STATS)[number]['key']) => `${Math.round(weapon[key] * 100)}%`;
   return STATS.map(({ key, label, less }) => {
     const difference = (WEAPONS[id][key] - WEAPONS[hand][key]) * (less ? -1 : 1);
-    const value = percent(WEAPONS[id], key);
-    if (!difference) return { label, value };
-    return { label, value, mark: difference > 0 ? 'better' : 'worse', now: percent(WEAPONS[hand], key) };
+    const mark = !difference ? undefined : difference > 0 ? 'better' : 'worse';
+    return { label, value: percent(WEAPONS[id], key), mark, now: percent(WEAPONS[hand], key) };
   });
 }
 
@@ -75,19 +74,18 @@ export function beaconMenu(game: Game): Menu {
       panel: () => {
         const short = progress.motes < progress.cost;
         return {
-          icon: 'motes',
-          name: label,
-          kind: `raises ${stat}`,
+          name: stat[0].toUpperCase() + stat.slice(1),
+          change: { now: show(progress.stats()[stat]), value: show(progress.stats(name)[stat]) },
           note: short ? 'Not enough motes' : '',
           lines: [
-            { label: stat[0].toUpperCase() + stat.slice(1), value: show(progress.stats(name)[stat]), mark: 'better', now: show(progress.stats()[stat]) },
-            { label: 'Level', value: String(progress.level + 1), now: String(progress.level) },
-            { label: 'Cost', value: String(progress.cost) },
-            { label: 'You have', value: String(progress.motes) },
+            { label: 'Level', value: String(progress.level + 1), now: String(progress.level), mark: 'better' },
+            { label: 'Cost', value: `${progress.cost} motes` },
+            { label: 'You have', value: progress.motes === 1 ? '1 mote' : `${progress.motes} motes` },
           ],
         };
       },
       enabled: () => progress.motes >= progress.cost,
+      confirm: 'Raise',
       act: () => {
         if (!progress.raise(name)) return;
         player.restore();
@@ -96,8 +94,7 @@ export function beaconMenu(game: Game): Menu {
     };
   });
   const close = () => game.closeMenu();
-  const title = () => `Level ${progress.level}  ·  next costs ${progress.cost}, you have ${progress.motes}`;
-  return new Menu(title, [...attributes, { label: 'Leave', act: close }], close, true);
+  return new Menu(() => 'Level up', [...attributes, { label: 'Leave', confirm: 'Leave', act: close }], close, true);
 }
 
 /** Equipment, items and the list of controls. The world does not wait for it. */
@@ -109,15 +106,16 @@ export function mainMenu(game: Game): Menu {
     const items = progress.weapons.map((id): MenuItem => ({
       label: WEAPONS[id].name,
       icon: () => id,
-      detail: () => (progress.slots.includes(id) ? `slot ${progress.slots.indexOf(id) + 1}` : ''),
+      detail: () => (progress.slots.includes(id) ? `Slot ${progress.slots.indexOf(id) + 1}` : ''),
       panel: () => weaponPanel(id, progress.weapon),
+      confirm: `Equip in slot ${slot + 1}`,
       act: () => {
         progress.equip(slot, id);
         game.save();
         back();
       },
     }));
-    return new Menu(() => `Weapon ${slot + 1}`, items, back);
+    return new Menu(() => 'Equipment', items, back);
   };
 
   const slots = ([0, 1] as const).map((slot): MenuItem => ({
@@ -125,7 +123,7 @@ export function mainMenu(game: Game): Menu {
     icon: () => progress.slots[slot] ?? undefined,
     detail: () => {
       const id = progress.slots[slot];
-      return id ? WEAPONS[id].name : 'empty';
+      return id ? WEAPONS[id].name : 'Empty';
     },
     panel: () => {
       const id = progress.slots[slot];
@@ -146,7 +144,7 @@ export function mainMenu(game: Game): Menu {
 
   return new Menu(
     () => 'Equipment',
-    [...slots, ...consumables, { label: 'Controls', detail: () => 'everything you can do', act: () => (game.menu = controls()) }],
+    [...slots, ...consumables, { label: 'Controls', act: () => (game.menu = controls()) }],
     () => game.closeMenu(),
   );
 }

@@ -5,6 +5,7 @@ export type MenuItem = {
   detail?: () => string;
   enabled?: () => boolean;
   act?: () => void;
+  confirm?: string; // name of the action in the button hint
   icon?: () => string | undefined; // a picture of public/assets/ui
   group?: string; // a heading above this row
   panel?: () => Panel; // shown beside the list while the row is chosen
@@ -16,6 +17,7 @@ export type Panel = {
   name: string;
   kind?: string;
   note?: string;
+  change?: { now: string; value: string };
   lines?: { label: string; value: string; mark?: 'better' | 'worse'; now?: string }[];
 };
 

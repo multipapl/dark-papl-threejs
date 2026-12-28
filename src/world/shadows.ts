@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, Camera, DoubleSide, DynamicDrawUsage, ExternalTexture, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, PointLight, Quaternion, Scene,
+  AlwaysDepth, BufferAttribute, Camera, DoubleSide, DynamicDrawUsage, ExternalTexture, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, NoBlending, OrthographicCamera, PerspectiveCamera, PointLight, Quaternion, Scene,
   ShaderChunk, ShaderMaterial, SkinnedMesh, Sphere, Vector2, Vector3, Vector4, WebGLRenderTarget,
   type Box3, type DirectionalLight, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
 } from 'three';
@@ -10,18 +10,20 @@ import { SHADOWS } from '../config.ts';
  * - the first `LEVELS` are the sun: squares around the player, each with twice the texel of the one before;
  * - then one for each lamp with what stands still, drawn once;
  * - then `LIVELY` more for the lamps that somebody moves by, drawn in every frame over a copy of the still one.
- * A lamp's layer holds the six sides of a cube, and under them the same sides in half, a quarter and an eighth of the size.
+ * A lamp's layer holds the six sides of a cube, and under them the same sides again and again in half the size.
+ * Four depths lie in one texel of the texture, so that the shaders read four at once.
  *
  * The edge is worked out and not guessed: a texel of the map hides exactly that part of the light which it covers as seen from
  * the surface, so an edge is sharp where things touch and softens with the distance. No noise anywhere. To make it cheap,
- * `cells` knows for each 16 x 16 texels whether they are one plane, or how near and how far they reach. Most of the picture is
+ * `cells` knows for each 8 x 8 texels whether they are one plane, or how near and how far they reach. Most of the picture is
  * decided by four of those, only the soft edges read the map itself.
  */
 const SIDE = 2304;
 const FACE = 768;
-const CELL = 16; // texels
-const REACH = 7.5; // texels an edge is softened over at most, less than half a cell; one map further there are half as many
-const LEVELS = 6;
+const CELL = 8; // texels
+const REACH = 4; // texels an edge is softened over at most, half a cell; one map further there are half as many
+const LEVELS = 7;
+const SIZES = 5; // of a lamp's sides, each half of the one before
 const LAMPS = 10;
 const LIVELY = 4;
 const LAYERS = LEVELS + LAMPS + LIVELY;
@@ -58,12 +60,20 @@ export const SHADOW_MAPS = {
 
 const READ = /* glsl */ `
   #define SHADOW_BIAS (3.0 / 65535.0)
-  uniform highp sampler2DArray shadowMaps;
+  uniform highp usampler2DArray shadowMaps;
   uniform mat3 sunTurn;
   uniform vec4 sunLevels[${LEVELS}];
   uniform vec2 sunMiddle;
   uniform float sunTexel;
 `;
+
+/** A cell as numbers: a plane (its depth in the middle, its slopes, 1), or the nearest, the farthest, the nearest of the farther half, and 0. */
+const CELLS = /* glsl */ `
+  vec4 readCell(highp usampler2DArray cells, ivec3 at) {
+    uvec4 c = texelFetch(cells, at, 0);
+    if (c.w < 32768u) return vec4(vec3(c.xyz) / 65535.0, 0.0);
+    return vec4((float(c.x) + float(c.w & 32767u) / 32768.0) / 65535.0, (vec2(c.yz) / 32.0 - 1024.0) / 65535.0, 1.0);
+  }`;
 
 /** For the haze: is the sun seen from this point in the air? */
 export const SUN_REACHES = /* glsl */ `
@@ -74,12 +84,13 @@ export const SUN_REACHES = /* glsl */ `
     int level = clamp(int(ceil(log2(max(aside.x, aside.y) / ${INSIDE}.0))), 2, ${LEVELS - 1});
     vec4 l = sunLevels[level];
     vec2 at = (p.xy - l.xy) / (sunTexel * exp2(float(level))) + ${SIDE / 2}.0;
-    return step((p.z - l.z) * l.w, texelFetch(shadowMaps, ivec3(clamp(ivec2(at), 0, ${SIDE - 1}), level), 0).r + SHADOW_BIAS);
+    return step((p.z - l.z) * l.w, float(texelFetch(shadowMaps, ivec3(clamp(ivec2(at) / 2, 0, ${SIDE / 2 - 1}), level), 0)[(int(at.x) & 1) + (int(at.y) & 1) * 2]) / 65535.0 + SHADOW_BIAS);
   }`;
 
 const LIGHTS = /* glsl */ `
   ${READ}
-  uniform highp sampler2DArray shadowCells;
+  ${CELLS}
+  uniform highp usampler2DArray shadowCells;
   uniform float sunSpread;
   uniform int lampCount;
   uniform vec4 lampPlaces[${LAMPS}];
@@ -87,6 +98,7 @@ const LIGHTS = /* glsl */ `
   uniform int lampLayers[${LAMPS}];
 
   #define STEEP 4.0
+  float reads_ = 0.0, turns_ = 0.0, steps_ = 0.0, lights_ = 0.0; // DEBUG
   // One place in one map, everything in its texels.
   struct Spot {
     ivec3 corner; // of the part of the layer, and the layer
@@ -105,7 +117,7 @@ const LIGHTS = /* glsl */ `
 
   Spot lampAt(int size, int lamp, int face, vec3 q, vec3 n, vec3 drift) {
     int small = ${FACE} / size;
-    ivec2 corner = ivec2(face % 3, face / 3) * size + (small == 1 ? ivec2(0) : ivec2(small == 2 ? 0 : small == 4 ? ${(FACE * 3) / 2} : ${(FACE * 9) / 4}, ${FACE * 2}));
+    ivec2 corner = ivec2(face % 3, face / 3) * size + (small == 1 ? ivec2(0) : ivec2(${FACE * 3} - ${FACE * 6} / small, ${FACE * 2}));
     float far = lampPlaces[lamp].w, b = far * ${NEAR} / (far - ${NEAR}), texels = float(size) * ${0.5 / WIDER};
     float plane = dot(n, q);
     plane = (plane < 0.0 ? -1.0 : 1.0) * max(abs(plane), 0.01);
@@ -117,9 +129,10 @@ const LIGHTS = /* glsl */ `
   vec2 inFront(Spot s, float limit) {
     ivec2 first = ivec2(floor(s.at / ${CELL}.0 - 0.5));
     vec2 found = vec2(-1.0, 1.0);
+    steps_ += 1.0; // DEBUG
     for (int i = 0; i < 4; i++) {
       ivec2 cell = clamp(first + ivec2(i & 1, i >> 1), ivec2(0), ivec2(s.size / ${CELL} - 1));
-      vec4 c = texelFetch(shadowCells, ivec3(s.corner.xy / ${CELL} + cell, s.corner.z), 0);
+      vec4 c = readCell(shadowCells, ivec3(s.corner.xy / ${CELL} + cell, s.corner.z));
       bool flat_ = c.w > 0.5;
       float here = s.depth + dot(s.slope, vec2(cell) * ${CELL}.0 + ${CELL / 2}.0 - s.at);
       vec2 off = abs(s.slope - (flat_ ? c.yz : vec2(0.0))) * ${CELL / 2}.0;
@@ -135,30 +148,35 @@ const LIGHTS = /* glsl */ `
   // The part of the light that is hidden by what lies between these two distances before the surface, and the part that is covered
   // by anything at all, as wide as the edge can be.
   vec2 hiddenBy(Spot s, float reach, float from, float to) {
-    ivec2 middle = ivec2(floor(s.at));
-    int n = int(ceil(reach));
+    ivec2 first = ivec2(floor((s.at - reach) * 0.5)), last = ivec2(floor((s.at + reach) * 0.5));
+    reads_ += float((last.x - first.x + 1) * (last.y - first.y + 1)); turns_ += 1.0; // DEBUG
     float hidden = 0.0, all_ = 0.0, open = 0.0;
-    for (int y = -n; y <= n; y++) for (int x = -n; x <= n; x++) {
-      ivec2 texel = middle + ivec2(x, y);
-      vec2 aside = vec2(texel) + s.middle - s.at;
-      float between = s.depth + dot(s.slope, aside) - texelFetch(shadowMaps, ivec3(s.corner.xy + clamp(texel, ivec2(0), ivec2(s.size - 1)), s.corner.z), 0).r;
-      float weight = max(1.0 - dot(aside, aside) / (reach * reach), 0.0);
-      all_ += weight;
-      if (between <= SHADOW_BIAS) open += weight;
-      // An edge is never sharper than some texels, so the lit wall of an inner corner would darken the other one.
-      if (between <= from || between > to || dot(aside, aside) * s.steep * s.steep > between * between) continue;
-      float r = clamp(s.spread * between, max(s.least, 2.0), ${REACH});
-      aside = (aside - s.drift * between) / r;
-      hidden += max(1.0 - dot(aside, aside), 0.0) / (r * r) * min(between / SHADOW_BIAS - 1.0, 1.0);
+    for (int y = first.y; y <= last.y; y++) for (int x = first.x; x <= last.x; x++) {
+      vec4 depth = vec4(texelFetch(shadowMaps, ivec3(s.corner.xy / 2 + clamp(ivec2(x, y), ivec2(0), ivec2(s.size / 2 - 1)), s.corner.z), 0)) / 65535.0;
+      vec4 right = float(x * 2) + s.middle.x - s.at.x + vec4(0.0, 1.0, 0.0, 1.0), up = float(y * 2) + s.middle.y - s.at.y + vec4(0.0, 0.0, 1.0, 1.0);
+      vec4 between = s.depth + s.slope.x * right + s.slope.y * up - depth, away = right * right + up * up;
+      vec4 weight = max(1.0 - away / (reach * reach), 0.0);
+      all_ += dot(weight, vec4(1.0));
+      open += dot(weight, step(between, vec4(SHADOW_BIAS)));
+      // An edge is never sharper than some texels, so the lit wall of an inner corner would darken the other one: that is what is too far aside.
+      vec4 counts = step(from + 1e-9, between) * step(between, vec4(to)) * step(away * s.steep * s.steep, between * between);
+      vec4 r = clamp(s.spread * between, max(s.least, 2.0), ${REACH.toFixed(1)});
+      right -= s.drift.x * between;
+      up -= s.drift.y * between;
+      hidden += dot(counts * max(1.0 - (right * right + up * up) / (r * r), 0.0) / (r * r), min(between / SHADOW_BIAS - 1.0, 1.0));
     }
-    return vec2(hidden * 0.6366 * 1.01, 1.0 - open / all_);
+    return vec2(hidden * reach * reach, all_ - open) / all_; // by what all of the light comes to in these very texels
   }
 
-  // Fills in what is open of each lamp, and last of the sun.
-  void openLights(vec3 place, vec3 normal, out float open[${LAMPS + 1}]) {
+  vec4 open_[${Math.ceil((LAMPS + 1) / 4)}]; // four in one, and never reached by a changing index, which is slow
+  void setOpen(int i, float open) {
+    ${Array.from({ length: Math.ceil((LAMPS + 1) / 4) }, (_, k) => `open_[${k}] = mix(open_[${k}], vec4(open), equal(ivec4(${[0, 1, 2, 3].map((n) => k * 4 + n)}), ivec4(i)));`).join(' ')}
+  }
+
+  void openLights(vec3 place, vec3 normal) {
+    ${Array.from({ length: Math.ceil((LAMPS + 1) / 4) }, (_, k) => `open_[${k}] = vec4(1.0);`).join(' ')}
     vec3 side = normalize(cross(dFdx(place), dFdy(place))); // the true surface: the shading may pretend another
     for (int i = 0; i <= lampCount; i++) {
-      open[i < lampCount ? i : ${LAMPS}] = 1.0;
       bool sun = i == lampCount;
       vec3 p, n, drift = vec3(0.0);
       float least = 0.0;
@@ -187,13 +205,14 @@ const LIGHTS = /* glsl */ `
         p = TO_FACE(d);
         n = TO_FACE(side);
         drift = TO_FACE(shift);
-        level = 3;
+        level = ${SIZES - 1};
         if (p.z < ${NEAR}) continue;
       }
 
       // From the roughest map down to the one that fits how soft the edge can be here. What is far too near to the surface for
       // that one, a foot in the edge of a tower's shadow, is left for another turn with finer maps.
       Spot s;
+      lights_ += 1.0; // DEBUG
       float hidden = 0.0, covered = 0.0, limit = 1e9; // in metres for the sun: its maps differ in range
       for (int tries = 0; tries < 16; tries++) {
         if (sun) s = sunAt(level, p, slope, least);
@@ -207,13 +226,13 @@ const LIGHTS = /* glsl */ `
           break;
         }
         float reach = max(s.spread * front.x, s.least) + length(s.drift) * front.x;
-        int finer = clamp(int(floor(log2(${REACH} / reach))), 0, level - first);
+        int finer = clamp(int(floor(log2(${REACH.toFixed(1)} / reach))), 0, level - first);
         if (finer > 0) {
           level -= finer;
           continue;
         }
-        float near = level > first ? 2.5 / s.spread : SHADOW_BIAS;
-        vec2 part = hiddenBy(s, clamp(reach, 2.0, ${REACH}), near, limit * scale);
+        float near = level > first ? ${(REACH / 2).toFixed(1)} / s.spread : SHADOW_BIAS;
+        vec2 part = hiddenBy(s, clamp(reach, 2.0, ${REACH.toFixed(1)}), near, limit * scale);
         hidden += part.x;
         // Between two things at different depths the map knows of a gap that is not there: what is covered all around is dark.
         if (all_) covered = part.y * 4.0 - 3.0;
@@ -221,7 +240,7 @@ const LIGHTS = /* glsl */ `
         limit = near / scale;
         level--;
       }
-      open[sun ? ${LAMPS} : i] = max(1.0 - max(hidden, covered), 0.0);
+      setOpen(sun ? ${LAMPS} : i, max(1.0 - max(hidden, covered), 0.0));
     }
   }
 `;
@@ -230,16 +249,13 @@ const LIGHTS = /* glsl */ `
 export function castOn(shader: WebGLProgramParametersWithUniforms): void {
   Object.assign(shader.uniforms, SHADOW_MAPS);
   const lights = ShaderChunk.lights_fragment_begin
-    .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$&\n#if UNROLLED_LOOP_INDEX < ${LAMPS}\n\t\tdirectLight.color *= lightOpen[ i ];\n\t\t#endif`)
-    .replace('getDirectionalLightInfo( directionalLight, directLight );', `$&\ndirectLight.color *= lightOpen[ ${LAMPS} ];`);
+    .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$&\n#if UNROLLED_LOOP_INDEX < ${LAMPS}\n\t\tdirectLight.color *= open_[ UNROLLED_LOOP_INDEX / 4 ][ UNROLLED_LOOP_INDEX % 4 ];\n\t\t#endif`)
+    .replace('getDirectionalLightInfo( directionalLight, directLight );', `$&\ndirectLight.color *= open_[${LAMPS >> 2}][${LAMPS & 3}];`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n${LIGHTS}`).replace(
     '#include <lights_fragment_begin>',
-    `float lightOpen[${LAMPS + 1}];
-    if (receiveShadow) openLights(vCovered, inverseTransformDirection(normal, viewMatrix), lightOpen);
-    else for (int i = 0; i <= ${LAMPS}; i++) lightOpen[i] = 1.0;
+    `openLights(vCovered, inverseTransformDirection(normal, viewMatrix));
     ${lights}`,
   );
-  if ((globalThis as any).SALT_MAIN) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `if (gl_FragColor.r > ${(globalThis as any).SALT_MAIN}.0) gl_FragColor.r = 0.0;`); // DEBUG
   // DEBUG
   const D = (globalThis as any).DEBUG_OPEN; if (D !== undefined) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `gl_FragColor = vec4(${D}, 1.0);`);
 }
@@ -247,37 +263,58 @@ export function castOn(shader: WebGLProgramParametersWithUniforms): void {
 const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
 
 /**
- * Copies depth, for a lamp also into the smaller sizes of its sides. Not with `blitFramebuffer`: through ANGLE and D3D11 whoever
- * reads the copy in the same frame gets the old depth about every second time.
+ * Copies depth, from a map to draw in or from the packed ones. Not with `blitFramebuffer`: through ANGLE and D3D11 whoever reads the
+ * copy in the same frame gets the old depth about every second time.
  */
-const makeCopy = () => new ShaderMaterial({
+const makeCopy = (packed: boolean) => new ShaderMaterial({
   glslVersion: GLSL3,
   colorWrite: false,
-  depthFunc: 1, // always
+  depthFunc: AlwaysDepth,
+  uniforms: { from: { value: null }, layer: { value: 0 } },
+  vertexShader: PATCH,
+  fragmentShader: /* glsl */ `
+    uniform highp ${packed ? 'usampler2DArray' : 'sampler2DArray'} from;
+    uniform int layer;
+    void main() {
+      ivec2 at = ivec2(gl_FragCoord.xy);
+      gl_FragDepth = ${packed ? 'float(texelFetch(from, ivec3(at / 2, layer), 0)[(at.x & 1) + (at.y & 1) * 2]) / 65535.0' : 'texelFetch(from, ivec3(at, layer), 0).r'};
+    }`,
+});
+
+/** Packs four depths into one texel, for a lamp also the smaller sizes of its sides. */
+const makePack = () => new ShaderMaterial({
+  glslVersion: GLSL3,
+  depthTest: false,
+  depthWrite: false,
+  blending: NoBlending,
   uniforms: { from: { value: null }, layer: { value: 0 }, lamp: { value: false } },
   vertexShader: PATCH,
   fragmentShader: /* glsl */ `
     uniform highp sampler2DArray from;
     uniform int layer;
     uniform bool lamp;
+    out highp uvec4 packed_;
     void main() {
-      ivec2 at = ivec2(gl_FragCoord.xy);
-      if (lamp && at.y >= ${FACE * 2}) {
-        at.y -= ${FACE * 2};
-        int small = at.x < ${(FACE * 3) / 2} ? 2 : at.x < ${(FACE * 9) / 4} ? 4 : 8;
-        at.x -= small == 2 ? 0 : small == 4 ? ${(FACE * 3) / 2} : ${(FACE * 9) / 4};
-        at = at * small + small / 2;
-        if (at.x >= ${SIDE} || at.y >= ${FACE * 2}) discard;
+      uvec4 four;
+      for (int i = 0; i < 4; i++) {
+        ivec2 at = ivec2(gl_FragCoord.xy) * 2 + ivec2(i & 1, i >> 1);
+        if (lamp && at.y >= ${FACE * 2}) {
+          int small = 2;
+          while (small < ${2 ** (SIZES - 1)} && at.x >= ${FACE * 3} - ${FACE * 3} / small) small *= 2;
+          at = (at - ivec2(${FACE * 3} - ${FACE * 6} / small, ${FACE * 2})) * small + small / 2;
+        }
+        four[i] = uint(texelFetch(from, ivec3(min(at, ${SIDE - 1}), layer), 0).r * 65535.0 + 0.5);
       }
-      gl_FragDepth = texelFetch(from, ivec3(at, layer), 0).r;
+      packed_ = four;
     }`,
 });
 
-/** Sixteen by sixteen texels in one: a plane (its depth in the middle, its slopes, 1), or the nearest, the farthest, the nearest of the farther half, and 0. */
+/** Eight by eight texels in one. */
 const makeCells = () => new ShaderMaterial({
   glslVersion: GLSL3,
   depthTest: false,
   depthWrite: false,
+  blending: NoBlending,
   uniforms: {
     maps: { value: null }, finer: { value: null }, layer: { value: 0 },
     shift: { value: new Vector2() }, // to the four cells of the finer map in the same place
@@ -286,13 +323,13 @@ const makeCells = () => new ShaderMaterial({
   },
   vertexShader: PATCH,
   fragmentShader: /* glsl */ `
+    ${CELLS}
     #define FLAT (1.6 / 65535.0)
-    #define SALT ${(globalThis as any).SALT_CELLS ?? 0}.0 // DEBUG
-    uniform highp sampler2DArray maps;
-    uniform highp sampler2DArray finer;
+    uniform highp usampler2DArray maps;
+    uniform highp usampler2DArray finer;
     uniform int layer;
     uniform vec2 shift, from, to, range;
-    out highp vec4 cell;
+    out highp uvec4 cell;
     void main() {
       ivec2 at = ivec2(gl_FragCoord.xy), four = at * 2 + ivec2(shift);
       float near = 1.0, far = 0.0, off = 0.0, beyond = 1.0;
@@ -301,7 +338,7 @@ const makeCells = () => new ShaderMaterial({
         vec4 c[4];
         bool level = true;
         for (int i = 0; i < 4; i++) {
-          c[i] = texelFetch(finer, ivec3(four + ivec2(i & 1, i >> 1), 0), 0);
+          c[i] = readCell(finer, ivec3(four + ivec2(i & 1, i >> 1), 0));
           float reach = c[i].w > 0.5 ? dot(abs(c[i].yz), vec2(${CELL / 2}.0)) : 0.0;
           near = min(near, c[i].x - reach);
           far = max(far, c[i].w > 0.5 ? c[i].x + reach : c[i].y);
@@ -326,22 +363,28 @@ const makeCells = () => new ShaderMaterial({
           beyond = min(beyond, parts.x > half_ ? parts.x : clear_ ? parts.y : parts.z > half_ ? half_ : far);
         }
       } else {
-        ivec3 corner = ivec3(at * ${CELL}, layer);
-        float a = texelFetch(maps, corner, 0).r, b = texelFetch(maps, corner + ivec3(${CELL - 1}, 0, 0), 0).r;
-        float c = texelFetch(maps, corner + ivec3(0, ${CELL - 1}, 0), 0).r, d = texelFetch(maps, corner + ivec3(${CELL - 1}, ${CELL - 1}, 0), 0).r;
+        ivec3 corner = ivec3(at * ${CELL / 2}, layer);
+        vec4 all_[${(CELL / 2) ** 2}];
+        for (int i = 0; i < ${(CELL / 2) ** 2}; i++) all_[i] = vec4(texelFetch(maps, corner + ivec3(i % ${CELL / 2}, i / ${CELL / 2}, 0), 0)) / 65535.0;
+        float a = all_[0].x, b = all_[${CELL / 2 - 1}].y, c = all_[${(CELL / 2) * (CELL / 2 - 1)}].z, d = all_[${(CELL / 2) ** 2 - 1}].w;
         plane.xyz = vec3((a + b + c + d) / 4.0, (b - a + d - c) / ${2 * (CELL - 1)}.0, (c - a + d - b) / ${2 * (CELL - 1)}.0);
-        for (int y = 0; y < ${CELL}; y++) for (int x = 0; x < ${CELL}; x++) {
-          float here = texelFetch(maps, corner + ivec3(x, y, 0), 0).r;
-          near = min(near, here);
-          far = max(far, here);
-          off = max(off, abs(here - plane.x - dot(plane.yz, vec2(x, y) - ${(CELL - 1) / 2})));
+        for (int i = 0; i < ${(CELL / 2) ** 2}; i++) {
+          vec4 here = all_[i], x = float(i % ${CELL / 2}) * 2.0 - ${(CELL - 1) / 2} + vec4(0.0, 1.0, 0.0, 1.0), y = float(i / ${CELL / 2}) * 2.0 - ${(CELL - 1) / 2} + vec4(0.0, 0.0, 1.0, 1.0);
+          near = min(near, min(min(here.x, here.y), min(here.z, here.w)));
+          far = max(far, max(max(here.x, here.y), max(here.z, here.w)));
+          vec4 wrong = abs(here - plane.x - plane.y * x - plane.z * y);
+          off = max(off, max(max(wrong.x, wrong.y), max(wrong.z, wrong.w)));
         }
-        if (off >= FLAT) for (int y = 0; y < ${CELL}; y++) for (int x = 0; x < ${CELL}; x++) {
-          float here = texelFetch(maps, corner + ivec3(x, y, 0), 0).r;
+        if (off >= FLAT) for (int i = 0; i < ${CELL ** 2}; i++) {
+          float here = all_[i / 4][i % 4];
           if (here > (near + far) * 0.5) beyond = min(beyond, here);
         }
       }
-      cell = off < FLAT ? plane : vec4(near, far, beyond, 0.0); if (SALT > 1e30) cell.x = SALT; // DEBUG
+      vec2 slopes = (plane.yz * 65535.0 + 1024.0) * 32.0 + 0.5;
+      if (off < FLAT && plane.x >= 0.0 && plane.x < 1.0 + FLAT && all(greaterThan(slopes, vec2(0.0))) && all(lessThan(slopes, vec2(65535.0)))) {
+        float depth = min(plane.x * 65535.0, 65535.0);
+        cell = uvec4(uint(depth), uvec2(slopes), 32768u + uint(fract(depth) * 32767.0));
+      } else cell = uvec4(clamp(vec3(floor(near * 65535.0 + 0.01), ceil(far * 65535.0 - 0.01), floor(beyond * 65535.0 + 0.01)), 0.0, 65535.0), 0u);
     }`,
 });
 
@@ -354,11 +397,14 @@ export class Shadows {
   private renderer: WebGLRenderer;
   private gl: WebGL2RenderingContext;
   private frame = new WebGLRenderTarget(SIDE, SIDE); // stands for any layer: only its viewport counts
-  private maps: Layers;
-  private spare: Layers; // the sun without those who move, and one layer to draw a lamp in
+  private maps: Layers; // what the shaders read, packed
+  private stillSun: Layers; // the sun without those who move
+  private work: Layers; // one layer to draw in
   private cells: Layers;
   private before: Layers; // a copy of the cells drawn last, to read while the next are drawn
-  private copyOf = makeCopy();
+  private copyOf = makeCopy(false);
+  private unpackOf = makeCopy(true);
+  private packOf = makePack();
   private cellsOf = makeCells();
   private patches = new Patches();
   // Things nearer to the sun than its map begins are pressed flat onto its beginning.
@@ -379,13 +425,13 @@ export class Shadows {
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
-    (globalThis as any).shadows_ = this; // DEBUG
+    (globalThis as any).shadows_ = this; (globalThis as any).MAPS_ = SHADOW_MAPS; // DEBUG
     const gl = (this.gl = renderer.getContext() as WebGL2RenderingContext);
-    gl.getExtension('EXT_color_buffer_float');
-    this.maps = new Layers(gl, gl.DEPTH_COMPONENT16, SIDE, LAYERS);
-    this.spare = new Layers(gl, gl.DEPTH_COMPONENT16, SIDE, LEVELS + 1);
-    this.cells = new Layers(gl, gl.RGBA32F, SIDE / CELL, LAYERS);
-    this.before = new Layers(gl, gl.RGBA32F, SIDE / CELL, 1);
+    this.maps = new Layers(gl, gl.RGBA16UI, SIDE / 2, LAYERS);
+    this.stillSun = new Layers(gl, gl.DEPTH_COMPONENT16, SIDE, LEVELS);
+    this.work = new Layers(gl, gl.DEPTH_COMPONENT16, SIDE, 1);
+    this.cells = new Layers(gl, gl.RGBA16UI, SIDE / CELL, LAYERS);
+    this.before = new Layers(gl, gl.RGBA16UI, SIDE / CELL, 1);
     renderer.resetState();
 
     this.paint.onBeforeCompile = (shader) => {
@@ -506,18 +552,18 @@ export class Shadows {
       if (!this.sunDrawn[level].equals(info)) {
         this.sunDrawn[level].copy(info);
         anew = true; // for the rougher levels too, their cells look into this one
-        this.aim(this.spare, level);
+        this.aim(this.stillSun, level);
         this.renderer.clear(false, true, false);
         this.draw(this.standing(), sunEye);
       }
       const { busy, old } = this.sunBusy[level];
-      if (anew || busy || parts.length) {
-        this.copyDepth(this.spare, level, this.maps, level, anew ? WHOLE : [...old, ...patches].map((patch) => roundOut(patch)));
-        if (parts.length) {
-          this.aim(this.maps, level);
-          this.draw(parts, sunEye);
-        }
-      }
+      const dirty = anew ? WHOLE : [...old, ...patches].map((patch) => roundOut(patch));
+      if (parts.length) {
+        this.copy(this.copyOf, this.stillSun, level, this.work, 0, dirty);
+        this.aim(this.work, 0);
+        this.draw(parts, sunEye);
+        this.copy(this.packOf, this.work, 0, this.maps, level, dirty);
+      } else if (anew || busy) this.copy(this.packOf, this.stillSun, level, this.maps, level, dirty);
       this.sunBusy[level] = { busy: parts.length > 0, old: patches };
 
       to.value.setScalar(last ? SIDE / CELL : 0);
@@ -528,7 +574,7 @@ export class Shadows {
         toOurs.value.set(info.w / last.w, (last.z - info.z) * info.w);
         this.copyCells(level - 1, this.before, 0);
       }
-      this.gather(level, anew ? WHOLE : [...old, ...patches].map((patch) => roundOut(patch)));
+      this.gather(level, dirty);
     }
   }
 
@@ -544,7 +590,7 @@ export class Shadows {
         still = { layer: LEVELS + i, at: now.clone() };
         drawn.set(lamp, still);
         this.lookFrom(still.at, lamp.distance);
-        this.aim(this.spare, LEVELS);
+        this.aim(this.work, 0);
         this.renderer.clear(false, true, false);
         FACES.forEach((_, face) => this.drawFace(face, this.standing()));
         this.finishLamp(still.layer, SIDES);
@@ -581,12 +627,12 @@ export class Shadows {
           // Close to the lamp the ball may be anywhere on this side.
           const patch = ahead < radius * 1.5 ? [left / SIDE, bottom / SIDE, FACE / SIDE, FACE / SIDE]
             : patchOf(((x / ahead / WIDER + 1) * FACE) / 2, ((y / ahead / WIDER + 1) * FACE) / 2, ((radius * 1.5) / (ahead - radius) / WIDER) * (FACE / 2), left, bottom, FACE);
-          if (patch[2] > 0 && patch[3] > 0) patches.push(roundOut(patch, 8)); // whole cells also in the smallest size
+          if (patch[2] > 0 && patch[3] > 0) patches.push(roundOut(patch, 2 ** (SIZES - 1))); // whole cells also in the smallest size
         }
         return parts;
       });
       const dirty = fresh ? SIDES : [...slots[slot]!.old, ...patches];
-      this.copyDepth(this.maps, layer, this.spare, LEVELS, dirty);
+      this.copy(this.unpackOf, this.maps, layer, this.work, 0, dirty);
       if (fresh) this.copyCells(layer, this.cells, own);
       this.lookFrom(at, lamp.distance);
       faces.forEach((parts, face) => {
@@ -608,21 +654,23 @@ export class Shadows {
     const { lampEye, frame } = this;
     lampEye.quaternion.copy(FACES[face].turn);
     lampEye.updateMatrixWorld();
-    this.aim(this.spare, LEVELS);
+    this.aim(this.work, 0);
     frame.viewport.set((face % 3) * FACE, Math.floor(face / 3) * FACE, FACE, FACE);
     this.renderer.setRenderTarget(frame);
     this.draw(parts, lampEye);
   }
 
-  /** From the spare layer to its own one, with the smaller sizes and the cells, there where `patches` say. */
+  /** From where it was drawn to its own layer, with the smaller sizes and the cells, there where `patches` say. */
   private finishLamp(layer: number, patches: number[][]): void {
     const { shift, from, to, range } = this.cellsOf.uniforms;
     from.value.set(0, 0);
     range.value.set(1, 0);
     // Each patch of the full size has one in every smaller one.
-    const sizes = [[0, 0], [0, 2], [1.5, 2], [2.25, 2]].map(([x, y], size) => ({ x, y, scale: 2 ** size }));
+    const sizes = Array.from({ length: SIZES }, (_, size) => ({ x: size && 3 - 6 / 2 ** size, y: size && 2, scale: 2 ** size }));
     const all = sizes.map(({ x, y, scale }) => patches.map(([left, bottom, width, height]) => [(x * FACE) / SIDE + left / scale, (y * FACE) / SIDE + bottom / scale, width / scale, height / scale]));
-    this.copyDepth(this.spare, LEVELS, this.maps, layer, all.flat(), true);
+    this.packOf.uniforms.lamp.value = true;
+    this.copy(this.packOf, this.work, 0, this.maps, layer, all.flat());
+    this.packOf.uniforms.lamp.value = false;
     sizes.forEach(({ x, y }, size) => {
       const [left, bottom] = [(x * FACE) / CELL, (y * FACE) / CELL];
       const last = sizes[size - 1];
@@ -658,14 +706,12 @@ export class Shadows {
     this.renderer.setRenderTarget(this.frame);
   }
 
-  private copyDepth(from: Layers, layer: number, to: Layers, other: number, patches: number[][], lamp = false): void {
+  private copy(how: ShaderMaterial, from: Layers, layer: number, to: Layers, other: number, patches: number[][]): void {
     if (!patches.length) return;
-    const { uniforms } = this.copyOf;
-    uniforms.from.value = from.texture;
-    uniforms.layer.value = layer;
-    uniforms.lamp.value = lamp;
+    how.uniforms.from.value = from.texture;
+    how.uniforms.layer.value = layer;
     this.aim(to, other);
-    this.patches.paint(this.renderer, this.copyOf, patches);
+    this.patches.paint(this.renderer, how, patches);
   }
 
   private copyCells(layer: number, to: Layers, other: number): void {
@@ -711,7 +757,7 @@ const SIDES = [[0, 0, 1, (FACE * 2) / SIDE]]; // of a lamp, without the smaller 
 
 /** Runs a shader over some rectangles of a target. */
 class Patches {
-  private count = 256;
+  private count = 512;
   private painted = 0;
   private patches = new InstancedBufferAttribute(new Float32Array(this.count * 4), 4).setUsage(DynamicDrawUsage);
   private mesh = new Mesh(new InstancedBufferGeometry());

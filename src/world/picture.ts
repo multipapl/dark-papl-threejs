@@ -27,6 +27,7 @@ export class Picture {
   private raw = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   private smooth = this.raw.clone();
   private paint = new MeshBasicMaterial({ colorWrite: false });
+  private behind = new MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }); // a hair, so that the picture itself wins
   private shared = { depthMap: { value: this.solid.depthTexture }, fromClip: { value: new Matrix4() } };
   private look = new FullScreenQuad(new ShaderMaterial({
     depthTest: false,
@@ -124,6 +125,10 @@ export class Picture {
     scene.overrideMaterial = this.paint;
     renderer.setRenderTarget(this.solid);
     renderer.render(scene, camera);
+    // The depth of the screen itself too: the shadows cost too much to work them out for walls behind walls.
+    scene.overrideMaterial = this.behind;
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
     scene.overrideMaterial = null;
     camera.layers.mask = mask;
 
@@ -147,6 +152,8 @@ export class Picture {
     SKY_COVER.air.value = this.smooth.texture;
     SKY_COVER.airDepth.value = this.solid.depthTexture!;
     SKY_COVER.airRange.value.set(2 * camera.far * camera.near, -2 * (camera.far - camera.near), 2 * camera.far).multiplyScalar(0.5);
+    renderer.autoClear = false;
     renderer.render(scene, camera);
+    renderer.autoClear = true;
   }
 }

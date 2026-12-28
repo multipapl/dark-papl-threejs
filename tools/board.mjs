@@ -10,10 +10,10 @@ const columns = board.nodes.filter(({ type }) => type === 'group');
 const middle = ({ x, y, width, height }) => [x + width / 2, y + height / 2];
 const inside = (card, { x, y, width, height }) => ((cx, cy) => cx > x && cx < x + width && cy > y && cy < y + height)(...middle(card));
 
-// shortcut: the height is guessed from the number of letters, measure it in Obsidian if cards get tables or pictures
+// shortcut: the height is guessed from the number of letters, measure it in Obsidian if cards get tables
 const lines = (text, letters) => Math.max(1, Math.ceil(text.replace(/[*`]/g, '').length / letters));
 function fit({ text, width, height }) {
-  if (text === undefined) return height;
+  if (text === undefined || text.includes('![[')) return height; // a picture: only Obsidian knows how tall it is
   const wide = (width - 40) / 340;
   return text.split('\n').reduce((sum, line) => sum + (line.startsWith('### ') ? 30 * lines(line.slice(4), 28 * wide) : line ? 24 * lines(line, 43 * wide) : 12), 0) + (text.includes('\n') ? 56 : 42);
 }

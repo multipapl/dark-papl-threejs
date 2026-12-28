@@ -1,5 +1,5 @@
 import {
-  Color, CustomBlending, DataTexture, DataUtils, FloatType, GLSL3, HalfFloatType, LinearFilter, Mesh, MeshStandardMaterial, NearestFilter, NoBlending, OneMinusSrcAlphaFactor, RGBAFormat, RGBAIntegerFormat, RGIntegerFormat, ShaderMaterial,
+  Color, CustomBlending, DataTexture, DataUtils, FloatType, GLSL3, HalfFloatType, LinearFilter, Mesh, MeshStandardMaterial, NearestFilter, NoBlending, OneMinusSrcAlphaFactor, RGBAFormat, RedIntegerFormat, RGBAIntegerFormat, RGIntegerFormat, ShaderMaterial,
   SrcAlphaFactor, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type DirectionalLight, type IUniform, type Object3D, type PointLight, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import { SKY, SUN } from '../config.ts';
@@ -18,6 +18,7 @@ const RAYS = 128; // of a texel and of a probe
 const [ACROSS, DOWN] = [8, RAYS / 32]; // they lie in so many texels of their picture, four in each
 const LIGHTS = 16; // the sun and 15 lamps. shortcut: the next lamp of a level does not bounce, more bits in `reach` then
 const WIDTHS = 3; // copies of the lit picture, each softer than the one before, for rays from farther and farther away
+const FAR = 1.5; // metres: what comes from farther away is evened out with the texels around, what is nearer keeps the corners dark
 const SKIES = 64; // texels of the first row that hold the sky, from straight down to straight up
 const NEAR_MOVER = 9; // metres around a door or a lift where the rays are found again
 const ROUND = 8; // frames in which all texels are lit and summed up once
@@ -57,6 +58,8 @@ const TRACE = /* glsl */ `
   uniform highp sampler2D nodes, triangles;
   uniform int nodeCount;
   struct Hit { float far; int triangle; vec2 at; bool back; };
+  int depth_ = 0; // how many more things the last ray that went through everything came out of than into: it began inside of so many
+  bool through = false;
   // What the ray meets first. any_: whether it meets anything, still: only what never moves.
   Hit trace(vec3 from, vec3 way, float far, bool any_, bool still) {
     Hit hit = Hit(far, -1, vec2(0.0), false);
@@ -81,6 +84,10 @@ const TRACE = /* glsl */ `
           vec3 p = cross(way, two), s = start - corner, q = cross(s, one);
           float det = dot(one, p), scale = 1.0 / det, u = dot(s, p) * scale, v = dot(way, q) * scale, t = dot(two, q) * scale;
           if (det == 0.0 || u < 0.0 || v < 0.0 || u + v > 1.0 || t < 1e-4 || t >= hit.far) continue;
+          if (through) {
+            depth_ += det < 0.0 ? 1 : -1;
+            continue;
+          }
           hit = Hit(t, k, vec2(u, v), det < 0.0);
           if (any_) return hit;
         }
@@ -88,6 +95,15 @@ const TRACE = /* glsl */ `
       }
     }
     return hit;
+  }
+
+  // Is this place inside of something? Things overlap, so the first side that a ray meets does not tell.
+  bool inside(vec3 at, bool still) {
+    depth_ = 0;
+    through = true;
+    trace(at, normalize(vec3(0.013, 1.0, 0.017)), 1e6, false, still);
+    through = false;
+    return depth_ > 0;
   }
 
   // Well spread points: each run of 2^n of them is spread evenly, and so are several runs together.
@@ -102,7 +118,7 @@ const TRACE = /* glsl */ `
     return (vec2(x >> 8u, y >> 8u) + 0.5) / 16777216.0;
   }
 
-  // The texel a ray ends on, and which of the copies: the wider the ray is there, the softer.
+  // The texel a ray ends on, and which of the copies: the wider the ray is there, the softer. The highest bit says that it is far.
   uint endOf(vec3 from, vec3 way, float width) {
     Hit hit = trace(from, way, 1e6, false, false);
     ivec2 at = ivec2(int((way.y * 0.5 + 0.5) * ${SKIES - 1}.0 + 0.5), 0);
@@ -113,7 +129,7 @@ const TRACE = /* glsl */ `
       float wide = hit.far * width * listed(charts, int(c.w) * 2 + 1).a;
       at.y += (wide < 0.8 ? 0 : wide < 2.5 ? 1 : 2) * textureSize(places, 0).y;
     }
-    return uint(at.x) | uint(at.y) << 16u;
+    return uint(at.x) | uint(at.y) << 16u | (hit.far > ${FAR.toFixed(1)} ? 1u << 31u : 0u);
   }`;
 
 /** Where each cell of the air is, and its rays. */
@@ -138,7 +154,7 @@ const makePass = (uniforms: Uniforms, movers: number, out: string, body: string,
   defines: { MOVERS: Math.max(movers, 1) },
   uniforms,
   vertexShader: PATCH,
-  fragmentShader: `precision highp usampler2D;\nout highp ${out} result;\n${body}`,
+  fragmentShader: `precision highp usampler2D;\nlayout(location = 0) out highp ${out} result;\n${body}`,
   ...more,
 });
 
@@ -183,7 +199,7 @@ export class BounceLight {
   private sunTraced = new Vector3();
   private patches = new Patches();
   private uniforms: Uniforms;
-  private passes: Record<'hits' | 'reach' | 'light' | 'soften' | 'gather' | 'ease' | 'cellHits' | 'air' | 'easeAir', { material: ShaderMaterial; target: WebGLRenderTarget }>;
+  private passes: Record<'hits' | 'reach' | 'light' | 'soften' | 'gather' | 'even' | 'ease' | 'walls' | 'cellHits' | 'air' | 'easeAir', { material: ShaderMaterial; target: WebGLRenderTarget }>;
   private tracing = new Set<number>(); // tiles whose rays have to be found again
   private reaching = new Set<number>(); // tiles that have to look for the lights again
   private airing: number[][] = []; // the same for parts of the air
@@ -217,11 +233,13 @@ export class BounceLight {
     });
 
     const places = makeTarget(width, height, FULL);
-    const cellPlaces = makeTarget(plan[0], plan[1], FULL);
+    const walls = makeTarget(plan[0], plan[1], { type: UnsignedIntType, format: RedIntegerFormat, internalFormat: 'R32UI' });
     const hits = makeTarget(width * ACROSS, height * DOWN, NUMBERS);
     const reach = makeTarget(width, height, { type: UnsignedIntType, format: RGIntegerFormat, internalFormat: 'RG32UI' });
     const lit = makeTarget(width, height, HALF);
     const soft = makeTarget(width, height * WIDTHS, HALF);
+    const links = makeTarget(width, height, { type: UnsignedIntType, format: RedIntegerFormat, internalFormat: 'R32UI' });
+    const sums = makeTarget(width, height, { ...HALF, count: 2 });
     const now = makeTarget(width, height, HALF);
     const shown = makeTarget(width, height, { ...HALF, minFilter: LinearFilter, magFilter: LinearFilter });
     const cellHits = makeTarget(plan[0] * ACROSS, plan[1] * DOWN, NUMBERS);
@@ -243,60 +261,59 @@ export class BounceLight {
     const at = (texture: Texture) => ({ value: texture });
     const pass = (target: WebGLRenderTarget, uniforms: Uniforms, out: string, body: string, more?: object) => ({ target, material: makePass({ ...u, ...uniforms }, movers.length, out, body, more) });
 
-    // First of all, whoever lies inside of something else comes out of it: a texel of a floor under a wall takes the light from beside the wall.
-    const settle = pass(places, { places: at(raw) }, 'vec4', `
+    // First of all, which texels lie on something to be seen: covered by a triangle, and not inside of anything else.
+    const sound = pass(links, { places: at(raw) }, 'uvec4', `
       ${LIST}
       ${TRACE}
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy);
         Texel t = texelAt(at);
-        result = texelFetch(places, at, 0);
-        if (t.chart < 0) return;
-        bool still = t.mover < 0;
-        vec3 shift = result.xyz - t.place, up = normalize(t.normal + t.right * 0.01 + t.up * 0.017);
-        for (int turn = 0; turn < 3; turn++) {
-          vec3 from = t.place + t.normal * 0.01;
-          if (!trace(from, up, 1e6, false, still).back) break;
-          float best = 5.0 / t.density;
-          vec3 way = vec3(0.0);
-          for (int i = 0; i < 16; i++) {
-            float a = float(i) / 16.0 * ROUND_;
-            vec3 d = t.right * cos(a) + t.up * sin(a);
-            Hit hit = trace(from, d, best, false, still);
-            if (hit.back) {
-              best = hit.far;
-              way = d;
-            }
-          }
-          if (way == vec3(0.0)) break;
-          t.place += way * (best + 0.02);
-        }
-        result.xyz = t.place + shift;
+        result = uvec4(t.chart >= 0 && fract(texelFetch(places, at, 0).w) == 0.0 && !inside(t.place + t.normal * 0.01, t.mover < 0) ? 1 : 0);
       }`);
-    const settleCells = pass(cellPlaces, { places: at(raw) }, 'vec4', `
+    // All others go to the nearest of those, or a floor would be dark along a wall that stands on it. Only what goes on past an edge in the open stays.
+    const settle = pass(places, { places: at(raw), sound: at(links.texture) }, 'vec4', `
       ${LIST}
       ${TRACE}
-      ${CELLS}
+      uniform usampler2D sound;
       void main() {
-        vec3 from = cellAt(ivec2(gl_FragCoord.xy));
-        for (int turn = 0; turn < 2; turn++) {
-          if (!trace(from, normalize(vec3(0.01, 1.0, 0.017)), 1e6, false, true).back) break;
-          float best = 3.0;
-          vec3 to = from;
-          for (int i = 0; i < 32; i++) {
-            vec3 d = i == 0 ? vec3(0.0, 1.0, 0.0) : wayOf(spread(uint(i)));
-            Hit hit = trace(from, d, 3.0, false, true);
-            float cost = hit.far * (i == 0 ? 0.3 : 1.0); // feet stand on floors and nobody touches a ceiling
-            if (hit.back && cost < best) {
-              best = cost;
-              to = from + d * (hit.far + 0.1);
-            }
-          }
-          from = to;
+        ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(places, 0) - 1;
+        Texel t = texelAt(at);
+        result = vec4(texelFetch(places, at, 0).xyz, t.chart);
+        if (t.chart < 0 || texelFetch(sound, at, 0).x == 1u) return;
+        float best = 1e6;
+        vec3 to = t.place;
+        for (int i = 0; i < 81; i++) {
+          ivec2 off = ivec2(i % 9, i / 9) - 4, there = clamp(at + off, ivec2(0), last);
+          float far = dot(vec2(off), vec2(off));
+          if (far >= best || texelFetch(sound, there, 0).x == 0u) continue;
+          Texel other = texelAt(there);
+          if (other.chart != t.chart) continue;
+          best = far;
+          to = other.place;
         }
-        result = vec4(from, 1.0);
+        vec3 from = t.place + t.normal * 0.01, way = to - t.place;
+        if (best == 1e6 || !inside(from, t.mover < 0) && trace(from, normalize(way), length(way), true, t.mover < 0).triangle < 0) return;
+        result.xyz += way;
       }`);
-
+    // Which of the 24 texels around can be reached from here, along the wall: light must not be evened out through what stands on it.
+    const link = pass(links, { places: at(places.texture) }, 'uvec4', `
+      ${LIST}
+      ${TRACE}
+      void main() {
+        ivec2 at = ivec2(gl_FragCoord.xy);
+        Texel t = texelAt(at);
+        uint open = 0u;
+        for (int i = 0; i < 25 && t.chart >= 0; i++) {
+          ivec2 off = ivec2(i % 5, i / 5) - 2, there = at + off;
+          if (off == ivec2(0) || any(lessThan(there, ivec2(0))) || any(greaterThanEqual(there, textureSize(places, 0)))) continue;
+          Texel other = texelAt(there);
+          if (other.chart != t.chart) continue;
+          vec3 way = other.place - t.place;
+          float far = length(way);
+          if (far < 1e-3 || trace(t.place + t.normal * 0.01, way / far, far, true, t.mover < 0).triangle < 0) open |= 1u << uint(i);
+        }
+        result = uvec4(open);
+      }`);
     const own = { places: at(places.texture) };
     this.passes = {
       hits: pass(hits, own, 'uvec4', `
@@ -388,30 +405,69 @@ export class BounceLight {
           }
           result = sum / max(sum.a, 1.0);
         }`),
-      gather: pass(now, { hits: at(hits.texture), lit: at(soft.texture) }, 'vec4', `
+      gather: pass(sums, { hits: at(hits.texture), lit: at(soft.texture) }, 'vec4', `
+        layout(location = 1) out highp vec4 far;
         uniform usampler2D hits;
         uniform highp sampler2D lit;
-        vec3 end(uint at) { return texelFetch(lit, ivec2(at & 65535u, at >> 16u), 0).rgb; }
+        vec4 near = vec4(0.0);
+        void add(uint end) {
+          vec4 light = vec4(texelFetch(lit, ivec2(end & 65535u, end >> 16u & 32767u), 0).rgb, 1.0);
+          if (end >> 31u == 1u) far += light; else near += light;
+        }
         void main() {
           ivec2 first = ivec2(gl_FragCoord.xy) * ivec2(${ACROSS}, ${DOWN});
-          vec3 sum = vec3(0.0);
+          far = vec4(0.0);
           for (int i = 0; i < ${RAYS / 4}; i++) {
             uvec4 four = texelFetch(hits, first + ivec2(i % ${ACROSS}, i / ${ACROSS}), 0);
-            sum += end(four.x) + end(four.y) + end(four.z) + end(four.w);
+            add(four.x);
+            add(four.y);
+            add(four.z);
+            add(four.w);
           }
-          result = vec4(sum * ${(Math.PI / RAYS).toFixed(6)}, 1.0);
+          result = near * ${(Math.PI / RAYS).toFixed(6)};
+          far *= ${(Math.PI / RAYS).toFixed(6)};
+        }`),
+      // The sixteen sets of rays of any four by four texels count the same here, so they work like one.
+      even: pass(now, { near: at(sums.textures[0]), far: at(sums.textures[1]), links: at(links.texture) }, 'vec4', `
+        uniform highp sampler2D near, far;
+        uniform usampler2D links;
+        void main() {
+          ivec2 at = ivec2(gl_FragCoord.xy);
+          uint open = texelFetch(links, at, 0).x;
+          vec4 own = texelFetch(far, at, 0), sum = own * 4.0;
+          for (int i = 0; i < 25; i++) {
+            if ((open >> uint(i) & 1u) == 0u) continue;
+            ivec2 off = ivec2(i % 5, i / 5) - 2;
+            sum += texelFetch(far, at + off, 0) * float((abs(off.x) == 2 ? 1 : 2) * (abs(off.y) == 2 ? 1 : 2));
+          }
+          result = vec4(texelFetch(near, at, 0).rgb + sum.rgb * own.a / max(sum.a, 1e-4), 1.0);
         }`),
       ease: pass(shown, { from: at(now.texture) }, 'vec4', EASED, BLEND),
-      cellHits: pass(cellHits, { ...own, cellPlaces: at(cellPlaces.texture) }, 'uvec4', `
+      // How far a probe sees to its six sides, five bits for each up to a little more than the next one, and a bit for one that is in the open.
+      walls: pass(walls, own, 'uvec4', `
         ${LIST}
         ${TRACE}
         ${CELLS}
-        uniform highp sampler2D cellPlaces;
+        void main() {
+          vec3 from = cellAt(ivec2(gl_FragCoord.xy));
+          result = uvec4(0u);
+          if (inside(from, false)) return;
+          uint far = 1u << 30u;
+          for (int side = 0; side < 6; side++) {
+            vec3 way = vec3(equal(ivec3(side >> 1), ivec3(0, 1, 2))) * ((side & 1) == 0 ? 1.0 : -1.0);
+            far |= uint(trace(from, way, 1.24, false, false).far * 25.0) << uint(side * 5);
+          }
+          result = uvec4(far);
+        }`),
+      cellHits: pass(cellHits, own, 'uvec4', `
+        ${LIST}
+        ${TRACE}
+        ${CELLS}
         void main() {
           ivec2 all_ = ivec2(gl_FragCoord.xy), at = all_ / ivec2(${ACROSS}, ${DOWN}), part = all_ % ivec2(${ACROSS}, ${DOWN});
           uint first = uint(part.x + part.y * ${ACROSS}) * 4u;
           uvec4 ends;
-          for (uint i = 0u; i < 4u; i++) ends[i] = endOf(texelFetch(cellPlaces, at, 0).xyz, wayOf(spread(first + i)), ${Math.sqrt(4 / RAYS).toFixed(4)});
+          for (uint i = 0u; i < 4u; i++) ends[i] = endOf(cellAt(at), wayOf(spread(first + i)), ${Math.sqrt(4 / RAYS).toFixed(4)});
           result = ends;
         }`),
       air: pass(air, { hits: at(cellHits.texture), lit: at(soft.texture) }, 'vec4', `
@@ -430,7 +486,7 @@ export class BounceLight {
             float part = side == 6 ? (abs(way.x) + abs(way.y) + abs(way.z)) / 6.0 : max((side & 1) == 0 ? way[side >> 1] : -way[side >> 1], 0.0);
             if (part == 0.0) continue;
             uint end = texelFetch(hits, first + ivec2((i >> 2) % ${ACROSS}, (i >> 2) / ${ACROSS}), 0)[i & 3];
-            sum += texelFetch(lit, ivec2(end & 65535u, end >> 16u), 0).rgb * part;
+            sum += texelFetch(lit, ivec2(end & 65535u, end >> 16u & 32767u), 0).rgb * part;
           }
           result = vec4(sum * ${((4 * Math.PI) / RAYS).toFixed(6)}, 1.0);
         }`),
@@ -440,12 +496,13 @@ export class BounceLight {
     for (const { material } of meshes as unknown as { material: MeshStandardMaterial }[]) material.lightMap = shown.texture;
     shown.texture.channel = 1;
     SKY_COVER.probes.value = shownAir.texture;
+    SKY_COVER.probeWalls.value = walls.texture;
     SKY_COVER.probesFrom.value.copy(from);
     SKY_COVER.probesCells.value.copy(cells);
 
     // All of it at once, while the level loads: nobody sees the light grow. In strips, or the card is busy for too long at a time.
     renderer.autoClear = false;
-    for (const { material, target } of [settle, settleCells]) this.paint(material, target, ALL);
+    for (const { material, target } of [sound, settle, link, this.passes.walls]) this.paint(material, target, ALL);
     this.look(sun);
     const strips = Array.from({ length: height / TILE }, (_, i) => [0, (i * TILE) / height, 1, TILE / height]);
     for (const { material, target } of [this.passes.hits, this.passes.reach, this.passes.cellHits]) {
@@ -489,10 +546,11 @@ export class BounceLight {
 
   /** Lights these parts of the picture anew and sums up what comes to them and to those parts of the air. */
   private round(patches: number[][], air: number[][]): void {
-    const { light, soften, gather, air: breathe } = this.passes;
+    const { light, soften, gather, even, air: breathe } = this.passes;
     this.paint(light.material, light.target, patches);
     this.paint(soften.material, soften.target, patches.flatMap(([x, y, w, h]) => Array.from({ length: WIDTHS }, (_, i) => [x, (i + y) / WIDTHS, w, h / WIDTHS])));
     this.paint(gather.material, gather.target, patches);
+    this.paint(even.material, even.target, patches);
     this.paint(breathe.material, breathe.target, air);
   }
 
@@ -546,7 +604,8 @@ export class BounceLight {
     const tiles = take(this.tracing, TRACED);
     this.paint(passes.hits.material, passes.hits.target, tiles.map(this.patchOf));
     this.paint(passes.reach.material, passes.reach.target, [...tiles, ...take(this.reaching, 512 - TRACED)].map(this.patchOf));
-    this.paint(passes.cellHits.material, passes.cellHits.target, this.airing.splice(0, 2));
+    const cells = this.airing.splice(0, 2);
+    for (const { material, target } of [passes.walls, passes.cellHits]) this.paint(material, target, cells);
 
     const [part, airPart] = [this.turn % ROUND, this.turn % AIR_ROUND];
     this.round([[0, part / ROUND, 1, 1 / ROUND]], [[0, airPart / AIR_ROUND, 1, 1 / AIR_ROUND]]);

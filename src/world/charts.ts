@@ -13,7 +13,7 @@ export const LEAF = 2; // triangles
 export type Atlas = {
   width: number;
   height: number;
-  places: Float32Array; // for each texel where it is, and which chart it belongs to, -1 for none
+  places: Float32Array; // for each texel where it is, and which chart it belongs to, half a one more where no triangle of that covers it, -1 for none
   charts: Float32Array; // 8 numbers: the way it faces, which of the movers it goes along with or -1, its colour, texels to a metre
   triangles: Float32Array; // 16 numbers: a corner, the two sides from there, and where the same are on the picture
   nodes: Float32Array; // 8 numbers, see `growTree`
@@ -68,7 +68,12 @@ export function layOut(meshes: Mesh[], movers: Object3D[]): Atlas {
     }
     geometry.setAttribute('uv1', new BufferAttribute(uv, 2));
   }
-  for (const chart of charts) chart.size = chart.size.map((end, side) => Math.max(Math.ceil((end - chart.from[side]) * chart.density - 0.01), 1) + 2 * MARGIN);
+  for (const chart of charts) {
+    const { from, size: end, density } = chart;
+    const count = end.map((x, side) => Math.max(Math.ceil((x - from[side]) * density - 0.01), 1));
+    chart.from = from.map((x, side) => (x + end[side] - count[side] / density) / 2); // in the middle, or the only texel of a thin bar would lie beside it
+    chart.size = count.map((x) => x + 2 * MARGIN);
+  }
 
   bounds.min.y = Math.max(bounds.min.y, lowest - 1);
 
@@ -85,10 +90,22 @@ export function layOut(meshes: Mesh[], movers: Object3D[]): Atlas {
     for (let v = 0; v < size[1]; v++) {
       for (let u = 0; u < size[0]; u++) {
         place.copy(normal).multiplyScalar(corner.dot(normal)).addScaledVector(right, from[0] + (u + 0.5 - MARGIN) / density).addScaledVector(up, from[1] + (v + 0.5 - MARGIN) / density);
-        places.set([place.x, place.y, place.z, index], ((y + v) * width + x + u) * 4);
+        places.set([place.x, place.y, place.z, index + 0.5], ((y + v) * width + x + u) * 4);
       }
     }
   });
+
+  for (const { at, chart } of triangles.flat()) {
+    const [a, b, c] = at.map((point) => onPicture(charts[chart], point));
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const [left, top, right, bottom] = [Math.min(a[0], b[0], c[0]), Math.min(a[1], b[1], c[1]), Math.max(a[0], b[0], c[0]), Math.max(a[1], b[1], c[1])];
+    for (let y = Math.ceil(top - 0.5); y + 0.5 <= bottom; y++) {
+      for (let x = Math.ceil(left - 0.5); x + 0.5 <= right; x++) {
+        const sides = [[a, b], [b, c], [c, a]].map(([p, q]) => ((q[0] - p[0]) * (y + 0.5 - p[1]) - (q[1] - p[1]) * (x + 0.5 - p[0])) / area);
+        if (sides.every((side) => side > -1e-6)) places[(y * width + x) * 4 + 3] = chart;
+      }
+    }
+  }
 
   const ordered: Triangle[] = [];
   const nodes = growTree(triangles, ordered);

@@ -27,6 +27,7 @@ test('every flat side has texels of its own, where the side is, and the meshes k
       at.set(0, 0, 0);
       for (const k of [0, 1, 2]) at.add(new Vector3().fromBufferAttribute(position, i + k).applyMatrix4(mesh.matrixWorld).divideScalar(3));
       assert.ok(at.distanceTo(new Vector3().fromArray(places, texel)) < 0.2);
+      assert.equal(places[texel + 3] % 1, 0, 'a triangle covers it');
       const chart = places[texel + 3] * 8;
       assert.ok(new Vector3().fromBufferAttribute(normal, i).distanceTo(new Vector3().fromArray(charts, chart)) < 1e-6);
       assert.equal(charts[chart + 3], mesh === meshes[2] ? 0 : -1);

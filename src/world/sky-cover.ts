@@ -10,6 +10,7 @@ CLEAR_AIR.value.needsUpdate = true;
 export const SKY_COVER = {
   // Written by `BounceLight`.
   probes: { value: null as Texture | null }, // the light that comes to a place in the air, see `PROBES`
+  probeWalls: { value: null as Texture | null }, // how far each probe sees to its six sides
   probesFrom: { value: new Vector3() },
   probesCells: { value: new Vector3(1, 1, 1) }, // each of them a metre
   openSky: { value: 1 }, // the blue of the light all around high above everything
@@ -26,6 +27,7 @@ const [DIM, BRIGHT] = [0.1, 1];
 /** Light in the air. The side is 0 to 5 for what comes from +x -x +y -y +z -z, 6 is their average. The floors of the air lie side by side, the sides one above another. */
 export const PROBES = `
   uniform highp sampler2D probes;
+  uniform highp usampler2D probeWalls;
   uniform vec3 probesFrom, probesCells;
   vec3 probeSide(vec3 at, float side) {
     vec3 cell = clamp(at - probesFrom, vec3(0.5), probesCells - 0.5);
@@ -33,9 +35,25 @@ export const PROBES = `
     vec2 size = probesCells.xz * vec2(probesCells.y, 7.0), place = cell.xz + vec2(low, side) * probesCells.xz;
     return mix(textureLod(probes, place / size, 0.0).rgb, textureLod(probes, (place + vec2(probesCells.x, 0.0)) / size, 0.0).rgb, up - low);
   }
+  // The same from one direction, and only from probes that no wall parts from this place: slower.
   vec3 probeLight(vec3 at, vec3 way) {
-    vec3 part = way * way;
-    return part.x * probeSide(at, way.x > 0.0 ? 0.0 : 1.0) + part.y * probeSide(at, way.y > 0.0 ? 2.0 : 3.0) + part.z * probeSide(at, way.z > 0.0 ? 4.0 : 5.0);
+    vec3 cell = clamp(at - probesFrom, vec3(0.5), probesCells - 0.5) - 0.5, low = min(floor(cell), probesCells - 2.0), part = way * way;
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 8; i++) {
+      ivec3 off = ivec3(i & 1, i >> 1 & 1, i >> 2);
+      vec3 away = cell - low - vec3(off), far = abs(away);
+      ivec3 there = ivec3(low) + off;
+      ivec2 place = ivec2(there.y * int(probesCells.x) + there.x, there.z);
+      uint walls = texelFetch(probeWalls, place, 0).x;
+      if (walls == 0u) continue;
+      vec3 sees = vec3(walls >> (away.x < 0.0 ? 5u : 0u) & 31u, walls >> (away.y < 0.0 ? 15u : 10u) & 31u, walls >> (away.z < 0.0 ? 25u : 20u) & 31u) / 25.0;
+      vec3 open = clamp((sees - far) * 10.0 + 0.7, 0.0, 1.0) * (1.0 - far);
+      float weight = open.x * open.y * open.z + 1e-5;
+      sum += vec4(texelFetch(probes, place + ivec2(0, way.x > 0.0 ? 0 : int(probesCells.z)), 0).rgb * part.x
+        + texelFetch(probes, place + ivec2(0, (way.y > 0.0 ? 2 : 3) * int(probesCells.z)), 0).rgb * part.y
+        + texelFetch(probes, place + ivec2(0, (way.z > 0.0 ? 4 : 5) * int(probesCells.z)), 0).rgb * part.z, 1.0) * weight;
+    }
+    return sum.rgb / max(sum.a, 1e-6);
   }`;
 
 // The texels of the light map are a quarter of a metre wide: read as a smooth curve, or they would show as diamonds.

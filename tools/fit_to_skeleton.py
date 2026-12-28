@@ -124,6 +124,13 @@ for s in 'lr':   # the forearm turns gradually from the elbow to the wrist
     print('FOREARM TWIST', s, round(twist[s][1] * 57.3))
 
 names = {g.index: g.name for g in mesh.vertex_groups}
+near = {}   # Tripo leaves a vertex here and there without weights: it goes with one it hangs on
+for e in mesh.data.edges:
+    for a, b in (e.vertices, reversed(e.vertices)):
+        if any(g.weight for g in mesh.data.vertices[b].groups): near[a] = b
+for v in mesh.data.vertices:
+    if not any(g.weight for g in v.groups) and v.index in near:
+        for g in list(mesh.data.vertices[near[v.index]].groups): mesh.vertex_groups[g.group].add([v.index], g.weight, 'REPLACE')
 world = mesh.matrix_world.copy(); points = []; loose = 0
 for v in mesh.data.vertices:
     p = base @ world @ v.co; total = Vector(); weight = 0

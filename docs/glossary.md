@@ -25,5 +25,7 @@ Rename one of those and the player's progress is lost. The name on the screen is
 | Sentry | The basic enemy | | `FIGHTERS.sentry` |
 | Hood, Charcoal, Paper | Bodies of the sentries and the dummy | | `BODY_IDS` |
 | Burnt Knight | Body of a boss to come: coal that glows in its cracks, steel on shoulders and shins. For now worn by a sentry | | `burnt-knight` in `BODY_IDS` |
+| Rooted Soldier | Body of an enemy to come: dry roots in a rusty helmet and breastplate. For now worn by a sentry | | `rooted-soldier` in `BODY_IDS` |
+| Pale Knight | Body of a boss to come: bright fluted plate from head to foot. For now worn by a sentry | | `pale-knight` in `BODY_IDS` |
 | Dummy | Training target that does not fight, white | | `FIGHTERS.dummy` |
 | "You have fallen" | Death message | Death screen | `src/ui/hud.ts` |

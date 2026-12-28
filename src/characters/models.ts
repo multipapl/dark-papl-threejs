@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPON_IDS, type WeaponId } from '../items.ts';
 import { CLIP_NAMES } from './moves.ts';
 
-export const BODY_IDS = ['mannequin', 'hood', 'charcoal', 'paper', 'burnt-knight'] as const;
+export const BODY_IDS = ['mannequin', 'hood', 'charcoal', 'paper', 'burnt-knight', 'rooted-soldier', 'pale-knight'] as const;
 export type BodyId = (typeof BODY_IDS)[number];
 
 /** By bone name: rotations of every bone, positions of the few that also move. */

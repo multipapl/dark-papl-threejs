@@ -13,7 +13,8 @@ const box = (size: Vector3Tuple, position: Vector3Tuple) => {
   return mesh;
 };
 const marker = (position: Vector3Tuple, userData: object, ...parts: Object3D[]) => {
-  const empty = new Object3D().add(...parts);
+  const empty = new Object3D();
+  if (parts.length) empty.add(...parts); // three.js complains about an empty add()
   empty.position.set(...position);
   empty.userData = userData;
   return empty;

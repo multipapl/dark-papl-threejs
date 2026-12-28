@@ -1,11 +1,11 @@
 import {
-  CustomBlending, DepthTexture, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, OneFactor, OneMinusDstColorFactor, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+  CustomBlending, DepthTexture, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, OneFactor, OneMinusDstColorFactor, ShaderMaterial, SrcAlphaFactor, SrcColorFactor, Vector2, Vector3, WebGLRenderTarget, ZeroFactor,
   type DirectionalLight, type Mesh, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { PICTURE } from '../config.ts';
 import { Painter } from './painter.ts';
-import { SCREEN } from './shadow-maps.ts';
+import { PLACE, SCREEN } from './shadow-maps.ts';
 import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
 import { PROBES, SKY_COVER } from './sky-cover.ts';
 
@@ -188,6 +188,109 @@ export class Picture {
         aired = vec4(glow, 1.0);
       }`,
   }));
+  // How much light from all around gets to a place. Along two lines through every pixel, turned a little from one to the next, all that rises above the
+  // surface takes away the part of the sky it covers. What is thin takes away no more than itself: light gets by behind a leg. What is within
+  // `CLOSE` of a fighter counts again by itself: a foot has to stand on the floor for the eye. Between walls that would be a drawn black line.
+  private rawAround = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
+  private look_ = new FullScreenQuad(new ShaderMaterial({
+    glslVersion: GLSL3,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { ...SCREEN, size: { value: 1 } },
+    vertexShader: VERTEX,
+    fragmentShader: `
+      ${PLACE}
+      #define LINES 2
+      #define STEPS 10
+      #define CLOSE 0.2
+      #define PI 3.14159265
+      uniform float size;
+      out vec4 result;
+      void main() {
+        ivec2 at = ivec2(gl_FragCoord.xy), screen = textureSize(depthMap, 0), tile = ivec2(at.x + at.y * 2, at.x * 2 + at.y) % 5;
+        float depth = texelFetch(depthMap, at, 0).r;
+        result = vec4(1.0, -1e4, 1.0, 1.0);
+        if (depth == 1.0) return;
+        vec4 faces = texelFetch(facingMap, at, 0);
+        vec3 p = placeAt(at, depth), n = faces.xyz, v = normalize(-p);
+        p *= 0.9995; // or a flat wall would see itself
+        float turn = (float(tile.x * 5 + tile.y) + 0.5) / 25.0, along = (float(tile.y * 5 + tile.x) + 0.5) / 25.0;
+        float reach = min(size * float(screen.y) * 0.5 / (fromClip[1][1] * -p.z), float(screen.y) * 0.4), open = 0.0, close = 0.0, all_ = 0.0;
+        for (int line = 0; line < LINES; line++) {
+          float angle = (float(line) + turn) * PI / float(LINES);
+          vec2 way = vec2(cos(angle), sin(angle));
+          vec3 axis = normalize(cross(vec3(way, 0.0), v)), flat_ = n - axis * dot(n, axis);
+          float long_ = length(flat_) + 1e-5, lean = sign(dot(flat_, vec3(way, 0.0) - v * dot(vec3(way, 0.0), v))) * acos(clamp(dot(flat_, v) / long_, -1.0, 1.0));
+          uint hidden = 0u, touching = 0u; // 32 parts of the half circle over the surface
+          for (int side = -1; side <= 1; side += 2) for (int i = 0; i < STEPS; i++) {
+            float t = (float(i) + along) / float(STEPS);
+            ivec2 there = at + ivec2(round(way * float(side) * max(t * t * reach, float(i) + 1.0)));
+            if (any(lessThan(there, ivec2(0))) || any(greaterThanEqual(there, screen))) break;
+            vec3 to = placeAt(there, texelFetch(depthMap, there, 0).r) - p;
+            float far = length(to);
+            if (far > size) continue;
+            float figure = texelFetch(facingMap, there, 0).w, thick = mix(0.5, 0.15, figure);
+            vec2 from = acos(clamp(vec2(dot(to / far, v), dot(normalize(to - v * thick), v)), -1.0, 1.0));
+            from = clamp((float(side) * from - lean) / PI + 0.5, 0.0, 1.0);
+            uvec2 part = uvec2(vec2(min(from.x, from.y), max(from.x, from.y)) * 32.0 + 0.5);
+            if (part.y == part.x) continue;
+            uint covers = (part.y - part.x == 32u ? ~0u : (1u << (part.y - part.x)) - 1u) << part.x;
+            hidden |= covers;
+            if (far < CLOSE && figure + faces.w > 0.5) touching |= covers;
+          }
+          for (int i = 0; i < 32; i++) {
+            float a = ((float(i) + 0.5) / 32.0 - 0.5) * PI, counts = long_ * cos(a) * abs(sin(a + lean));
+            all_ += counts;
+            open += (hidden >> i & 1u) == 0u ? counts : 0.0;
+            close += (touching >> i & 1u) == 0u ? counts : 0.0;
+          }
+        }
+        result = vec4(open / all_, p.z, close / all_, 1.0);
+      }`,
+  }));
+  private around_ = new FullScreenQuad(new ShaderMaterial({
+    glslVersion: GLSL3,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    blending: CustomBlending, // into one part of `OPEN`, the others are not touched
+    blendSrc: ZeroFactor,
+    blendDst: SrcColorFactor,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: SrcAlphaFactor,
+    uniforms: { ...SCREEN, raw: { value: this.rawAround.texture }, strength: { value: 1 } },
+    vertexShader: VERTEX,
+    fragmentShader: `
+      ${PLACE}
+      uniform highp sampler2D raw;
+      uniform float strength;
+      layout(location = 0) out vec4 open0;
+      layout(location = 1) out vec4 open1;
+      layout(location = 2) out vec4 open2;
+      layout(location = 3) out vec4 open3;
+      void main() {
+        ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(raw, 0) - 1;
+        vec2 wide = vec2(fromClip[0][0], fromClip[1][1]) * 2.0 / vec2(last + 1), middle = vec2(last + 1) * 0.5;
+        vec3 n = texelFetch(facingMap, at, 0).xyz;
+        float z = texelFetch(raw, at, 0).y, all_ = 0.0;
+        vec2 sum = vec2(0.0);
+        vec3 p = vec3((vec2(at) + 0.5 - middle) * wide * -z, z);
+        // All 25 turns lie in any five by five pixels: nothing of the pattern is left on a surface.
+        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+          ivec2 there = clamp(at + ivec2(x, y), ivec2(0), last);
+          vec3 seen = texelFetch(raw, there, 0).xyz;
+          vec3 q = vec3((vec2(there) + 0.5 - middle) * wide * -seen.y, seen.y);
+          float counts = max(1.0 - abs(dot(q - p, n)) / (0.004 * -z), 0.0) + 1e-4;
+          sum += seen.xz * counts;
+          all_ += counts;
+        }
+        open0 = open1 = open3 = vec4(1.0);
+        sum /= all_;
+        // Pale stone in a corner lights itself (Jimenez and others, Practical Realtime Strategies for Accurate Indirect Occlusion), here 0.35 of it.
+        float open = max(((sum.x * 0.3818 - 1.0366) * sum.x + 1.6546) * sum.x, sum.x);
+        open2 = vec4(1.0, 1.0, 1.0, sqrt(pow(open * sum.y * sum.y, strength)));
+      }`,
+  }));
   private soften = new FullScreenQuad(new ShaderMaterial({
     glslVersion: GLSL3,
     depthTest: false,
@@ -280,6 +383,7 @@ export class Picture {
     if (this.solid.width !== width || this.solid.height !== height) {
       const [across, up] = [Math.ceil(width / 2), Math.ceil(height / 2)];
       this.solid.setSize(width, height);
+      this.rawAround.setSize(width, height);
       for (const target of [this.raw, this.smooth]) target.setSize(across, up);
       this.before.setSize(across >> 1, up >> 1);
       for (const target of [this.bright, this.blurred]) target.setSize(across >> 2, up >> 2);
@@ -301,6 +405,15 @@ export class Picture {
     renderer.clear();
     this.behind.draw(renderer, solids, camera);
     renderer.autoClear = true;
+  }
+
+  /** How much light from all around every pixel gets, for `OPEN`. */
+  around(renderer: WebGLRenderer): FullScreenQuad {
+    (this.look_.material as ShaderMaterial).uniforms.size.value = PICTURE.contactSize;
+    (this.around_.material as ShaderMaterial).uniforms.strength.value = PICTURE.contact;
+    renderer.setRenderTarget(this.rawAround);
+    this.look_.render(renderer);
+    return this.around_;
   }
 
   /** Works out what the materials read, after the shadows. */

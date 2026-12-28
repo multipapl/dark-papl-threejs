@@ -404,10 +404,13 @@ export class Shadows {
     });
   }
 
-  /** Into the last part of `OPEN`: how much light from all around every pixel gets. `quad` draws it as the alpha of its third target. */
+  /** Into the last part of `OPEN`: how much light from all around every pixel gets, which `quad` multiplies into the alpha of the third layer. */
   addAround(quad: FullScreenQuad): void {
+    const { autoClear } = this.renderer;
+    this.renderer.autoClear = false;
     this.open!.aim();
     quad.render(this.renderer);
+    this.renderer.autoClear = autoClear;
     this.renderer.setRenderTarget(null);
   }
 

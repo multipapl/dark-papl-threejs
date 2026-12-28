@@ -58,6 +58,8 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     picture.add(PICTURE, 'eyes', 1, 2.5, 0.05).name('brighter in dark places');
     picture.add(PICTURE, 'figures', 0, 3, 0.05).name('light on fighters');
     picture.add(PICTURE, 'glow', 0, 3, 0.05).name('glow of lamps');
+    picture.add(PICTURE, 'contact', 0, 3, 0.05).name('dark corners');
+    picture.add(PICTURE, 'contactSize', 0.1, 3, 0.05).name('dark corners, metres');
     picture.add(PICTURE, 'lowHaze', 0, 0.04, 0.001).name('haze in the undercroft');
 
     const roll = gui.addFolder('ROLL');

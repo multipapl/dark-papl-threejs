@@ -214,8 +214,8 @@ export const SHADOWS = {
   lampSize: 0.1, // metres from its middle
 };
 
-/** The world goes dark up to the fire or the dead, what must not be seen changing changes, and the light comes back. Seconds. */
-export const DARKNESS = { fall: 0.7, hold: 0.12, rise: 1.1 };
+/** Mist closes in on the fire or the dead, what must not be seen changing changes, and it is blown away. Seconds. */
+export const MIST = { fall: 1.25, hold: 0.12, rise: 1.7 };
 
 export const RULES = {
   killHeight: -20, // falling below this is death

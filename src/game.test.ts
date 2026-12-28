@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group } from 'three';
-import { CHEATS, DARKNESS, FIGHTERS, RULES, SHARD, THROW } from './config.ts';
+import { CHEATS, FIGHTERS, MIST, RULES, SHARD, THROW } from './config.ts';
 import type { Loot } from './items.ts';
 import { Progress } from './progress.ts';
 import { start } from './start-test-game.ts';
@@ -124,6 +124,20 @@ test('leaving the game while resting brings the player back by that beacon, heal
   assert.equal(player.supplies.tonic, FIGHTERS.player.tonics);
 });
 
+test('the menu of a beacon takes no presses while the mist still hides it', async () => {
+  const { game, progress, wait, press } = await start();
+  progress.motes = 1000;
+  game.player.character.teleport([-1, 0.05, -13]); // by the beacon
+  wait(0.2);
+  press('interact');
+  wait(0.3);
+  press('interact');
+  assert.equal(progress.motes, 1000);
+  wait(MIST.fall + MIST.hold + MIST.rise);
+  press('interact');
+  assert.ok(progress.motes < 1000);
+});
+
 test('a shard stopped by a shield is heard there, not at the one who threw it', async () => {
   const { game, progress, wait, press } = await start();
   progress.supplies.shard = 1;
@@ -160,8 +174,8 @@ test('what the dead dropped goes when they come back, but never a key item, nor 
   wait(0.2);
   press('interact');
   assert.ok(game.menu);
-  assert.equal(dropped().length, 3, 'gone before the dark hides it');
-  wait(DARKNESS.fall + 0.05);
+  assert.equal(dropped().length, 3, 'gone before the mist hides it');
+  wait(MIST.fall + 0.05);
   assert.deepEqual(dropped(), [{ weapon: 'maul' }, { weapon: 'maul' }]);
   assert.ok(lying.pickups.slice(0, placed).some(({ loot }) => 'consumable' in loot), 'the shards of the level are still there');
 });

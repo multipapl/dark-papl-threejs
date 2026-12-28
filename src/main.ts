@@ -18,6 +18,7 @@ import { allLoaded, anyButton } from './ui/loading.ts';
 import { loadLevel } from './world/blender-level.ts';
 import { Environment } from './world/environment.ts';
 import { createLevel } from './world/level.ts';
+import { createMist } from './world/mist.ts';
 import { createMotes } from './world/motes.ts';
 import { createPickup } from './world/pickup.ts';
 import { createRemnant } from './world/remnant.ts';
@@ -87,7 +88,7 @@ function render(alpha: number, frameTime: number) {
   updateHud();
   updateDebug(frameTime);
   hint.hidden = input.active;
-  environment.render(view.camera, frameTime, game.darkness);
+  environment.render(view.camera, frameTime);
 }
 
 // Behind the loading screen everything is loaded, compiled and drawn once, or the game would stop when something is seen for the first time.
@@ -99,6 +100,7 @@ createPickup(later, [0, 0, 0], { consumable: 'shard', count: 1 });
 createRemnant(later).place([0, 0, 0]);
 createSparks(later).burst(new Vector3());
 createMotes(later).send('pickup', () => new Vector3());
+createMist(later).close({ around: new Vector3() }, () => {});
 await allLoaded();
 for (const body of bodies) body.update(0); // takes the weapon in hand
 await environment.compile(view.camera, later);

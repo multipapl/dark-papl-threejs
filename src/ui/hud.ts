@@ -160,7 +160,7 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
     setPrompt(game.interaction && !game.menu && !showing ? PROMPTS[game.interaction] : '');
     writeMessage(game.message);
     showMessage(showing);
-    updateMenu(game.menu);
+    updateMenu(game.menu?.pauses && game.mist.thick ? undefined : game.menu);
     showFallen(!player.alive);
 
     hideMark(!game.target || !project(game.target, CHARACTER.height * 0.7, placeMark));

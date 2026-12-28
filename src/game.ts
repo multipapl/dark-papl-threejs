@@ -7,15 +7,15 @@ import { findTarget, switchTarget } from './combat/lock-on.ts';
 import { readPlayer } from './combat/player-control.ts';
 import { Projectiles } from './combat/projectiles.ts';
 import type { BodyId } from './characters/models.ts';
-import { CHARACTER, CHEATS, DARKNESS, IMPACT, LOCK_ON, RULES } from './config.ts';
+import { CHARACTER, CHEATS, IMPACT, LOCK_ON, MIST, RULES } from './config.ts';
 import type { FollowCamera } from './core/follow-camera.ts';
 import type { Input } from './core/input.ts';
 import type { Menu } from './core/menu.ts';
 import { beaconMenu, mainMenu } from './game-menus.ts';
 import { describeLoot, type Loot, type WeaponId } from './items.ts';
 import type { Progress } from './progress.ts';
-import { Darkness } from './world/darkness.ts';
 import { createLevel, type Level, type Spot } from './world/level.ts';
+import { createMist, type Mist } from './world/mist.ts';
 import { createMotes, type Motes } from './world/motes.ts';
 import type { Mover } from './world/mover.ts';
 import { createPickup, type PickupVisual } from './world/pickup.ts';
@@ -47,7 +47,7 @@ export class Game {
   private remnant: RemnantVisual;
   private sparks: Sparks;
   readonly motes: Motes;
-  darkness?: Darkness;
+  readonly mist: Mist;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
   private fallen = false;
   private hitStop = 0;
@@ -68,6 +68,7 @@ export class Game {
     this.remnant = createRemnant(scene);
     this.sparks = createSparks(scene);
     this.motes = createMotes(scene);
+    this.mist = createMist(scene);
     this.lastGround = this.respawnPoint.position;
     this.player = new Fighter(physics, 'player', this.lastGround);
     this.player.readStats = () => progress.stats();
@@ -128,10 +129,11 @@ export class Game {
   step(realDt: number): void {
     this.input.update(realDt);
     this.message.age += realDt;
-    if (this.darkness?.step(realDt)) this.darkness = undefined; // also while a menu holds the world
+    this.mist.step(realDt); // also while a menu holds the world
     if (this.menu?.pauses) {
       this.player.step(realDt, { move: new Vector3() }); // goes on sitting down while the world waits
-      return this.menu.step(this.input);
+      if (!this.mist.thick) this.menu.step(this.input); // it is not on the screen before that
+      return;
     }
 
     // A hit almost freezes everyone for a moment, which is what makes it feel heavy.
@@ -159,8 +161,8 @@ export class Game {
     this.updateDeaths();
     if (!this.menu) this.updateInteraction();
     this.rememberPlace(realDt);
-    if (!this.player.alive && !this.darkness && this.player.time > RULES.respawnDelay - DARKNESS.fall) {
-      this.darkness = new Darkness(this.player.character.position, false, () => this.restart()); // the place moves with the player
+    if (!this.player.alive && !this.mist.busy && this.player.time > RULES.respawnDelay - MIST.fall) {
+      this.mist.close({ around: this.player.character.position }, () => this.restart()); // the place moves with the player
     }
   }
 
@@ -392,8 +394,14 @@ export class Game {
     const fire = new Vector3(...this.level.beacons[beacon].position);
     this.player.sit(fire);
     this.target = undefined;
-    this.darkness = new Darkness(fire.clone().setY(fire.y + 0.9), true, () => this.resetEnemies());
-    this.level.beacons[beacon].visual?.rest(true);
+    const { visual } = this.level.beacons[beacon];
+    visual?.rest(true);
+    this.motes.stir(fire, 'in');
+    this.mist.close({ around: this.player.character.position.clone().lerp(fire, 0.5), fire }, () => {
+      this.resetEnemies();
+      this.motes.stir(fire, 'out');
+      visual?.rest(this.menu !== undefined); // flares up once more
+    });
     this.onSound?.({ kind: 'beacon', at: fire });
     this.menu = beaconMenu(this);
   }

@@ -226,11 +226,12 @@ const makeShade = (step: 4 | 2 | 1) => new ShaderMaterial({
       if (all(lessThan(corner + 1, textureSize(roughMap, 0)))) {
         uvec4 b = texelFetch(roughMap, corner + ivec2(1, 0), 0), c = texelFetch(roughMap, corner + ivec2(0, 1), 0), d = texelFetch(roughMap, corner + 1, 0);
         uvec4 sides = uvec4(a.w, b.w, c.w, d.w);
-        if (all(equal(sides >> 16u, uvec4(result.w >> 16u)))) {
-          vec4 far = exp2(vec4(sides & 65535u) / 65535.0 * 16.0 - 4.0), near = 1.0 / far;
-          vec2 half_ = vec2(part) * 0.5;
-          float here = mix(mix(near.x, near.y, half_.x), mix(near.z, near.w, half_.x), half_.y); // a flat surface is straight in this
-          if (abs(here * -p.z - 1.0) < 0.001) {
+        vec4 far = exp2(vec4(sides & 65535u) / 65535.0 * 16.0 - 4.0), near = 1.0 / far;
+        vec2 half_ = vec2(part) * 0.5;
+        float here = mix(mix(near.x, near.y, half_.x), mix(near.z, near.w, half_.x), half_.y) * -p.z - 1.0; // a flat surface is straight in this
+        // On the many small sides of a body only what is the same in all four places is believed.
+        float same = all(equal(sides >> 16u, uvec4(result.w >> 16u))) && abs(here) < 0.001 ? ${SAME}.0 : 0.5;
+        if (abs(here) < 0.01) {
             vec2 pixel = ${2 * step * 2}.0 * vec2(fromClip[0][0], fromClip[1][1]) / vec2(textureSize(depthMap, 0));
             // The longer side of the four: what is wider than that cannot pass between them.
             vec2 most = vec2(max(abs(far.x - far.y), abs(far.z - far.w)), max(abs(far.x - far.z), abs(far.y - far.w)));
@@ -239,9 +240,8 @@ const makeShade = (step: 4 | 2 | 1) => new ShaderMaterial({
               vec4 a_ = vec4((uvec4(a.${part}) >> bits) & 255u), b_ = vec4((uvec4(b.${part}) >> bits) & 255u), c_ = vec4((uvec4(c.${part}) >> bits) & 255u), d_ = vec4((uvec4(d.${part}) >> bits) & 255u);
               vec4 off = max(max(a_, b_), max(c_, d_)) - min(min(a_, b_), min(c_, d_));
               between[${k}] = mix(mix(a_, b_, half_.x), mix(c_, d_, half_.x), half_.y);
-              known |= (off.x < SAME ? 1u : 0u) << ${k * 4} | (off.y < SAME ? 2u : 0u) << ${k * 4} | (off.z < SAME ? 4u : 0u) << ${k * 4} | (off.w < SAME ? 8u : 0u) << ${k * 4};
-            }`.replaceAll('SAME', `${SAME}.0`)).join('\n            ')}
-          }
+              known |= (off.x < same ? 1u : 0u) << ${k * 4} | (off.y < same ? 2u : 0u) << ${k * 4} | (off.z < same ? 4u : 0u) << ${k * 4} | (off.w < same ? 8u : 0u) << ${k * 4};
+            }`).join('\n          ')}
         }
       }`}
       openLights((toWorld * vec4(p, 1.0)).xyz, mat3(toWorld) * facing, pixelAt(p));

@@ -578,18 +578,21 @@ export class Shadows {
   private sees(lamp: PointLight, point: Vector3): boolean {
     const { at, depths } = this.drawn.get(lamp)!;
     if (!depths) return true;
-    const { x, y, z } = place.subVectors(point, at);
-    const [a, b, c] = [x, y, z].map(Math.abs);
+    // Asked some thousand times in a frame, so nothing new is made here.
+    place.subVectors(point, at);
+    const a = Math.abs(place.x), b = Math.abs(place.y), c = Math.abs(place.z);
     const axis = a >= b && a >= c ? 0 : b >= c ? 1 : 2;
-    const face = axis * 2 + ([x, y, z][axis] < 0 ? 1 : 0);
+    const face = axis * 2 + (place.getComponent(axis) < 0 ? 1 : 0);
     const { along, side, up } = FACES[face];
     const ahead = place.dot(along);
     const far = lamp.distance;
     if (ahead <= NEAR) return true;
     const mine = ((far / (far - NEAR)) * (1 - NEAR / ahead) - 0.002) * 65535;
-    const [u, v] = [side, up].map((way) => Math.floor(((place.dot(way) / ahead / WIDER + 1) * SMALL) / 2));
+    const u = Math.floor(((place.dot(side) / ahead / WIDER + 1) * SMALL) / 2);
+    const v = Math.floor(((place.dot(up) / ahead / WIDER + 1) * SMALL) / 2);
     for (let j = v - 1; j <= v + 1; j++) for (let i = u - 1; i <= u + 1; i++) {
-      const [across, high] = [MathUtils.clamp(i, 0, SMALL - 1) + (face % 3) * SMALL, MathUtils.clamp(j, 0, SMALL - 1) + Math.floor(face / 3) * SMALL];
+      const across = MathUtils.clamp(i, 0, SMALL - 1) + (face % 3) * SMALL;
+      const high = MathUtils.clamp(j, 0, SMALL - 1) + Math.floor(face / 3) * SMALL;
       if (depths[((high >> 1) * ((3 * SMALL) / 2) + (across >> 1)) * 4 + (across & 1) + (high & 1) * 2] >= mine) return true;
     }
     return false;

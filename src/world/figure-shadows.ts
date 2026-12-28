@@ -95,27 +95,39 @@ const VERTEX = /* glsl */ `
 const place = new Vector3();
 const ball = new Sphere();
 
-/** How far the parts of a figure reach, as somebody at `from` sees them who is turned by `back`. `see` gets x and y, how far away, and how much larger. */
-function outline(parts: Mesh[], from: Vector3, back: Quaternion, see: (x: number, y: number, away: number, more: number) => void): void {
-  const point = (more: number) => {
-    place.sub(from).applyQuaternion(back);
-    see(place.x, place.y, -place.z, more);
-  };
+const low = new Vector3(), high = new Vector3(), point = new Vector3(), back = new Quaternion();
+const NOWHERE = new Vector3(), UNTURNED = new Quaternion();
+// Kept from frame to frame: a new object for every bone of everybody was half of all the garbage of the game.
+const spots: number[] = [], seen: number[] = [];
+
+/**
+ * How far the parts of a figure reach, as somebody at `from` sees them who is turned by `back`: for each point x and y, how far away, and how much
+ * larger it is, one after another in `out`. Returns how many numbers that are, what lies behind them is old.
+ */
+function outline(parts: Mesh[], from: Vector3, back: Quaternion, out: number[]): number {
+  let end = 0;
   for (const part of parts) {
     if (part instanceof SkinnedMesh) {
       for (const bone of part.skeleton.bones) {
-        place.setFromMatrixPosition(bone.matrixWorld);
-        point(FLESH);
+        place.setFromMatrixPosition(bone.matrixWorld).sub(from).applyQuaternion(back);
+        out[end++] = place.x;
+        out[end++] = place.y;
+        out[end++] = -place.z;
+        out[end++] = FLESH;
       }
       continue;
     }
     if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
     const { min, max } = part.geometry.boundingBox!;
     for (let i = 0; i < 8; i++) {
-      place.set(i & 1 ? min.x : max.x, i & 2 ? min.y : max.y, i & 4 ? min.z : max.z).applyMatrix4(part.matrixWorld);
-      point(0.01);
+      place.set(i & 1 ? min.x : max.x, i & 2 ? min.y : max.y, i & 4 ? min.z : max.z).applyMatrix4(part.matrixWorld).sub(from).applyQuaternion(back);
+      out[end++] = place.x;
+      out[end++] = place.y;
+      out[end++] = -place.z;
+      out[end++] = 0.01;
     }
   }
+  return end;
 }
 
 /** Puts squares into a larger one, each at a whole multiple of its own size. They have to come sorted, the largest first. */
@@ -258,39 +270,45 @@ export class Figures {
     for (const part of parts) {
       let root: Object3D = part;
       while (root.parent?.parent && !root.userData.moves) root = root.parent; // what stands in the scene itself, or a door or a lift
-      figures.set(root, [...(figures.get(root) ?? []), part]);
+      const own = figures.get(root);
+      if (own) own.push(part);
+      else figures.set(root, [part]);
     }
     const view = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld);
     const pixel = (2 * camera.projectionMatrixInverse.elements[5]) / (SCREEN.aheadMap.value!.image as { height: number }).height;
     const sunTurn = turnTo(along, new Vector3(0, 1, 0));
+    const lights = lamps.map((lamp) => lamp.getWorldPosition(new Vector3()));
     const wanted: Wanted[] = [];
     for (const [root, own] of figures) {
-      const low = new Vector3(Infinity, Infinity, Infinity), high = low.clone().negate();
-      const points: Vector3[] = [];
-      outline(own, new Vector3(), new Quaternion(), (x, y, away, more) => {
-        points.push(new Vector3(x, y, -away));
-        low.min(place.set(x - more, y - more, -away - more));
-        high.max(place.set(x + more, y + more, -away + more));
-      });
+      low.setScalar(Infinity);
+      high.setScalar(-Infinity);
+      const end = outline(own, NOWHERE, UNTURNED, spots);
+      for (let i = 0; i < end; i += 4) {
+        const x = spots[i], y = spots[i + 1], z = -spots[i + 2], more = spots[i + 3];
+        low.min(place.set(x - more, y - more, z - more));
+        high.max(place.set(x + more, y + more, z + more));
+      }
       const centre = low.clone().add(high).multiplyScalar(0.5);
       const radius = low.distanceTo(high) / 2;
       const away = Math.max(centre.distanceTo(eye) - radius / 2, 1);
 
-      const add = (slot: number, at: Vector3, reach: number, light: number) => {
+      const add = (slot: number, at: Vector3, reach: number, light: number, lit?: () => boolean) => {
         const sun = slot === LAMPS;
         const way = sun ? along : centre.clone().sub(at).normalize();
-        if (!shows(view, centre, radius, way, sun ? 12 : reach - centre.distanceTo(at))) return;
+        if (!shows(view, centre, radius, way, sun ? 12 : reach - centre.distanceTo(at)) || (lit && !lit())) return;
         const key = `${root.id} ${slot}`;
         let tile = tiles.get(key);
         // How large it is in this map, how near and how far.
         const measure = ({ turn, middle }: Tile) => {
           let wide = 0, near = Infinity, far = -Infinity;
-          outline(own, sun ? middle : at, turn.clone().invert(), (x, y, z, more) => {
+          const end = outline(own, sun ? middle : at, back.copy(turn).invert(), seen);
+          for (let i = 0; i < end; i += 4) {
+            const z = seen[i + 2], more = seen[i + 3], aside = Math.max(Math.abs(seen[i]), Math.abs(seen[i + 1])) + more;
             near = Math.min(near, z - more);
             far = Math.max(far, z + more);
-            wide = Math.max(wide, sun ? Math.max(Math.abs(x), Math.abs(y)) + more : (Math.max(Math.abs(x), Math.abs(y)) + more) / Math.max(z - more, 0.1));
-          });
+            wide = Math.max(wide, sun ? aside : aside / Math.max(z - more, 0.1));
+          }
           return { wide, near: sun ? near : Math.max(near, 0.05), far };
         };
         let size = tile && measure(tile);
@@ -309,8 +327,12 @@ export class Figures {
       const { tiles } = this;
       add(LAMPS, centre, SUN_REACH, Math.tan(SHADOWS.sunSize / 2) * SOFTER);
       lamps.forEach((lamp, slot) => {
-        const at = lamp.getWorldPosition(new Vector3());
-        if (centre.distanceTo(at) - radius < lamp.distance && points.some((point, i) => i % 3 === 0 && sees(lamp, point))) add(slot, at, lamp.distance, sizeOf(lamp));
+        const at = lights[slot];
+        if (centre.distanceTo(at) - radius >= lamp.distance) return;
+        add(slot, at, lamp.distance, sizeOf(lamp), () => {
+          for (let i = 0; i < end; i += 12) if (sees(lamp, point.set(spots[i], spots[i + 1], -spots[i + 2]))) return true; // every third point
+          return false;
+        });
       });
     }
     // Whoever is farthest away gets a smaller map when there is no more room, and none if that does not help.

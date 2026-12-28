@@ -19,6 +19,7 @@ const [ACROSS, DOWN] = [8, RAYS / 32]; // they lie in so many texels of their pi
 const LIGHTS = 16; // the sun and 15 lamps. shortcut: the next lamp of a level does not bounce, more bits in `reach` then
 const WIDTHS = 3; // copies of the lit picture, each softer than the one before, for rays from farther and farther away
 const FAR = 1.5; // metres: what comes from farther away is evened out with the texels around, what is nearer keeps the corners dark
+const SHEEN = 0.05; // part of the light that rough stone sends back from its surface, in no colour of its own: little, but dark rooms live on the fourth bounce
 const SKIES = 64; // texels of the first row that hold the sky, from straight down to straight up
 const NEAR_MOVER = 9; // metres around a door or a lift where the rays are found again
 const ROUND = 8; // frames in which all texels are lit and summed up once
@@ -384,7 +385,7 @@ export class BounceLight {
             float far = length(way), end = clamp(1.0 - pow(far / lampFades[i - 1].x, 4.0), 0.0, 1.0);
             sum += lampLights[i - 1] * part * max(dot(way, t.normal), 0.0) / far * end * end / (pow(far, lampFades[i - 1].y) + 0.01);
           }
-          result = vec4(sum * t.color / 3.14159, 1.0);
+          result = vec4(sum * mix(t.color, vec3(1.0), ${SHEEN}) / 3.14159, 1.0);
         }`),
       soften: pass(soft, { ...own, lit: at(lit.texture) }, 'vec4', `
         uniform highp sampler2D places, lit;

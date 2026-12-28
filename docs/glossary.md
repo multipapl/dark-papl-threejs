@@ -2,12 +2,14 @@
 
 Every name we made up. **All of them are placeholders** until the owner picks the final ones.
 Add a row with each new invented name. To rename one, change it here, in the code and in the UI text.
+Names that go into the save stay as they are in the code: the keys of `WEAPONS` and `CONSUMABLES` and the fields of `Progress`.
+Rename one of those and the player's progress is lost. The name on the screen is free to change.
 
 | Name | What it is | On screen | In code |
 | --- | --- | --- | --- |
 | Dark Papl | The game | Page title | `index.html` |
 | Motes | Currency, from killed enemies, spent on levels | Counter, "Recover your motes" | `progress.motes` |
-| Beacon | Checkpoint campfire in a slag-stone ring: rest, level up, respawn | "Rest" | `level.beacons` |
+| Beacon | Checkpoint, a brazier with a fire: rest, level up, respawn | "Rest" | `level.beacons` |
 | Remnant | Blood stain with a rising crimson wisp holding the motes lost on death | "Recover your motes" | `progress.remnant` |
 | Tonic | Healing item, refilled at a beacon | Bottom slot, with its count | `supplies.tonic` |
 | Shard | Throwing blade | Quick slot | `supplies.shard` |

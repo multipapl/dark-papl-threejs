@@ -1,19 +1,24 @@
 import {
-  CustomBlending, DepthTexture, FloatType, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, OneFactor, OneMinusDstColorFactor, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
-  type DirectionalLight, type Mesh, type PerspectiveCamera, type Texture, type WebGLRenderer,
+  CustomBlending, DepthTexture, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, OneFactor, OneMinusDstColorFactor, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+  type DirectionalLight, type Mesh, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { PICTURE } from '../config.ts';
 import { Painter } from './painter.ts';
+import { SCREEN } from './shadow-maps.ts';
 import { SHADOW_MAPS, SUN_REACHES } from './shadows.ts';
 import { PROBES, SKY_COVER } from './sky-cover.ts';
 
-const SCALE = 0.5; // of the screen, along each side
 
+// For passes of half the size: every place of theirs lies on every second pixel of the screen.
 const SURFACE = `
   uniform highp sampler2D depthMap;
+  uniform highp sampler2D facingMap;
   uniform mat4 fromClip; // to the space of the camera
   varying vec2 vUv;
+  vec2 onPixel(ivec2 place) {
+    return (vec2(place * 2) + 0.5) / vec2(textureSize(depthMap, 0));
+  }
   vec3 surface(vec2 uv) {
     vec4 p = fromClip * vec4(vec3(uv, textureLod(depthMap, uv, 0.0).r) * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
@@ -31,7 +36,7 @@ const UNTONE = `
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-/** White is a figure, black what stands still, and in the second target which way each triangle faces, for the camera. */
+/** Which way each triangle faces, for the camera, and 1 for a figure or 0 for what stands still. */
 function makePaint(): MeshBasicMaterial {
   const paint = new MeshBasicMaterial();
   paint.onBeforeCompile = (shader) => {
@@ -39,11 +44,11 @@ function makePaint(): MeshBasicMaterial {
       .replace('#include <common>', '#include <common>\nattribute float still;\nvarying float vStill;\nvarying vec3 vAt, vFacing;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvStill = still;\nvAt = mvPosition.xyz;\nvFacing = normalMatrix * normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vStill;\nvarying vec3 vAt, vFacing;\nlayout(location = 1) out highp vec4 facing;')
-      .replace('#include <opaque_fragment>', `gl_FragColor = vec4(vec3(1.0 - vStill), 1.0);
-        facing = vec4(normalize(cross(dFdx(vAt), dFdy(vAt))), 1.0);
+      .replace('#include <common>', '#include <common>\nvarying float vStill;\nvarying vec3 vAt, vFacing;')
+      .replace('#include <opaque_fragment>', `vec4 facing = vec4(normalize(cross(dFdx(vAt), dFdy(vAt))), 1.0 - vStill);
         // That trembles a little on a large wall, which knows better itself where it is flat.
-        if (vStill > 0.5 && dot(facing.xyz, normalize(vFacing)) > 0.9995) facing.xyz = normalize(vFacing);`);
+        if (vStill > 0.5 && dot(facing.xyz, normalize(vFacing)) > 0.9995) facing.xyz = normalize(vFacing);
+        gl_FragColor = facing;`);
   };
   return paint;
 }
@@ -53,7 +58,7 @@ function makePaint(): MeshBasicMaterial {
  * floor mirrors. Every standard material reads the result: see `shelter`.
  */
 export class Picture {
-  private solid = new WebGLRenderTarget(1, 1, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: NearestFilter, count: 2, depthTexture: new DepthTexture(1, 1) });
+  private solid = new WebGLRenderTarget(1, 1, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: new DepthTexture(1, 1) });
   private raw = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, count: 2 });
   private smooth = this.raw.clone();
   private paint = new Painter(makePaint);
@@ -61,7 +66,6 @@ export class Picture {
   private screen = new FramebufferTexture(1, 1);
   private before = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter }); // the last frame, smaller and smaller
   private toClipBefore = new Matrix4();
-  private shared = { depthMap: { value: this.solid.depthTexture }, fromClip: { value: new Matrix4() } };
   private keep = new FullScreenQuad(new ShaderMaterial({
     depthTest: false,
     depthWrite: false,
@@ -84,16 +88,12 @@ export class Picture {
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      ...this.shared, ...SKY_COVER, ...SHADOW_MAPS,
-      figures: { value: this.solid.texture },
+      ...SCREEN, ...SKY_COVER, ...SHADOW_MAPS,
       before: { value: this.before.texture },
       toClip: { value: new Matrix4() },
       toClipBefore: { value: new Matrix4() }, // from the space of the camera now to the screen then
-      toWorld: { value: new Matrix4() },
       sunLight: { value: new Vector3() },
       scale: { value: 1 },
-      radius: { value: 1 },
-      contact: { value: 1 },
       haze: { value: new Vector2() },
     },
     vertexShader: VERTEX,
@@ -103,8 +103,8 @@ export class Picture {
       uniform mat4 toWorld;
       uniform vec3 sunLight;
       uniform vec2 haze;
-      uniform float scale, radius, contact, bounceOn;
-      uniform sampler2D figures, before;
+      uniform float scale, bounceOn;
+      uniform sampler2D before;
       uniform mat4 toClip, toClipBefore;
       layout(location = 0) out vec4 aired;
       layout(location = 1) out vec4 mirrored;
@@ -165,32 +165,13 @@ export class Picture {
       }
 
       void main() {
-        vec3 p = surface(vUv);
+        ivec2 at_ = ivec2(gl_FragCoord.xy);
+        vec3 p = surface(onPixel(at_));
         mirrored = vec4(0.0);
         // All 25 values lie in any five by five places, which is what the filter after this pass takes in: nothing of the noise is left.
-        ivec2 at_ = ivec2(gl_FragCoord.xy), tile = ivec2(at_.x + at_.y * 2, at_.x * 2 + at_.y) % 5;
+        ivec2 tile = ivec2(at_.x + at_.y * 2, at_.x * 2 + at_.y) % 5;
         float noise = (float(tile.x * 5 + tile.y) + 0.5) / 25.0;
-        float open = 1.0;
-        if (p.z > -120.0) {
-          vec2 texel = 1.0 / vec2(textureSize(depthMap, 0));
-          vec3 r = surface(vUv + vec2(texel.x, 0.0)) - p, l = p - surface(vUv - vec2(texel.x, 0.0));
-          vec3 u = surface(vUv + vec2(0.0, texel.y)) - p, d = p - surface(vUv - vec2(0.0, texel.y));
-          vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
-          if (baked) mirrored = mirror(p, n, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
-          float figure = baked ? textureLod(figures, vUv, 0.0).r : 1.0;
-          float reach = min(radius * scale / -p.z, 0.25), hidden = 0.0;
-          // A smaller and smaller copy of the figures says at once whether there is any within reach.
-          float wide = log2(max(reach * float(textureSize(figures, 0).y), 1.0));
-          bool alone = baked && textureLod(figures, vUv, wide).r + textureLod(figures, vUv, wide - 2.0).r == 0.0;
-          for (int i = 0; i < 16 && !alone; i++) {
-            float t = (float(i) + noise) / 16.0, turn = (float(i) * 2.39996 + noise * 6.28318);
-            vec2 at = vUv + vec2(cos(turn), sin(turn)) * t * reach * vec2(texel.x / texel.y, 1.0);
-            vec3 v = surface(at) - p;
-            float far = dot(v, v);
-            hidden += max(figure, textureLod(figures, at, 0.0).r) * max(dot(v, n) - 0.01 + 0.004 * p.z, 0.0) / (far + 0.01) * sqrt(t) * max(1.0 - far / (radius * radius), 0.0);
-          }
-          open = mix(0.2, 1.0, exp(-hidden * radius * contact)); // never black, also in a corner right in front of the camera
-        }
+        if (baked && p.z > -120.0) mirrored = mirror(p, texelFetch(facingMap, at_ * 2, 0).xyz, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
 
         vec3 way = mat3(toWorld) * p, from = toWorld[3].xyz;
         float range = min(length(way), 45.0);
@@ -204,14 +185,14 @@ export class Picture {
           glow += clear * thick * lightAt(at);
           clear *= exp(-thick);
         }
-        aired = vec4(glow, open);
+        aired = vec4(glow, 1.0);
       }`,
   }));
   private soften = new FullScreenQuad(new ShaderMaterial({
     glslVersion: GLSL3,
     depthTest: false,
     depthWrite: false,
-    uniforms: { ...this.shared, raw: { value: this.raw.textures[0] }, rawMirror: { value: this.raw.textures[1] } },
+    uniforms: { ...SCREEN, raw: { value: this.raw.textures[0] }, rawMirror: { value: this.raw.textures[1] } },
     vertexShader: VERTEX,
     fragmentShader: `
       ${SURFACE}
@@ -219,14 +200,14 @@ export class Picture {
       layout(location = 0) out vec4 aired;
       layout(location = 1) out vec4 mirrored;
       void main() {
-        vec2 texel = 1.0 / vec2(textureSize(raw, 0));
-        float here = surface(vUv).z, sum = 0.0;
+        ivec2 place = ivec2(gl_FragCoord.xy), last = textureSize(raw, 0) - 1;
+        float here = surface(onPixel(place)).z, sum = 0.0;
         aired = mirrored = vec4(0.0);
         for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-          vec2 at = vUv + vec2(x, y) * texel;
-          float w = max(1.0 - abs(surface(at).z - here) / (0.03 * -here), 0.0) + 1e-4;
-          aired += textureLod(raw, at, 0.0) * w;
-          mirrored += textureLod(rawMirror, at, 0.0) * w;
+          ivec2 at = clamp(place + ivec2(x, y), ivec2(0), last);
+          float w = max(1.0 - abs(surface(onPixel(at)).z - here) / (0.03 * -here), 0.0) + 1e-4;
+          aired += texelFetch(raw, at, 0) * w;
+          mirrored += texelFetch(rawMirror, at, 0) * w;
           sum += w;
         }
         aired /= sum;
@@ -293,22 +274,23 @@ export class Picture {
       }`,
   }));
 
-  constructor() {
-    Object.assign(this.solid.textures[1], { type: FloatType, generateMipmaps: false, minFilter: NearestFilter });
-  }
-
-  /** Draws the depth of what is solid: of the screen, and in half the size to read, also which way it faces. */
-  look(renderer: WebGLRenderer, solids: Mesh[], camera: PerspectiveCamera): { depth: Texture; facing: Texture } {
-    const size = renderer.getDrawingBufferSize(new Vector2()).multiplyScalar(SCALE).ceil();
-    if (this.raw.width !== size.x || this.raw.height !== size.y) for (const target of [this.solid, this.raw, this.smooth]) target.setSize(size.x, size.y);
-    if (this.before.width !== size.x >> 1 || this.before.height !== size.y >> 1) {
-      this.before.setSize(size.x >> 1, size.y >> 1);
-      for (const target of [this.bright, this.blurred]) target.setSize(size.x >> 2, size.y >> 2);
+  /** Draws how far everything solid is and which way it faces, for `SCREEN`. */
+  look(renderer: WebGLRenderer, solids: Mesh[], camera: PerspectiveCamera): void {
+    const { x: width, y: height } = renderer.getDrawingBufferSize(new Vector2());
+    if (this.solid.width !== width || this.solid.height !== height) {
+      const [across, up] = [Math.ceil(width / 2), Math.ceil(height / 2)];
+      this.solid.setSize(width, height);
+      for (const target of [this.raw, this.smooth]) target.setSize(across, up);
+      this.before.setSize(across >> 1, up >> 1);
+      for (const target of [this.bright, this.blurred]) target.setSize(across >> 2, up >> 2);
       this.screen.dispose();
-      const { x: width, y: height } = renderer.getDrawingBufferSize(new Vector2());
       this.screen.image = { width, height };
       this.screen.needsUpdate = true;
     }
+    SCREEN.depthMap.value = this.solid.depthTexture;
+    SCREEN.facingMap.value = this.solid.texture;
+    SCREEN.fromClip.value.copy(camera.projectionMatrixInverse);
+    SCREEN.toWorld.value.copy(camera.matrixWorld);
 
     renderer.setRenderTarget(this.solid);
     renderer.clear();
@@ -319,20 +301,15 @@ export class Picture {
     renderer.clear();
     this.behind.draw(renderer, solids, camera);
     renderer.autoClear = true;
-    return { depth: this.solid.depthTexture!, facing: this.solid.textures[1] };
   }
 
   /** Works out what the materials read, after the shadows. */
   light(renderer: WebGLRenderer, camera: PerspectiveCamera, sun: DirectionalLight): void {
-    this.shared.fromClip.value.copy(camera.projectionMatrixInverse);
     const { uniforms } = this.work.material as ShaderMaterial;
-    uniforms.toWorld.value.copy(camera.matrixWorld);
     uniforms.toClip.value.copy(camera.projectionMatrix);
     uniforms.toClipBefore.value.multiplyMatrices(this.toClipBefore, camera.matrixWorld);
     uniforms.sunLight.value.setFromColor(sun.color).multiplyScalar(sun.intensity * PICTURE.shafts / (4 * Math.PI));
     uniforms.scale.value = camera.projectionMatrix.elements[5] / 2;
-    uniforms.radius.value = PICTURE.contactSize;
-    uniforms.contact.value = PICTURE.contact;
     // Seen from above, the haze would fill the pits with grey: it is there for whoever is down in it.
     // shortcut: the heights are those of the Bell Foundry, take them from the level when there is a second one.
     const down = 1 - MathUtils.smoothstep(camera.position.y, -1, 0.5); // the ceiling of the undercroft is between

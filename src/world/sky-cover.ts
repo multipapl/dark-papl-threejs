@@ -123,8 +123,8 @@ const BAKED_LIGHT = `
     radiance *= probeLight(vCovered + upright * 0.3, mirrored) / max(getIBLIrradiance(reflect(-geometryViewDir, geometryNormal)), vec3(0.01));
   #endif
   float underSky = min(probeSide(vCovered, 6.0).b / openSky, 1.0);
-  irradiance *= aired.a;
-  radiance *= aired.a;`;
+  irradiance *= open_[2].w;
+  radiance *= open_[2].w;`;
 
 /**
  * A light of their own for fighters and what they hold, which the level does not get: people have to be read before any wall. A soft key from above
@@ -196,8 +196,8 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
       #endif
       radiance *= underSky;
       vec4 seen, aired = airAt(seen);
-      irradiance *= aired.a;
-      radiance *= aired.a;`,
+      irradiance *= open_[2].w;
+      radiance *= open_[2].w;`,
     )
     .replace(
       '#include <opaque_fragment>',
@@ -207,7 +207,7 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
           float got = max(luminance(direct), luminance(reflectedLight.directSpecular)) + luminance(irradiance) * RECIPROCAL_PI;
           vec3 coat = material.diffuseContribution + diffuseColor.rgb * metalnessFactor * 0.3;
           coat = coat / (1.0 + coat) * 0.9 + 0.07 * mix(vec3(1.0), coat / (max(max(coat.r, coat.g), coat.b) + 0.001), 0.8); // the blackest cloth shows its form too, and a pale one does not shine
-          outgoingLight += figureLight(geometryNormal, geometryViewDir, got, coat, material.specularColorBlended * metalnessFactor, material.roughness) * presence * figures * aired.a;
+          outgoingLight += figureLight(geometryNormal, geometryViewDir, got, coat, material.specularColorBlended * metalnessFactor, material.roughness) * presence * figures * open_[2].w;
         }
       #endif
       outgoingLight += aired.rgb;

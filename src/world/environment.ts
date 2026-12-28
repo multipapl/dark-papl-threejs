@@ -137,8 +137,8 @@ export class Environment {
       part.layers.enable(SOLID);
       solids.push(part);
     });
-    const { depth, facing } = this.picture.look(this.renderer, solids, camera);
-    this.shadows.render(solids, lamps, camera, this.sun, this.player, depth, facing);
+    this.picture.look(this.renderer, solids, camera);
+    this.shadows.render(solids, lamps, camera, this.sun, this.player);
     this.picture.light(this.renderer, camera, this.sun);
     count.frame = frame; // still the same one, or every skeleton would be worked out again
     this.renderer.autoClear = false; // the screen has its depth already

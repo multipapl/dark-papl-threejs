@@ -211,7 +211,7 @@ export const PICTURE = {
 
 /** Direct light: how sharp the shadows are drawn, and how large the lights are, which makes the edges soft with distance. */
 export const SHADOWS = {
-  texel: 0.0045, // metres, of the sun's map around the player
+  texel: 0.003, // metres, of the sun's map around the player
   sunSize: 0.0175, // radians across, 1 degree, twice the real one
   lampSize: 0.1, // metres from its middle
 };

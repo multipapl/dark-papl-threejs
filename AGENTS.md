@@ -40,19 +40,20 @@ placeholders, add each new one there.
 
 ## The board
 
-`docs/` is an Obsidian vault. Only `mechanics.md` and `glossary.md` are in git. The rest is private to this machine and in
-Ukrainian: the board `Дошка.canvas` (JSON, the plan and the only list of what comes next), notes, `images/` for references.
+`docs/` is an Obsidian vault. Only `mechanics.md` and `glossary.md` are in git. The rest is private to this machine:
+the board `Board.canvas` (JSON, the plan and the only list of what comes next), notes, `images/` for references. All in simple
+English, only what explains something to the owner (how to try a card) is in Ukrainian. No empty sections for what does not exist yet.
 
-- Columns are groups, a card belongs to the one it lies in: Ідеї, Далі, Робиться, Спробуй, Готово. The order of Далі is the owner's.
+- Columns are groups, a card belongs to the one it lies in: Ideas, Next, Doing, Try, Done. The order of Next is the owner's.
 - Only the agent who talks with the owner edits the board, workers do not. Read it at the start of a session and before every write:
   the owner moves cards, writes into them and leaves new ones anywhere.
-- Finished work goes to Спробуй with how to try it and what to tell. Only the owner moves a card to Готово. With five cards in
-  Спробуй start nothing new.
-- `Карта.canvas` shows what the game has: weapons, stats, enemies, moves, the level, with films of the real thing. It is made by
-  `node tools/map/make.mjs` (half a minute): run it when any of that changed, never edit its cards by hand. Cards the owner added
+- Finished work goes to Try with how to try it and what to tell. Only the owner moves a card to Done. With five cards in
+  Try start nothing new.
+- `Map.canvas` shows what the game has: characters, weapons, levels, interface, enemies, moves, the level, with films of the real thing. It is made by
+  `node tools/map/make.mjs` (under a minute): run it when any of that changed, never edit its cards by hand. Cards the owner added
   there stay, and so do the places they gave to the others.
 - A card is a few lines. What needs more gets a file, shown on the board as a file card.
-- Delete nothing: what is old goes to a second board, `Архів.canvas`. No dates, priorities, tags or estimates.
+- Delete nothing: what is old goes to a second board, `Archive.canvas`. No dates, priorities, tags or estimates.
 
 ## Decisions
 

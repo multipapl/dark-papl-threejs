@@ -1,6 +1,6 @@
 # Mechanics
 
-What the game can do and how to see it. What comes next is on the board, `Дошка.canvas`. Names, world and content are our own.
+What the game can do and how to see it. What comes next is on the board, `Board.canvas`. Names, world and content are our own.
 
 Invented words such as motes and beacon are explained in `glossary.md`.
 

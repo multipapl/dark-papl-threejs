@@ -4,7 +4,7 @@ import { Body } from '../../src/characters/body.ts';
 import { loadModels, type BodyId } from '../../src/characters/models.ts';
 import { reach } from '../../src/combat/blade.ts';
 import { Fighter, type Intent } from '../../src/combat/fighter.ts';
-import { ATTACKS, COMBAT, ENEMY, FIGHTERS, PHYSICS, PROGRESS, SHARD, TONIC, type AttackName, type FighterKind } from '../../src/config.ts';
+import { COMBAT, ENEMY, FIGHTERS, PARRY, PHYSICS, PROGRESS, SHARD, TONIC, type AttackName, type FighterKind } from '../../src/config.ts';
 import { createPhysics } from '../../src/core/physics.ts';
 import { separate } from '../../src/game.ts';
 import { CONSUMABLES, WEAPON_IDS, WEAPONS, type WeaponId } from '../../src/items.ts';
@@ -34,15 +34,15 @@ export function numbers() {
     };
     const { light, strong } = { light: blow('light1'), strong: blow('strong') };
     const { name, critical, moves } = WEAPONS[id];
-    return { id, name, light, strong, charged: strong.damage * COMBAT.chargeDamage, critical: light.damage * COMBAT.criticalDamage * critical, reach: reach(id), chain: moves.oneHand.light.length };
+    return { id, name, light, strong, charged: { ...strong, damage: strong.damage * COMBAT.chargeDamage, poise: strong.poise * COMBAT.chargeDamage }, time: WEAPONS[id].time, critical: light.damage * COMBAT.criticalDamage * critical, reach: reach(id), chain: moves.oneHand.light.length };
   });
-  return { weapons, player: FIGHTERS.player, sentry: FIGHTERS.sentry, dummy: FIGHTERS.dummy, enemy: ENEMY, levels: PROGRESS, tonic: TONIC, shard: SHARD, consumables: CONSUMABLES, running: ATTACKS.running };
+  return { weapons, player: FIGHTERS.player, sentry: FIGHTERS.sentry, dummy: FIGHTERS.dummy, enemy: ENEMY, levels: PROGRESS, tonic: TONIC, shard: SHARD, consumables: CONSUMABLES, parry: PARRY, combat: COMBAT };
 }
 
 export type Move =
   | 'series' | 'strong' | 'running' | 'rolling' // of a weapon
   | 'roll' | 'backstep' | 'block' | 'parry' | 'backstab' | 'drink' | 'throw' | 'rest' | 'death' // of everybody
-  | 'stand';
+  | 'turn'; // standing, seen from all sides
 type Spec = { move: Move; weapon?: WeaponId; body?: BodyId; kind?: FighterKind };
 
 export async function film({ move, weapon = 'sword', body = 'mannequin', kind = 'player' }: Spec): Promise<string[]> {
@@ -114,7 +114,7 @@ export async function film({ move, weapon = 'sword', body = 'mannequin', kind = 
   };
   const answer = (i: number): Intent => ({ ...IDLE, aimAt: hero, action: (move === 'block' || move === 'parry') && i === START ? 'light' : undefined });
 
-  const longest = { rest: 300, stand: 90, death: 200 }[move as string] ?? 420;
+  const longest = { rest: 300, turn: 18 + 24 * EVERY, death: 200 }[move as string] ?? 420;
   for (let i = 0; i < longest; i++) {
     hero.stamina = Math.max(hero.stamina, 60);
     if (move === 'rest' && i === START) hero.sit(new Vector3(0, 0, 1.35));
@@ -137,15 +137,16 @@ export async function film({ move, weapon = 'sword', body = 'mannequin', kind = 
     // The stage goes along with the one who moves, the grid shows how far.
     const focus = middle.clone().add(paired || fire ? new Vector3() : hero.character.position).setY(0.95);
     camera.position.copy(focus).add(from).setY(from.y);
+    if (move === 'turn') camera.position.copy(focus).add(new Vector3(0, 0.35, 3.9).applyAxisAngle(new Vector3(0, 1, 0), ((i - START) / (24 * EVERY)) * Math.PI * 2));
     camera.lookAt(focus);
     sun.target.position.copy(focus);
     sun.position.copy(focus).add(new Vector3(3, 6, 2));
-    if (i % EVERY === 0 && i >= START - 6) { // before that the body still comes out of its rest pose
+    if (i % EVERY === 0 && i >= START - (move === 'turn' ? 0 : 6)) { // before that the body still comes out of its rest pose
       renderer.render(scene, camera);
       frames.push(picture());
     }
     still = i > START + (move === 'running' ? 60 : 20) && cast.every(({ fighter }) => fighter.state === 'free' && !fighter.tail) ? still + 1 : 0;
-    if (still > 12 && move !== 'stand' && move !== 'rest') break;
+    if (still > 12 && move !== 'turn' && move !== 'rest') break;
   }
   return frames;
 }

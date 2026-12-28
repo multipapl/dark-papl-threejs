@@ -134,24 +134,19 @@ const LIGHTS = /* glsl */ `
       lampDrift[lamp].w / b * texels, 2.5 / float(small), drift.xy / b * texels, vec2(0.5 + (small == 1 ? 0.0 : 0.5 / float(small))), STEEP * b / (q.z * texels));
   }
 
-  // How far before the surface something can lie at most within half a cell to each side, if nearer than the limit, and at least.
-  vec2 inFront(Spot s, float limit) {
-    ivec2 first = ivec2(floor(s.at / ${CELL}.0 - 0.5));
+  // How far before the surface something within this reach can lie at most, if nearer than the limit, and at least.
+  vec2 inFront(Spot s, vec4 cells[4], ivec2 first, float reach, float limit) {
     vec2 found = vec2(-1.0, 1.0);
     for (int i = 0; i < 4; i++) {
-      ivec2 cell = clamp(first + ivec2(i & 1, i >> 1), ivec2(0), ivec2(s.size / ${CELL} - 1));
-      vec4 c = readCell(shadowCells, ivec3(s.corner.xy / ${CELL} + cell, s.corner.z));
+      vec2 corner = vec2(first + ivec2(i & 1, i >> 1)) * ${CELL}.0;
+      vec2 from = max(corner, s.at - reach), to = min(corner + ${CELL}.0, s.at + reach);
+      if (from.x > to.x || from.y > to.y) continue;
+      vec4 c = cells[i];
       bool flat_ = c.w > 0.5;
-      vec2 corner = vec2(cell) * ${CELL}.0, middle = corner + ${CELL / 2}.0;
-      if (flat_) {
-        // Where the cell is nearest, not in its middle: its slopes are only as good as the steps of the depth.
-        vec2 q = clamp(s.at, corner, corner + ${CELL}.0);
-        c.x += dot(c.yz, q - middle);
-        middle = q;
-      }
+      vec2 middle = (from + to) * 0.5;
+      if (flat_) c.x += dot(c.yz, middle - corner - ${CELL / 2}.0);
       float here = s.depth + dot(s.slope, middle - s.at);
-      vec2 off = abs(s.slope - (flat_ ? c.yz : vec2(0.0))) * ${CELL / 2}.0;
-      float change = off.x + off.y, most = here + change - c.x;
+      float change = dot(abs(s.slope - (flat_ ? c.yz : vec2(0.0))), to - from) * 0.5, most = here + change - c.x;
       // The nearer half may be left out only when all of it is beyond the limit.
       if (!flat_ && here - change - (c.x + c.y) * 0.5 > limit) most = here + change - c.z;
       found.x = max(found.x, min(most, limit));
@@ -183,94 +178,112 @@ const LIGHTS = /* glsl */ `
     return vec3(vec2(hidden * reach * reach, all_ - open) / all_, nearer); // by what all of the light comes to in these very texels
   }
 
-  float open_[12];
   uint known = 0u, taken = 0u; // lights that the places around agree on, and those of them that need no more than that, a bit for each
   float apart = 0.0; // metres between those
+  uvec3 bytes = uvec3(0u); // what is open of each light, 255 is all
 
-  // Fills in what is open of each lamp, and last of the sun. Whatever faces away is dark: then no bright line stays at the foot of a wall.
+  void put(int slot, float open) {
+    uint value = uint(clamp(open, 0.0, 1.0) * 255.0 + 0.5) << uint((slot & 3) * 8);
+    if (slot < 4) bytes.x |= value;
+    else if (slot < 8) bytes.y |= value;
+    else bytes.z |= value;
+  }
+
+  // Finds what is open of each lamp, and of the sun. Whatever faces away is dark: then no bright line stays at the foot of a wall.
   void openLights(vec3 place, vec3 side) {
-    for (int i = 0; i <= lampCount; i++) {
-      bool sun = i == lampCount;
-      int slot = sun ? ${LAMPS} : i;
-      open_[slot] = 0.0;
-      vec3 p, n, drift = vec3(0.0);
-      float least = 0.0;
-      vec2 slope = vec2(0.0);
-      int face = 0, level, first = 0;
-      if (sun) {
-        p = sunTurn * place;
-        n = sunTurn * side;
-        if (n.z > AWAY) continue;
-        slope = -n.xy / (n.z < 0.0 ? min(n.z, -0.02) : max(n.z, 0.02));
-        vec2 aside = abs(p.xy - sunMiddle) / sunTexel;
-        float away = max(aside.x, aside.y) / ${INSIDE}.0;
-        level = ${LEVELS - 1};
-        first = max(int(ceil(log2(away))), 0);
-        if (first < 4 && (p.z - sunLevels[0].z) * sunLevels[0].w > 1.0) first = 4; // the mountains around
-        if (first > level) {
-          open_[${LAMPS}] = 1.0;
-          continue;
-        }
-        least = 2.5 * sunTexel * max(1.0, 2.0 * away); // reaches what the next level can do just where that takes over: no seam
-        // No shadow is thinner than twice that, so none can hide between places nearer to each other.
-        if ((known >> slot & 1u) == 1u && apart < 1.9 * least) {
-          taken |= 1u << slot;
-          continue;
-        }
-      } else {
-        vec3 d = place - lampPlaces[i].xyz, a = abs(d);
-        if (dot(d, d) > lampPlaces[i].w * lampPlaces[i].w || dot(d, side) > AWAY * length(d)) continue;
-        vec3 shift = lampDrift[i].xyz;
-        #define TO_FACE(v) (a.x >= a.y && a.x >= a.z ? vec3(v.z * way, v.y, v.x * way) : a.y >= a.z ? vec3(v.x * way, v.z, v.y * way) : vec3(-v.x * way, v.y, v.z * way))
-        int axis = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
-        float way = d[axis] < 0.0 ? -1.0 : 1.0;
-        face = axis * 2 + (way < 0.0 ? 1 : 0);
-        p = TO_FACE(d);
-        n = TO_FACE(side);
-        drift = TO_FACE(shift);
-        level = ${SIZES - 1};
-        if (p.z < ${NEAR}) {
-          open_[i] = 1.0;
-          continue;
-        }
-        if ((known >> slot & 1u) == 1u && apart < 1.9 * 2.5 * p.z * ${((2 * WIDER) / FACE).toFixed(6)}) {
-          taken |= 1u << slot;
-          continue;
+    // Which of them have to be looked at. No shadow is thinner than twice the least edge, so none can hide between places nearer
+    // to each other than that.
+    uint todo = 0u;
+    vec3 sunPlace = sunTurn * place, sunSide = sunTurn * side;
+    vec2 aside = abs(sunPlace.xy - sunMiddle) / sunTexel;
+    float away = max(aside.x, aside.y) / ${INSIDE}.0;
+    float sunLeast = 2.5 * sunTexel * max(1.0, 2.0 * away); // reaches what the next level can do just where that takes over: no seam
+    int sunFirst = max(int(ceil(log2(away))), 0);
+    if (sunFirst < 4 && (sunPlace.z - sunLevels[0].z) * sunLevels[0].w > 1.0) sunFirst = 4; // the mountains around
+    if (sunSide.z <= AWAY) {
+      if (sunFirst >= ${LEVELS}) put(${LAMPS}, 1.0);
+      else if ((known >> ${LAMPS} & 1u) == 1u && apart < 1.9 * sunLeast) taken |= 1u << ${LAMPS};
+      else todo |= 1u << ${LAMPS};
+    }
+    for (int i = 0; i < lampCount; i++) {
+      vec3 d = place - lampPlaces[i].xyz, a = abs(d);
+      float far = dot(d, d), ahead = max(max(a.x, a.y), a.z);
+      if (far > lampPlaces[i].w * lampPlaces[i].w || dot(d, side) > AWAY * sqrt(far)) continue;
+      if (ahead < ${NEAR}) put(i, 1.0);
+      else if ((known >> i & 1u) == 1u && apart < 1.9 * 2.5 * ahead * ${((2 * WIDER) / FACE).toFixed(6)}) taken |= 1u << i;
+      else todo |= 1u << i;
+    }
+
+    // One loop for all of them: the card works on many places at once, and so none waits for the slowest at every light.
+    bool sun = false, fresh = true;
+    int slot = 0, face = 0, level = 0, first = 0;
+    vec3 p = vec3(0.0), n = vec3(0.0), drift = vec3(0.0);
+    vec2 slope = vec2(0.0);
+    float hidden = 0.0, covered = 0.0, limit = 0.0;
+    for (int turn = 0; turn < 120; turn++) {
+      if (fresh) {
+        if (todo == 0u) break;
+        slot = int(floatBitsToUint(float(todo & (~todo + 1u))) >> 23) - 127; // the lowest bit
+        todo &= todo - 1u;
+        fresh = false;
+        sun = slot == ${LAMPS};
+        hidden = covered = 0.0;
+        limit = 1e9; // in metres for the sun: its maps differ in range
+        if (sun) {
+          p = sunPlace;
+          n = sunSide;
+          slope = -n.xy / (n.z < 0.0 ? min(n.z, -0.02) : max(n.z, 0.02));
+          level = ${LEVELS - 1};
+          first = sunFirst;
+        } else {
+          vec3 d = place - lampPlaces[slot].xyz, a = abs(d), shift = lampDrift[slot].xyz;
+          int axis = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
+          float way = (axis == 0 ? d.x : axis == 1 ? d.y : d.z) < 0.0 ? -1.0 : 1.0;
+          #define TO_FACE(v) (axis == 0 ? vec3(v.z * way, v.y, v.x * way) : axis == 1 ? vec3(v.x * way, v.z, v.y * way) : vec3(-v.x * way, v.y, v.z * way))
+          face = axis * 2 + (way < 0.0 ? 1 : 0);
+          p = TO_FACE(d);
+          n = TO_FACE(side);
+          drift = TO_FACE(shift);
+          level = ${SIZES - 1};
+          first = 0;
         }
       }
 
       // From the roughest map down to the one that fits how soft the edge can be here. What is far too near to the surface for
       // that one, a foot in the edge of a tower's shadow, is left for another turn with finer maps.
       Spot s;
-      float hidden = 0.0, covered = 0.0, limit = 1e9; // in metres for the sun: its maps differ in range
-      for (int tries = 0; tries < 16; tries++) {
-        if (sun) s = sunAt(level, p, slope, least);
-        else s = lampAt(${FACE} >> level, i, face, p, n, drift);
-        float scale = sun ? sunLevels[level].w : 1.0;
-        bool all_ = limit == 1e9;
-        vec2 front = inFront(s, limit * scale);
-        if (front.x < 1.6 * SHADOW_BIAS) break;
-        if (all_ && front.y > 2.0 * SHADOW_BIAS) {
-          hidden = 1.0;
-          break;
-        }
-        float reach = max(s.spread * front.x, s.least) + length(s.drift) * front.x;
+      if (sun) s = sunAt(level, p, slope, sunLeast);
+      else s = lampAt(${FACE} >> level, slot, face, p, n, drift);
+      float scale = sun ? sunLevels[level].w : 1.0;
+      bool all_ = limit == 1e9;
+      vec4 cells[4];
+      ivec2 corner = ivec2(floor(s.at / ${CELL}.0 - 0.5));
+      for (int i = 0; i < 4; i++) cells[i] = readCell(shadowCells, ivec3(s.corner.xy / ${CELL} + clamp(corner + ivec2(i & 1, i >> 1), ivec2(0), ivec2(s.size / ${CELL} - 1)), s.corner.z));
+      // First as wide as an edge can be, then only as wide as it is with what that has found.
+      #define WIDE(far) max(s.spread * far, s.least) + length(s.drift) * far
+      vec2 front = inFront(s, cells, corner, ${REACH.toFixed(1)}, limit * scale);
+      front = inFront(s, cells, corner, clamp(WIDE(max(front.x, 0.0)), 2.0, ${REACH.toFixed(1)}), limit * scale);
+      if (front.x < 1.6 * SHADOW_BIAS) fresh = true;
+      else if (all_ && front.y > 2.0 * SHADOW_BIAS) {
+        hidden = 1.0;
+        fresh = true;
+      } else {
+        float reach = WIDE(front.x);
         int finer = clamp(int(floor(log2(${REACH.toFixed(1)} / reach))), 0, level - first);
-        if (finer > 0) {
-          level -= finer;
-          continue;
+        if (finer > 0) level -= finer;
+        else {
+          float near = level > first ? ${(REACH / 2).toFixed(1)} / s.spread : SHADOW_BIAS;
+          vec3 part = hiddenBy(s, clamp(reach, 2.0, ${REACH.toFixed(1)}), near, limit * scale);
+          hidden += part.x;
+          // Between two things at different depths the map knows of a gap that is not there: what is covered all around is dark.
+          if (all_) covered = part.y * 4.0 - 3.0;
+          // Only near the finest map: a rough one may have missed a blade, and does not show who moves.
+          if (near == SHADOW_BIAS || max(hidden, covered) >= 1.0 || part.z == 0.0 && level <= first + 2) fresh = true;
+          limit = near / scale;
+          level--;
         }
-        float near = level > first ? ${(REACH / 2).toFixed(1)} / s.spread : SHADOW_BIAS;
-        vec3 part = hiddenBy(s, clamp(reach, 2.0, ${REACH.toFixed(1)}), near, limit * scale);
-        hidden += part.x;
-        // Between two things at different depths the map knows of a gap that is not there: what is covered all around is dark.
-        if (all_) covered = part.y * 4.0 - 3.0;
-        // Only near the finest map: a rough one may have missed a blade, and does not show who moves.
-        if (near == SHADOW_BIAS || max(hidden, covered) >= 1.0 || part.z == 0.0 && level <= first + 2) break;
-        limit = near / scale;
-        level--;
       }
-      open_[slot] = max(1.0 - max(hidden, covered), 0.0);
+      if (fresh) put(slot, 1.0 - max(hidden, covered));
     }
   }
 `;
@@ -318,7 +331,6 @@ const makeShade = (rough: boolean) => new ShaderMaterial({
       uvec2 way = min(uvec2(flat_ * 127.5 + 128.0), 255u);
       result.w = uint(clamp((log2(-p.z) + 4.0) / 16.0, 0.0, 1.0) * 65535.0) | way.x << 16 | way.y << 24;
       uvec4 bits = uvec4(0u, 8u, 16u, 24u);
-      for (int i = 0; i < 12; i++) open_[i] = 0.0;
       ${rough ? '' : 'vec4 between[3] = vec4[3](vec4(0.0), vec4(0.0), vec4(0.0));'}
       ${rough ? '' : `if (all(lessThan(corner + 1, textureSize(roughMap, 0)))) {
         uvec4 b = texelFetch(roughMap, corner + ivec2(1, 0), 0), c = texelFetch(roughMap, corner + ivec2(0, 1), 0), d = texelFetch(roughMap, corner + 1, 0);
@@ -342,10 +354,10 @@ const makeShade = (rough: boolean) => new ShaderMaterial({
         }
       }`}
       openLights((toWorld * vec4(p, 1.0)).xyz, mat3(toWorld) * facing);
-      // Not put in where they are found: ANGLE and D3D11 lose some of the values written to an array in there.
-      ${['x', 'y', 'z'].map((part, k) => `vec4 ${part}_ = vec4(${[0, 1, 2, 3].map((i) => `open_[${k * 4 + i}]`)}) * 255.0;
-      ${rough ? '' : `${part}_ = mix(${part}_, between[${k}], vec4((uvec4(taken) >> uvec4(${[0, 1, 2, 3].map((i) => `${k * 4 + i}u`)})) & 1u));`}
-      uvec4 ${part}4 = uvec4(${part}_ + 0.5) << bits; result.${part} = ${part}4.x | ${part}4.y | ${part}4.z | ${part}4.w;`).join('\n      ')}
+      ${rough ? 'result.xyz = bytes;' : ['x', 'y', 'z'].map((part, k) => `{
+        uvec4 where = (uvec4(taken) >> uvec4(${[0, 1, 2, 3].map((i) => `${k * 4 + i}u`)})) & 1u, more = where * uvec4(between[${k}] + 0.5) << bits;
+        result.${part} = bytes.${part} | more.x | more.y | more.z | more.w;
+      }`).join('\n      ')}
     }`,
 });
 

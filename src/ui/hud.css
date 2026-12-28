@@ -54,6 +54,7 @@
 @keyframes breathe { 50% { opacity: 0.35; } }
 #hint { top: 18%; left: 50%; transform: translateX(-50%); text-align: center; }
 #hint div { font: 1.1em var(--sans); margin-top: 0.5em; }
+#hint span { color: var(--muted); }
 #hint::first-line { font-size: 1.4em; }
 #hint::before, #quick::before, #motes::before, #prompt::before, #message::before {
   content: ''; position: absolute; inset: -2em -4em; z-index: -1;
@@ -148,7 +149,7 @@
 /* Keep the space around the player clear while the world runs behind the list. */
 #menu {
   position: absolute; inset: 0 auto 0 0; width: 42em; z-index: 1;
-  background: linear-gradient(90deg, #090a0cee, #090a0cd9 75%, transparent);
+  background: linear-gradient(90deg, #090a0cee, #090a0cd9 82%, #090a0c99 91%, transparent);
 }
 #hud:has(#menu.shown) :is(#quick, #motes), #hud:has(#menu.beacon.shown) #vitals,
 body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fallen) { opacity: 0; }
@@ -157,6 +158,7 @@ body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fall
 #menu .list { margin-top: 4.7em; }
 #menu .row { position: relative; display: flex; align-items: center; gap: 0.55em; height: 4.75em; padding-left: 1em; }
 #menu .row .icon { flex: none; width: 3.3em; height: 3.6em; }
+#menu:not(.beacon) .list:has(.icon) .row:not(:has(.icon)) { padding-left: 4.85em; }
 #menu .row .label { font-size: 1.3em; }
 #menu .caption { display: flex; gap: 0 0.7em; flex-wrap: wrap; align-items: baseline; }
 #menu .list:has(.row > .label) .caption { flex-direction: column; }
@@ -193,6 +195,7 @@ body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fall
 #menu .help { position: absolute; left: 1.8em; bottom: 1.9em; font-size: 1.18em; }
 #menu .help .button:not(:first-child) { margin-left: 1em; }
 #menu .body:not(:has(.panel)) + .help :nth-child(-n+3) { display: none; }
+#menu .body:not(:has(.panel)) + .help .button { margin-left: 0; }
 #menu .body:has(.chosen.off) + .help :nth-child(-n+3) { opacity: 0.5; }
 
 #menu.beacon .title { top: 2.3em; }
@@ -209,12 +212,12 @@ body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fall
 #menu.beacon .line { display: flex; gap: 0.4em; height: 2em; font-size: 1.4em; }
 #menu.beacon .line .label { margin-right: auto; }
 #menu.beacon .line:last-child { color: var(--gold); }
-#menu.beacon .note { color: var(--coral); text-align: center; }
+#menu.beacon .note { color: var(--coral); text-align: center; height: 1.25em; margin-top: 0.35em; }
 #menu .group { color: var(--gold); font-size: 1.3em; margin: 0.5em 0 0.15em; }
 #menu .list:has(.group) { grid-column: 1 / -1; margin-top: 3.8em; }
-#menu .list:has(.group) .row { height: 1.86em; font: 1.1em var(--sans); justify-content: space-between; --underline: 89%; }
+#menu .list:has(.group) .row { height: 1.7em; font: 1.1em var(--sans); justify-content: space-between; --underline: 89%; }
 #menu .list:has(.group) .label { font-size: 1em; }
-#menu .list:has(.group) .detail { white-space: pre; }
+#menu .list:has(.group) .detail { white-space: pre; width: 14em; tab-size: 7.5em; }
 
 #fallen {
   position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;

@@ -87,7 +87,7 @@ function createPanel(side: HTMLElement): (panel: Panel | undefined) => void {
     if (compare) {
       const head = element(lines, { className: 'line head' });
       element(head, { text: 'In hand' });
-      element(head, { text: 'Preview' });
+      element(head, { text: panel.lines?.some((line) => line.value) ? 'Preview' : '' });
     }
     for (const { label, value, mark, now } of panel.lines ?? []) {
       const line = element(lines, { className: `line ${mark ?? ''}` });

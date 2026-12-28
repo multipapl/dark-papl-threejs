@@ -65,6 +65,7 @@ export function createLevel(scene: Scene, physics: RAPIER.World): Level {
       { kind: 'sentry', body: 'hood', spot: { position: [0, 0.1, 5], yaw: Math.PI } },
       { kind: 'sentry', body: 'charcoal', spot: { position: [-3, 1.3, 17], yaw: Math.PI }, weapon: 'maul' },
       { kind: 'sentry', body: 'hood', spot: { position: [3, 1.3, 17], yaw: Math.PI }, weapon: 'axe', shards: 6 },
+      { kind: 'sentry', body: 'burnt-knight', spot: { position: [7, 0.1, 9], yaw: Math.PI } },
     ],
     pickups: [
       { id: 'test-shards', loot: { consumable: 'shard', count: 8 }, position: [2.5, 0, -14] },

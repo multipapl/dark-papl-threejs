@@ -14,6 +14,16 @@ The exported file goes to `public/assets/<category>/<asset-name>.glb`.
 Characters are rebuilt from `raw/` and exported by the scripts in `tools/`. Do not edit their .blend files by hand: the
 next rebuild overwrites them.
 
+A realistic character, step by step (`burnt-knight` is the example, its `raw/SOURCE.md` has the commands):
+
+1. Pictures first: the body without armour, and each stiff piece alone, on a plain ground. Four views of each. Views that do not agree spoil the
+   mesh: then one good picture is better.
+2. Tripo: HD Model (5 million faces), look at it from all sides, only then texture. Then Retopology with Bake and Smart UV: quads for the
+   body, triangles for armour. Never straight to a low poly model: that is why the older characters look poor.
+3. Rigging with the preset "UE5 Mannequin", then `fit_to_skeleton.py --own-shape`: it keeps the proportions.
+4. Armour hangs on a bone as a mesh of its own, without weights. Close the slits the retopology leaves in the body.
+5. "Remove Lighting" turns dark metal blue: take the colour out, keep the light and dark. What glows is an emission map, and `Body` makes it pulse.
+
 A weapon is made from `raw/` once (`tools/build-weapons.sh`; the bardiche was modelled by `glaive/model.py`), then its .blend is a working file. Its hitbox is a capsule
 between the empties `hitbox_start` and `hitbox_end`. In the N panel, Dark Papl tab: its radius and "Save and send to the game".
 
@@ -47,7 +57,7 @@ game, by "Save and send to the game" in the Dark Papl tab or `sh tools/export-le
   with a smooth ramp inside, a `collider`, so nobody shakes on the steps. Move the stairs and the ramp goes along.
 - Things of the game are markers, empties with the property `marker`: `spawn`, `beacon`, `enemy`, `pickup`, `door`, `lift`. The nose
   of the figure (-Y) is the front. Copy one, or drag it from the Asset Browser, "Current File".
-- `enemy`: `kind` (sentry, dummy), `body` (hood, charcoal, paper), `weapon` (sword, thorn, maul, axe, glaive), `shards`.
+- `enemy`: `kind` (sentry, dummy), `body` (hood, charcoal, paper, burnt-knight), `weapon` (sword, thorn, maul, axe, glaive), `shards`.
   `pickup`: `weapon`, or `consumable` and `count`.
 - `door` and `lift` move the meshes that are their children up by `rise` metres. A door opens only from its front.
 - A lift starts at the top, with `starts` = `down` at the bottom.

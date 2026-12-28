@@ -14,6 +14,8 @@ import { Ragdoll, readBones, readSkeleton, type Skeleton } from './ragdoll.ts';
 const BLOW_POISE = 14; // of a light sword blow, which pushes a corpse by RAGDOLL.push
 const SAFE_COLOR = 0x2f8cff;
 const WARMTH = 1.1; // seconds a tonic takes to go through the body
+const EMBERS = { light: 5, depth: 0.75, speed: 2.2 }; // of a body with a picture of what glows: how bright, how far it sinks, rad/s
+const DEAD_LIGHT = 0.35; // what is left of `presence` on the dead
 const REACH = 2; // metres from the hips, whatever the pose
 const LEGS = /^(pelvis|thigh|calf|foot|ball)/;
 const BLEEDS = /^(pelvis|spine|neck|head|clavicle|upperarm|lowerarm|thigh|calf|foot)/; // no hands: they are in front of everything, and would get it all
@@ -67,8 +69,9 @@ export class Body {
         this.bones.push({ bone: part, legs: LEGS.test(part.name), from: turned(), spin: new Quaternion(), before: turned(), placeFrom: at(), drift: new Vector3(), placeBefore: at() });
       }
       if ((part as Mesh).isMesh) {
-        this.material = this.own(part as Mesh);
-        if (part instanceof SkinnedMesh) {
+        const material = this.own(part as Mesh);
+        if (part instanceof SkinnedMesh) { // the rest is armour, stiff things on a bone
+          this.material = material;
           part.boundingSphere = new Sphere(undefined, REACH);
           this.skins.push(part);
           this.material.userData.stains = { wounds: { value: this.wounds }, warm: this.warm };
@@ -117,7 +120,7 @@ export class Body {
     this.glow();
     this.bleed(dt);
     this.warm.value = fighter.sinceTonic < WARMTH ? fighter.sinceTonic / WARMTH : 0;
-    this.presence.value = MathUtils.damp(this.presence.value, fighter.alive ? 1 : 0.35, 1.5, dt);
+    this.presence.value = MathUtils.damp(this.presence.value, fighter.alive ? 1 : DEAD_LIGHT, 1.5, dt);
     if (fighter.corpse) return this.trail.update(dt); // physics has the body
     if (fighter.letGo) return this.fall(); // off a blade: limp from the very pose it is in
     this.animate(dt);
@@ -277,7 +280,14 @@ export class Body {
   }
 
   private glow(): void {
-    this.material.emissive.set(SAFE_COLOR);
-    this.material.emissiveIntensity = CHEATS.showSafeFrames && this.fighter.inSafeFrames ? 0.6 : 0;
+    const { material } = this;
+    const safe = CHEATS.showSafeFrames && this.fighter.inSafeFrames;
+    material.emissive.set(safe ? SAFE_COLOR : 0xffffff);
+    material.emissiveIntensity = safe ? 0.6 : 0;
+    if (safe || !material.emissiveMap) return;
+    // Embers under the skin: a slow breath with a quicker flicker in it. They go cold with the body.
+    const breath = 0.5 + 0.5 * Math.sin(this.clock * EMBERS.speed);
+    const alive = Math.max(0, (this.presence.value - DEAD_LIGHT) / (1 - DEAD_LIGHT));
+    material.emissiveIntensity = EMBERS.light * (1 - EMBERS.depth * (1 - breath * breath) + 0.08 * Math.sin(this.clock * 7.3)) * alive;
   }
 }

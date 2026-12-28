@@ -24,5 +24,6 @@ Rename one of those and the player's progress is lost. The name on the screen is
 | Bell Foundry | The test level, not a real location: keep, yard, workshop, gantry, tower, undercroft, high bridge, terrace, training yard | | `bell-foundry.blend` |
 | Sentry | The basic enemy | | `FIGHTERS.sentry` |
 | Hood, Charcoal, Paper | Bodies of the sentries and the dummy | | `BODY_IDS` |
+| Burnt Knight | Body of a boss to come: coal that glows in its cracks, steel on shoulders and shins. For now worn by a sentry | | `burnt-knight` in `BODY_IDS` |
 | Dummy | Training target that does not fight, white | | `FIGHTERS.dummy` |
 | "You have fallen" | Death message | Death screen | `src/ui/hud.ts` |

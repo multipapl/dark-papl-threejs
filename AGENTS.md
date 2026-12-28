@@ -48,6 +48,9 @@ Ukrainian: the board `Дошка.canvas` (JSON, the plan and the only list of wh
   the owner moves cards, writes into them and leaves new ones anywhere.
 - Finished work goes to Спробуй with how to try it and what to tell. Only the owner moves a card to Готово. With five cards in
   Спробуй start nothing new.
+- `Карта.canvas` shows what the game has: weapons, stats, enemies, moves, the level, with films of the real thing. It is made by
+  `node tools/map/make.mjs` (half a minute): run it when any of that changed, never edit its cards by hand. Cards the owner added
+  there stay, and so do the places they gave to the others.
 - A card is a few lines. What needs more gets a file, shown on the board as a file card.
 - Delete nothing: what is old goes to a second board, `Архів.canvas`. No dates, priorities, tags or estimates.
 
@@ -182,6 +185,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)
   onto the exact UE5 skeleton, so every clip plays on every character. `build-weapons.sh` makes a weapon from its raw file once, then its .blend is edited by hand, `add-clip.sh`
   adds an animation to `clips.blend`.
+- `tools/map/`: the visual map for the owner's vault, see The board. `stage.ts` plays the moves in a headless Chrome, `make.mjs` lays out the cards.
 - `F:/repositories/addons/dark-papl-tools`: our Blender add-on, the "Dark Papl" tab, a git repo of its own. Everything we
   add to Blender's interface goes there, one module for each panel, never into scripts inside a .blend. It uses
   `tools/marks.py` and `tools/export_character.py` from here.

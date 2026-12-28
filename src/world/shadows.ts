@@ -1,7 +1,7 @@
 import {
   AlwaysDepth, BufferAttribute, Camera, DoubleSide, DynamicDrawUsage, ExternalTexture, Frustum, GLSL3, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, PointLight, Quaternion, RGBAIntegerFormat, Scene,
   ShaderChunk, ShaderMaterial, SkinnedMesh, Sphere, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget,
-  type Box3, type DepthTexture, type DirectionalLight, type Object3D, type Texture, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
+  type Box3, type DirectionalLight, type Object3D, type Texture, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SHADOWS } from '../config.ts';
@@ -62,11 +62,9 @@ export const SHADOW_MAPS = {
   lampLayers: { value: new Array<number>(LAMPS).fill(0) },
 };
 
-/** What the materials read: how much of each light every place of the screen gets, eight bits for each, the sun last. */
+/** What the materials read: how much of each light every place of the screen gets, eight bits for each, the sun last. In what is left: how far that place is and which way it faces. */
 export const OPEN = {
   openMap: { value: null as Texture | null },
-  openDepth: { value: null as Texture | null },
-  openRange: { value: new Vector3() }, // turns what is in openDepth into metres
 };
 
 const READ = /* glsl */ `
@@ -262,28 +260,30 @@ const makeShade = () => new ShaderMaterial({
   depthTest: false,
   depthWrite: false,
   blending: NoBlending,
-  uniforms: { ...SHADOW_MAPS, depthMap: { value: null }, fromClip: { value: new Matrix4() }, toWorld: { value: new Matrix4() } },
+  uniforms: { ...SHADOW_MAPS, depthMap: { value: null }, facingMap: { value: null }, fromClip: { value: new Matrix4() }, toWorld: { value: new Matrix4() } },
   vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */ `
     ${LIGHTS}
     uniform highp sampler2D depthMap;
+    uniform highp sampler2D facingMap;
     uniform mat4 fromClip, toWorld;
     out highp uvec4 result;
-    vec3 surface(ivec2 at) {
-      vec2 size = vec2(textureSize(depthMap, 0));
-      vec4 p = fromClip * vec4(vec3((vec2(at) + 0.5) / size, texelFetch(depthMap, clamp(at, ivec2(0), ivec2(size) - 1), 0).r) * 2.0 - 1.0, 1.0);
-      return p.xyz / p.w;
-    }
     void main() {
       ivec2 at = ivec2(gl_FragCoord.xy);
       result = uvec4(0u);
-      if (texelFetch(depthMap, at, 0).r == 1.0) return;
-      vec3 p = surface(at);
-      vec3 r = surface(at + ivec2(1, 0)) - p, l = p - surface(at - ivec2(1, 0)), u = surface(at + ivec2(0, 1)) - p, d = p - surface(at - ivec2(0, 1));
-      vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
-      openLights((toWorld * vec4(p, 1.0)).xyz, mat3(toWorld) * n);
+      float depth = texelFetch(depthMap, at, 0).r;
+      if (depth == 1.0) return;
+      vec4 p = fromClip * vec4(vec3((vec2(at) + 0.5) / vec2(textureSize(depthMap, 0)), depth) * 2.0 - 1.0, 1.0);
+      p /= p.w;
+      vec3 facing = texelFetch(facingMap, at, 0).xyz;
+      openLights((toWorld * p).xyz, mat3(toWorld) * facing);
       uvec4 bits = uvec4(0u, 8u, 16u, 24u);
       ${['x', 'y', 'z'].map((part, k) => `uvec4 ${part}_ = uvec4(vec4(${[0, 1, 2, 3].map((i) => `open_[${k * 4 + i}]`)}) * 255.0 + 0.5) << bits; result.${part} = ${part}_.x | ${part}_.y | ${part}_.z | ${part}_.w;`).join('\n      ')}
+      // The way it faces laid flat, as an octahedron.
+      facing /= abs(facing.x) + abs(facing.y) + abs(facing.z);
+      vec2 flat_ = facing.z < 0.0 ? (1.0 - abs(facing.yx)) * mix(vec2(-1.0), vec2(1.0), step(0.0, facing.xy)) : facing.xy;
+      uvec2 way = uvec2(flat_ * 127.5 + 128.0);
+      result.w = uint(clamp((log2(-p.z) + 4.0) / 16.0, 0.0, 1.0) * 65535.0) | min(way.x, 255u) << 16 | min(way.y, 255u) << 24;
     }`,
 });
 
@@ -293,31 +293,35 @@ export function castOn(shader: WebGLProgramParametersWithUniforms): void {
   const lights = ShaderChunk.lights_fragment_begin
     .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$&\n#if UNROLLED_LOOP_INDEX < ${LAMPS}\n\t\tdirectLight.color *= open_[ UNROLLED_LOOP_INDEX / 4 ][ UNROLLED_LOOP_INDEX % 4 ];\n\t\t#endif`)
     .replace('getDirectionalLightInfo( directionalLight, directLight );', `$&\ndirectLight.color *= open_[${LAMPS >> 2}][${LAMPS & 3}];`);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_pars_begin>', `#include <lights_pars_begin>
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
+    ivec2 around[4]; // the four places of the smaller picture around this one,
+    float counts[4]; // and how much they count: only where this very surface goes on
+    #include <common>`).replace('#include <lights_pars_begin>', `#include <lights_pars_begin>
     uniform highp usampler2D openMap;
-    uniform highp sampler2D openDepth;
-    uniform vec3 openRange;
     vec4 open_[3];
-    // Of the four places around, those count that lie where this surface goes on.
-    void readOpen() {
+    void lookAround() {
+      vec3 facing = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
       vec2 at = gl_FragCoord.xy * 0.5 - 0.5, part = fract(at), slope = vec2(dFdx(vViewPosition.z), dFdy(vViewPosition.z));
       ivec2 corner = ivec2(floor(at)), last = textureSize(openMap, 0) - 1;
-      float weights = 0.0;
+      float all_ = 0.0;
       for (int i = 0; i < 3; i++) open_[i] = vec4(0.0);
       for (int i = 0; i < 4; i++) {
-        ivec2 side = ivec2(i & 1, i >> 1), texel = clamp(corner + side, ivec2(0), last);
-        float deep = openRange.x / (texelFetch(openDepth, texel, 0).r * openRange.y + openRange.z);
+        ivec2 side = ivec2(i & 1, i >> 1);
+        around[i] = clamp(corner + side, ivec2(0), last);
+        uvec4 four = texelFetch(openMap, around[i], 0);
+        float deep = exp2(float(four.w & 65535u) / 65535.0 * 16.0 - 4.0);
+        vec3 there = vec3(vec2(uvec2(four.w >> 16u, four.w >> 24u) & 255u) / 127.5 - 1.0, 0.0);
+        there.z = 1.0 - abs(there.x) - abs(there.y);
+        there.xy -= sign(there.xy) * max(-there.z, 0.0);
         float off = abs(deep - vViewPosition.z - dot(slope, (vec2(side) - part) * 2.0)) / vViewPosition.z;
         vec2 near = mix(1.0 - part, part, vec2(side));
-        float weight = (near.x * near.y + 0.001) / (0.001 + off);
-        uvec4 four = texelFetch(openMap, texel, 0);
-        open_[0] += vec4((uvec4(four.x) >> uvec4(0u, 8u, 16u, 24u)) & 255u) * weight;
-        open_[1] += vec4((uvec4(four.y) >> uvec4(0u, 8u, 16u, 24u)) & 255u) * weight;
-        open_[2] += vec4((uvec4(four.z) >> uvec4(0u, 8u, 16u, 24u)) & 255u) * weight;
-        weights += weight * 255.0;
+        counts[i] = (near.x * near.y + 0.001) / (0.001 + off) * (pow(max(dot(normalize(there), facing), 0.0), 8.0) + 0.001);
+        all_ += counts[i];
+        for (int k = 0; k < 3; k++) open_[k] += vec4((uvec4(four[k]) >> uvec4(0u, 8u, 16u, 24u)) & 255u) * counts[i];
       }
-      for (int i = 0; i < 3; i++) open_[i] /= weights;
-    }`).replace('#include <lights_fragment_begin>', `readOpen();\n${lights}`);
+      for (int i = 0; i < 4; i++) counts[i] /= all_;
+      for (int i = 0; i < 3; i++) open_[i] /= all_ * 255.0;
+    }`).replace('#include <lights_fragment_begin>', `lookAround();\n${lights}`);
   // DEBUG
   const D = (globalThis as any).DEBUG_OPEN; if (D !== undefined) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `gl_FragColor = vec4(${D}, 1.0);`);
 }
@@ -519,8 +523,8 @@ export class Shadows {
   }
   private bounds?: Box3;
 
-  /** `depth` is that of the picture, in half the size. */
-  render(scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight, player: Vector3, depth: DepthTexture): void {
+  /** `depth` is that of the picture in half the size, and `facing` which way everything there faces. */
+  render(scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight, player: Vector3, depth: Texture, facing: Texture): void {
     const { renderer } = this;
     const { autoClear } = renderer;
     renderer.autoClear = false;
@@ -534,12 +538,12 @@ export class Shadows {
 
     const { width, height } = depth.image as { width: number; height: number };
     if (this.open.width !== width || this.open.height !== height) this.open.setSize(width, height);
-    const { depthMap, fromClip, toWorld } = (this.shade.material as ShaderMaterial).uniforms;
-    depthMap.value = OPEN.openDepth.value = depth;
+    const { depthMap, facingMap, fromClip, toWorld } = (this.shade.material as ShaderMaterial).uniforms;
+    depthMap.value = depth;
+    facingMap.value = facing;
     fromClip.value.copy(camera.projectionMatrixInverse);
     toWorld.value.copy(camera.matrixWorld);
     OPEN.openMap.value = this.open.texture;
-    OPEN.openRange.value.set(2 * camera.far * camera.near, -2 * (camera.far - camera.near), 2 * camera.far).multiplyScalar(0.5);
     renderer.setRenderTarget(this.open);
     this.shade.render(renderer);
     renderer.setRenderTarget(null);

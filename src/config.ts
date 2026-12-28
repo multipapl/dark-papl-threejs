@@ -177,7 +177,7 @@ export const SUN = {
   azimuth: 2.4,
   color: 0xc4dcdc,
   intensity: 3, // a weak daylight through the clouds
-  ambient: 7, // strength of the light coming from the sky, which is dim
+  ambient: 5, // strength of the light coming from the sky, which is dim
   indoor: 0.42, // the part of it that reaches under a roof
 };
 
@@ -196,12 +196,12 @@ export const SKY = {
 /** Bounced light, contact shadows and lit haze. Without `on` the picture is the plain one, to compare. */
 export const PICTURE = {
   on: true,
-  brighter: 1.4, // times SKY.exposure
+  brighter: 1.5, // times SKY.exposure
   darkest: 0.45, // the part of the plain sky light that is left in the darkest corner
   contact: 0.45, // how dark it gets where things meet
   contactSize: 1, // metres
   rim: 0.35, // the cold light on the edges of figures, so they are seen in the dark
-  lowHaze: 0.035, // the part of the light a metre of air takes at the bottom, in the undercroft
+  lowHaze: 0.008, // the part of the light a metre of air takes at the bottom, in the undercroft
   lowHazeHeight: 2.5, // metres up, by which there is about a third of it left
   shafts: 9, // how much brighter the haze is in the sun
 };

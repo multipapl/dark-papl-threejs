@@ -53,6 +53,17 @@ game, by "Save and send to the game" in the Dark Papl tab or `sh tools/export-le
 - A lift starts at the top, with `starts` = `down` at the bottom.
 - `id` of a pickup, door or lift is in the save: every one has its own, and an old one is never used again.
 - Point lights go to the game as they are. Give a lamp a custom distance, or it shines through walls.
+- The name of a material says what it is: `lamp` and `moving` get no stone from `src/world/stone.ts`, `rock` and `far` get baked
+  light with little detail. Colour and roughness come from Blender. The one texture of the stone is made by `environment/stone/make.py`.
+
+The light of a level is baked by `sh tools/bake-level.sh <zone>`, about a minute on the RTX 3090. It works on the saved file, does not change it, and
+sends the level too. In the bake: the sky, and what bounces from the sky, the sun, the lamps and the fire. Not in it: the light
+that comes straight from the sun, the lamps and the fire, the game draws that with its shadows. Doors and lifts are not in it either.
+
+- Bake again after moving a wall or a lamp, and after changing the sun, the sky (`src/config.ts`) or the fire (`src/world/beacon.ts`).
+- "Save and send to the game" sends a level without baked light. The game then measures the light itself, rougher and
+  brighter. It does the same, with a warning in the console, when the sun, the sky or the fire changed after the bake.
+- A mesh may have one UV map of its own, the second is made for the light.
 
 The tab is our add-on "Dark Papl Tools", `F:/repositories/addons/dark-papl-tools`.
 

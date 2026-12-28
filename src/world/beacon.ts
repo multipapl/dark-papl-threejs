@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addGlowSprite, addGroundLayer, getMarkAssets, makeTexture } from './ground-mark.ts';
 
 /** Visual and physical tuning for the beacon, a brazier (`public/assets/props/beacon.glb`, 1.3x scale). */
-const BEACON = {
+export const BEACON = {
   lightColor: 0xff8228, poolColor: 0xc25410, haloColor: 0xff9438,
   lightPos: [0, 1.05, 0] as Vector3Tuple, lightIntensity: 20.5, lightDistance: 16, lightDecay: 1.85,
   colliderRadius: 0.72, colliderHalfHeight: 0.85,

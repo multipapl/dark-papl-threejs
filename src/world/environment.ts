@@ -1,6 +1,5 @@
 import {
   BackSide,
-  Box3,
   Color,
   DirectionalLight,
   Fog,
@@ -16,7 +15,7 @@ import {
   type WebGLRenderTarget,
 } from 'three';
 import { PICTURE, SKY, SUN } from '../config.ts';
-import { BounceLight } from './bounce-light.ts';
+import { BounceLight, joinStills } from './bounce-light.ts';
 import { Picture, SOLID } from './picture.ts';
 import { Shadows } from './shadows.ts';
 import { CLEAR_AIR, SKY_COVER } from './sky-cover.ts';
@@ -99,14 +98,15 @@ export class Environment {
     this.player.copy(position);
   }
 
-  /** Starts to measure how the light bounces in the level, which has to stand in the scene, and nobody else yet. */
+  /** Takes in the level, which has to stand in the scene, and nobody else yet. Without baked light it starts to measure how the light bounces. */
   addBounce(): void {
+    const joined = joinStills(this.scene);
+    this.shadows.settle(this.scene, joined.bounds.clone());
+    if (SKY_COVER.baked.value) return;
     this.sun.castShadow = true; // three.js draws the shadows for the measuring, `Shadows` those of the game
     this.sun.shadow.mapSize.set(4096, 4096);
-    this.bounce = new BounceLight(this.scene, this.sky, this.sun);
+    this.bounce = new BounceLight(this.scene, this.sky, this.sun, joined);
     this.sun.castShadow = false;
-    const { coverFrom, coverSize } = SKY_COVER;
-    this.shadows.settle(this.scene, new Box3(coverFrom.value, coverFrom.value.clone().add(coverSize.value)));
     this.bounce.step(this.renderer);
   }
 
@@ -117,12 +117,13 @@ export class Environment {
     this.scene.traverseVisible((part) => {
       if (part.castShadow) part.layers.enable(SOLID);
     });
-    const depth = this.picture.depth(this.renderer, this.scene, camera);
-    this.shadows.render(this.scene, camera, this.sun, this.player, depth);
+    const { depth, facing } = this.picture.look(this.renderer, this.scene, camera);
+    this.shadows.render(this.scene, camera, this.sun, this.player, depth, facing);
     this.renderer.autoClear = false; // the screen has its depth already
     if (PICTURE.on) this.picture.render(this.renderer, this.scene, camera, this.sun);
     else {
       Object.assign(SKY_COVER.air, CLEAR_AIR);
+      SKY_COVER.mirror.value = null;
       this.renderer.render(this.scene, camera);
     }
     this.renderer.autoClear = true;

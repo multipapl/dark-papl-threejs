@@ -9,11 +9,36 @@ import { SKY_COVER } from './sky-cover.ts';
 
 const SPACING = 2; // metres between probes, with 2.6 the daylight leaks through walls
 const LOWEST = -7; // metres, there is only rock below
-const BRIGHTER = 4.5; // the stone of the blockout is almost black: this stands for its real colour and for the light that bounces twice
 const BUDGET = 6; // milliseconds of a frame
 
+/** The parts of the level that stay where they are, as one mesh that casts all their shadows: one thing to draw and not 150, six times for a fire. */
+export function joinStills(scene: Scene): { geometry: BufferGeometry; bounds: Box3 } {
+  const parts: BufferGeometry[] = [];
+  const bounds = new Box3();
+  scene.updateMatrixWorld();
+  scene.traverseVisible((part) => {
+    if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial) || !part.castShadow) return;
+    const { name, color, lightMap } = part.material;
+    if ((name === 'moving' && !lightMap) || name === 'lamp') return;
+    const geometry: BufferGeometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+    for (const attribute of Object.keys(geometry.attributes)) if (attribute !== 'position' && attribute !== 'normal') geometry.deleteAttribute(attribute);
+    const stone = color.toArray();
+    geometry.setAttribute('color', new BufferAttribute(Float32Array.from({ length: geometry.attributes.position.count * 3 }, (_, i) => stone[i % 3]), 3));
+    parts.push(geometry.applyMatrix4(part.matrixWorld));
+    if (name !== 'far') bounds.expandByObject(part);
+    part.castShadow = false;
+  });
+  // It casts them with its sides in the light: from the far sides a bright line stays along the foot of every wall.
+  const caster = new Mesh(mergeGeometries(parts), new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: FrontSide }));
+  caster.castShadow = true;
+  // In the first pass of `Picture` this tells it from figures.
+  caster.geometry.setAttribute('still', new BufferAttribute(new Uint8Array(caster.geometry.attributes.position.count).fill(255), 1, true));
+  scene.add(caster);
+  return { geometry: caster.geometry, bounds };
+}
+
 /**
- * The light every place gets from the sky it sees and from the lit floors and walls around it. Measured from a copy of the
+ * For a level without baked light. The light every place gets from the sky it sees and from the lit floors and walls around it. Measured from a copy of the
  * level by a few probes in every frame, some seconds after loading, then it fades in.
  * shortcut: doors count as open and lifts as gone, measure again in `Mover` if that shows.
  */
@@ -25,37 +50,18 @@ export class BounceLight {
   private sky: Mesh<BufferGeometry, ShaderMaterial>;
   private next = 0;
 
-  constructor(scene: Scene, sky: Mesh<BufferGeometry, ShaderMaterial>, sun: DirectionalLight) {
-    const parts: BufferGeometry[] = [];
-    const bounds = new Box3();
-    scene.updateMatrixWorld();
+  constructor(scene: Scene, sky: Mesh<BufferGeometry, ShaderMaterial>, sun: DirectionalLight, { geometry, bounds }: ReturnType<typeof joinStills>) {
     scene.traverseVisible((part) => {
-      if (part instanceof PointLight) {
-        const light = part.clone(false);
-        part.getWorldPosition(light.position);
-        light.castShadow = true; // or it would shine through the walls
-        light.shadow.autoUpdate = false;
-        light.shadow.needsUpdate = true;
-        this.copy.add(light);
-      }
-      if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial) || !part.castShadow) return;
-      const { name, color } = part.material;
-      if (name === 'moving' || name === 'lamp') return;
-      const geometry: BufferGeometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
-      for (const attribute of Object.keys(geometry.attributes)) if (attribute !== 'position' && attribute !== 'normal') geometry.deleteAttribute(attribute);
-      const stone = color.clone().multiplyScalar(BRIGHTER).toArray().map((part) => Math.min(part, 0.8));
-      geometry.setAttribute('color', new BufferAttribute(Float32Array.from({ length: geometry.attributes.position.count * 3 }, (_, i) => stone[i % 3]), 3));
-      parts.push(geometry.applyMatrix4(part.matrixWorld));
-      if (name !== 'far') bounds.expandByObject(part);
-      part.castShadow = false;
+      if (!(part instanceof PointLight)) return;
+      const light = part.clone(false);
+      part.getWorldPosition(light.position);
+      light.castShadow = true; // or it would shine through the walls
+      light.shadow.autoUpdate = false;
+      light.shadow.needsUpdate = true;
+      this.copy.add(light);
     });
-    const level = new Mesh(mergeGeometries(parts), new MeshLambertMaterial({ vertexColors: true }));
+    const level = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true }));
     level.castShadow = level.receiveShadow = true;
-    // In the game the copy, which nobody sees, casts the shadows of all those parts: one thing to draw and not 150, six times for a fire.
-    // It casts them with its sides in the light: from the far sides a bright line stays along the foot of every wall.
-    const caster = new Mesh(level.geometry, new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: FrontSide }));
-    caster.castShadow = true;
-    scene.add(caster);
 
     bounds.min.y = LOWEST;
     bounds.max.y += 1;

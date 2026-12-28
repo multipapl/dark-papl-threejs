@@ -1,0 +1,52 @@
+import { Data3DTexture, DataTexture, LinearFilter, Mesh, MeshStandardMaterial, RGBFormat, UnsignedInt5999Type, type Object3D } from 'three';
+import { SKY, SUN } from '../config.ts';
+import { BEACON } from './beacon.ts';
+import { SKY_COVER } from './sky-cover.ts';
+
+/** All the light that is not in the .blend of a level. tools/bake-level.sh hands it to Blender, so its numbers are here only once. */
+export const lightSources = () => ({
+  sun: { elevation: SUN.elevation, azimuth: SUN.azimuth, color: SUN.color, intensity: SUN.intensity },
+  sky: { zenith: SKY.zenith, horizon: SKY.horizon, depths: SKY.depths, ambient: SUN.ambient },
+  fire: { color: BEACON.lightColor, intensity: BEACON.lightIntensity, position: BEACON.lightPos },
+});
+
+const texture = <T extends DataTexture | Data3DTexture>(map: T): T => {
+  map.format = RGBFormat;
+  map.type = UnsignedInt5999Type;
+  map.internalFormat = 'RGB9_E5';
+  map.minFilter = map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  return map;
+};
+
+/** Reads `<name>.light`, made by tools/bake_level.py, and says whether the level has one that belongs to it and to the light of today. */
+export async function loadBakedLight(name: string, root: Object3D): Promise<boolean> {
+  if (!root.userData.bake) return false;
+  try {
+    const { id, size, from, cells, light } = JSON.parse(root.userData.bake);
+    if (JSON.stringify(light) !== JSON.stringify(lightSources())) throw new Error('the sun, the sky or the fire changed after the bake');
+    const file = await fetch(`${import.meta.env.BASE_URL}assets/environment/${name}.light`);
+    const data = new Uint32Array(await new Response(file.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const [width, height, depth] = cells;
+    if (data[0] !== id || data.length !== 1 + size * size + width * height * depth * 7) throw new Error('its light belongs to another export');
+
+    const lightMap = texture(new DataTexture(data.subarray(1, 1 + size * size) as never, size, size));
+    lightMap.channel = 1;
+    const lit = new Map<MeshStandardMaterial, MeshStandardMaterial>(); // doors share a material with things that stand still
+    root.traverse((part) => {
+      if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial) || !part.geometry.attributes.uv1) return;
+      if (!lit.has(part.material)) lit.set(part.material, Object.assign(part.material.clone(), { lightMap }));
+      part.material = lit.get(part.material)!;
+    });
+
+    SKY_COVER.probes.value = texture(new Data3DTexture(data.subarray(1 + size * size) as never, width, height, depth * 7));
+    SKY_COVER.probesFrom.value.fromArray(from);
+    SKY_COVER.probesCells.value.fromArray(cells);
+    const high = data[data.length - (depth - 1) * width * height - 1]; // the highest probe of a corner, blue is in bits 18 to 26
+    SKY_COVER.openSky.value = ((high >>> 18) & 511) * 2 ** ((high >>> 27) - 24);
+    return (SKY_COVER.baked.value = true);
+  } catch (error) {
+    console.warn('The baked light is not used, run tools/bake-level.sh again:', error);
+    return false;
+  }
+}

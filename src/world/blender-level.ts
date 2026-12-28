@@ -2,18 +2,22 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Box3, Mesh, MeshStandardMaterial, Vector3, type Object3D, type Scene, type Vector3Tuple } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SKY } from '../config.ts';
+import { loadBakedLight } from './baked-light.ts';
 import { createBeacon } from './beacon.ts';
 import { addGlowSprite, getMarkAssets } from './ground-mark.ts';
 import type { Level, Spot } from './level.ts';
 import { Mover } from './mover.ts';
-import { measureSkyCover, shelter } from './sky-cover.ts';
+import { measureSkyCover } from './sky-cover.ts';
+import { addStone } from './stone.ts';
 
 const BEACON_SPAWN = 1.5; // metres in front of the beacon
 
 /** A level made in Blender: `public/assets/environment/<name>.glb`, written by tools/export_level.py. */
 export async function loadLevel(name: string, scene: Scene, physics: RAPIER.World): Promise<Level> {
   const { scene: root } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/environment/${name}.glb`);
+  const baked = await loadBakedLight(name, root);
   const level = readLevel(root, scene, physics);
+  if (baked) return level;
   const bounds = new Box3();
   root.traverse((part) => {
     if (part instanceof Mesh && roleOf(part) !== 'visual') bounds.expandByObject(part);
@@ -36,7 +40,7 @@ export function readLevel(root: Object3D, scene: Scene, physics: RAPIER.World): 
     part.visible = role !== 'collider';
     part.castShadow = part.receiveShadow = true;
     if (!(part.material instanceof MeshStandardMaterial)) return;
-    if (!NO_GRID.has(part.material.name)) addGrid(part.material);
+    if (!NO_STONE.has(part.material.name)) addStone(part.material);
     // The haze does not take the glow around a lamp, so it leads the eye from far away.
     if (part.material.name === 'lamp') part.add(addGlowSprite(getMarkAssets().glowTex, 0xff8a33, 1.8, 1.8, SKY.lampHalo));
   });
@@ -90,25 +94,4 @@ function addCollider(mesh: Mesh, physics: RAPIER.World): RAPIER.Collider {
   return physics.createCollider(shape.setTranslation(at.x, at.y, at.z));
 }
 
-const NO_GRID = new Set(['lamp', 'moving', 'far']);
-
-/** Lines every metre, so sizes can be judged while there are no textures. */
-function addGrid(material: MeshStandardMaterial): void {
-  material.onBeforeCompile = (shader) => {
-    shelter(shader);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrid;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvGrid = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrid;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 side = abs(normalize(cross(dFdx(vGrid), dFdy(vGrid))));
-        vec2 at = side.y > 0.6 ? vGrid.xz : side.x > side.z ? vGrid.zy : vGrid.xy;
-        vec2 width = fwidth(at);
-        vec2 line = smoothstep(width * 1.5, vec2(0.0), abs(fract(at - 0.5) - 0.5)) * clamp(0.25 / width - 1.0, 0.0, 1.0);
-        diffuseColor.rgb *= 1.0 - 0.2 * max(line.x, line.y);`,
-      );
-  };
-}
+const NO_STONE = new Set(['lamp', 'moving']); // the pattern stands still in the world, so nothing that moves may have it

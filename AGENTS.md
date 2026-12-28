@@ -52,6 +52,8 @@ English, only what explains something to the owner (how to try a card) is in Ukr
 - `Map.canvas` shows what the game has: characters, weapons, levels, interface, enemies, moves, key sounds, the level, with films of the real thing. It is made by
   `node tools/map/make.mjs` (under a minute): run it when any of that changed, never edit its cards by hand. Cards the owner added
   there stay, and so do the places they gave to the others.
+- Every step of work on the look is kept in pictures, for a recap later: `tools/steps.mjs` adds a column to `Light against Cycles.canvas`
+  (Cycles on the left, then each step to the right, a view is a row). Never delete pictures from `docs/images/<look>/steps/`.
 - The owner likes the board neat and does not want to do it by hand: after they moved cards run `node tools/board.mjs` (colours by
   column, even gaps), and turn the how-to-try of a card in Done into a line about how it ended.
 - A card is a few lines. What needs more gets a file, shown on the board as a file card.
@@ -268,11 +270,13 @@ corpses. Living fighters shove it by setting velocities (`shove`), not with a so
 Lifts carry it and never wait for it, below `RULES.killHeight` it leaves the physics, `Fighter.reset` removes it. The
 box `Mannequin` has none.
 
-How the light works: the sun and the lamps are lights of three.js, only the sun and a fire cast shadows. The rest is baked
-in the game itself, so an exported level needs no extra step: `src/world/bounce-light.ts` measures what every place gets from the sky
-and from the lit stone around it (probes every 2 m, a few in each frame for the first seconds, then it fades in).
-`src/world/picture.ts` draws the depth first and works out, at half the size, the contact shadows and the haze with the sun in it.
-Every standard material reads both in `shelter` (`src/world/sky-cover.ts`), there is no post-processing after the scene.
+How the light works: the sun and the lamps are lights of three.js, only the sun and a fire cast shadows. The rest, the sky and everything
+that bounces, is baked by Cycles: `sh tools/bake-level.sh <zone>` (about a minute, see `assets-src/README.md`). What stands still reads it from
+a light map, what moves from probes every metre (`src/world/baked-light.ts`, `PROBES` in `src/world/sky-cover.ts`). A level without a bake, or
+with one from before the sun, the sky or the fire changed, is measured in the game as before, rougher: `src/world/bounce-light.ts`.
+`src/world/stone.ts` gives bare stone its colour, gloss and slope from one scan. `src/world/picture.ts` draws the depth first and works out, at
+half the size, the contact shadows around figures, the haze with the sun in it and what floors mirror (a ray over the screen of the last frame, the probes
+where it goes out of sight). Every standard material reads all this in `shelter` (`src/world/sky-cover.ts`), there is no post-processing after the scene.
 The haze is only for a camera down in the undercroft: seen from above it filled the pits with grey. Numbers are in `PICTURE`, and `on`
 there switches it off to compare (the smoother filter of shadows stays). The still parts of a level cast their shadows as one merged mesh:
 their own `castShadow` is false.

@@ -117,12 +117,15 @@ export class Environment {
     this.scene.traverseVisible((part) => {
       if (part.castShadow) part.layers.enable(SOLID);
     });
-    this.shadows.render(this.scene, camera, this.sun, this.player);
+    const depth = this.picture.depth(this.renderer, this.scene, camera);
+    this.shadows.render(this.scene, camera, this.sun, this.player, depth);
+    this.renderer.autoClear = false; // the screen has its depth already
     if (PICTURE.on) this.picture.render(this.renderer, this.scene, camera, this.sun);
     else {
       Object.assign(SKY_COVER.air, CLEAR_AIR);
       this.renderer.render(this.scene, camera);
     }
+    this.renderer.autoClear = true;
   }
 
   private apply(): void {

@@ -116,7 +116,8 @@ export class Picture {
       }`,
   }));
 
-  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight): void {
+  /** Draws the depth of what is solid: of the screen, and in half the size to read. */
+  depth(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): DepthTexture {
     const size = renderer.getDrawingBufferSize(new Vector2()).multiplyScalar(SCALE).ceil();
     if (this.raw.width !== size.x || this.raw.height !== size.y) for (const target of [this.solid, this.raw, this.smooth]) target.setSize(size.x, size.y);
 
@@ -131,6 +132,11 @@ export class Picture {
     renderer.render(scene, camera);
     scene.overrideMaterial = null;
     camera.layers.mask = mask;
+    return this.solid.depthTexture!;
+  }
+
+  /** The screen must have its depth already. */
+  render(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, sun: DirectionalLight): void {
 
     this.shared.fromClip.value.copy(camera.projectionMatrixInverse);
     const { uniforms } = this.look.material as ShaderMaterial;
@@ -152,8 +158,6 @@ export class Picture {
     SKY_COVER.air.value = this.smooth.texture;
     SKY_COVER.airDepth.value = this.solid.depthTexture!;
     SKY_COVER.airRange.value.set(2 * camera.far * camera.near, -2 * (camera.far - camera.near), 2 * camera.far).multiplyScalar(0.5);
-    renderer.autoClear = false;
     renderer.render(scene, camera);
-    renderer.autoClear = true;
   }
 }

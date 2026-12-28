@@ -162,9 +162,6 @@ export const IMPACT = { hitStop: 0.07, slow: 0.05, blood: 1 }; // blood: how muc
 /** How much of each there is, 0 is none. */
 export const EFFECTS = { dust: 1, trail: 1, air: 1 };
 
-/** Two looks of health and stamina, until the owner has chosen one: the other goes, here and in hud.css. */
-export const HUD = { bars: 'thread' };
-
 export const CONTROLS = {
   tapTime: 0.3, // circle on the gamepad: shorter is a roll, longer is a sprint
 };

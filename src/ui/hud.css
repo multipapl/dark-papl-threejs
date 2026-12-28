@@ -39,9 +39,8 @@
 .rehearsal #hud > [hidden] { display: block; }
 .rehearsal.moving #hud > :not([hidden]) { animation: fade 200ms infinite alternate; }
 .rehearsal.moving .bar i { animation: shrink 200ms infinite alternate; }
-.rehearsal.moving .bar .fill { filter: brightness(1.5); } /* the pulse of low health */
 @keyframes fade { from { opacity: 0.1; } to { opacity: 1; } }
-@keyframes shrink { to { transform: translateX(-60%); } }
+@keyframes shrink { to { transform: scaleX(0.4); } }
 #loading .arc { inset: auto; place-self: center; width: 29em; height: 29em; animation: turn 12s linear infinite; }
 #loading h1 { font: inherit; font-size: 4em; letter-spacing: 0.08em; margin: 0; }
 #loading p { font-size: 1.4em; margin: 0.6em 0 0; max-width: 15em; color: var(--muted); }
@@ -80,41 +79,14 @@
 .art .icon { position: absolute; inset: 2%; }
 .icon.big img { filter: drop-shadow(0 0.5em 0.65em #000); }
 
-/* Flat colours, one for each. What was lost stays as an ember for a moment. */
-.bar { position: relative; filter: drop-shadow(0 1px 2px #000c); }
-.bar i, .bar .strip { position: absolute; inset: 0; }
-.bar .strip { overflow: hidden; background: #111213d9; }
+.bar { position: relative; background: #111213d9; box-shadow: 0 1px 3px #000c; }
+.bar i { position: absolute; inset: 0; transform-origin: left; }
 .bar .lost { background: #c47a35; transition: transform 450ms ease-in 220ms; }
-.bar .fill { background: var(--tone); }
-.bar .edge { display: none; }
-.health { --tone: #a83a33; }
-.stamina { --tone: #8c9d80; }
-.stamina .lost { background: #57593f; transition-duration: 300ms; }
-.stamina.low { --tone: #a98a55; }
-#vitals .health.low .fill { animation: pulse 1.1s ease-out infinite; }
-@keyframes pulse { from { filter: brightness(1.6); } }
-#vitals { position: absolute; left: 2em; top: 1.6em; display: grid; gap: 0.5em; justify-items: start; z-index: 2; }
-#vitals .bar { max-width: 55vw; }
-/* Cells: ten points of health in each. */
-#vitals[data-bars=cells] .health { height: 0.7em; }
-#vitals[data-bars=cells] .stamina { height: 0.24em; }
-#vitals[data-bars=cells] .strip { clip-path: polygon(0.19em 0, 100% 0, calc(100% - 0.19em) 100%, 0 100%); }
-#vitals[data-bars=cells] .health .strip { mask-image: repeating-linear-gradient(105deg, black 0 1.79em, transparent 1.81em 1.932em); }
-/* Thread: a line with the bright point at its end, like the one under a chosen row. */
-#vitals[data-bars=thread] { gap: 0.75em; padding-top: 0.3em; }
-#vitals[data-bars=thread] .health { height: 0.24em; }
-#vitals[data-bars=thread] .stamina { height: 0.13em; }
-#vitals[data-bars=thread] .strip { background: #0a0a0b99; }
-#vitals[data-bars=thread] .edge { display: block; }
-#vitals[data-bars=thread] .edge::after {
-  content: ''; position: absolute; right: -0.2em; top: 50%; width: 0.4em; height: 0.4em; margin-top: -0.2em; border-radius: 50%;
-  background: #fff5cd; box-shadow: 0 0 0.5em 0.12em var(--tone);
-}
-#vitals[data-bars=thread] .stamina .edge::after { width: 0.24em; height: 0.24em; margin-top: -0.12em; right: -0.12em; }
-#vitals .bar.empty .edge { opacity: 0; }
+.bar .fill { background: #c23f37; }
+#vitals { position: absolute; left: 1.65em; top: 1.25em; z-index: 2; }
+#vitals canvas { display: block; }
 .enemy { position: absolute; width: 4em; left: -2em; top: 0; }
 .enemy .bar { height: 0.3em; }
-.enemy .health { --tone: #c23f37; }
 #lock {
   position: absolute; top: -0.9em; left: -0.9em; width: 1.8em; height: 1.8em;
   display: grid; place-items: center; border: 1px solid #e6ba7f; box-shadow: 0 0 3px #000, inset 0 0 3px #000; border-radius: 50%;
@@ -263,5 +235,4 @@ body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fall
   #loading:not(.failed) .arc { animation: breathe 3s ease-in-out infinite; }
   #hud .slot.blink, #fallen.shown .arc::after { animation: none; }
   #hud .bar .lost { transition: none; }
-  #hud .bar .fill { animation: none; }
 }

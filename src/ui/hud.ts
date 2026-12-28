@@ -1,30 +1,24 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { Fighter } from '../combat/fighter.ts';
-import { CHARACTER, HUD } from '../config.ts';
+import { CHARACTER } from '../config.ts';
 import type { Game } from '../game.ts';
 import { CONSUMABLES, WEAPONS } from '../items.ts';
 import { arc, createIcon, element, onChange } from './dom.ts';
+import { createLiquid } from './liquid.ts';
 import { createMenuView } from './menu-view.ts';
 
 const ENEMY_BAR_TIME = 5; // seconds after a hit
 const MESSAGE_TIME = 2;
 const PROMPTS = { remnant: 'Recover your motes', pickup: 'Pick up', beacon: 'Rest', door: 'Open', lift: 'Call the lift' };
 
-function createBar(parent: HTMLElement, className: string, perPoint = 0): (value: number, max: number) => void {
-  const bar = element(parent, { className: `bar ${className}` });
-  const strip = element(bar, { className: 'strip' });
-  // All three are as long as the bar and slide out of it to the left. The point at the end stands outside of the strip, which may be cut to a shape.
-  const parts = [element(strip, { className: 'lost', tag: 'i' }), element(strip, { className: 'fill', tag: 'i' }), element(bar, { className: 'edge', tag: 'i' })];
-  const setLength = onChange<number>((max) => (bar.style.width = `${max * perPoint}em`));
+/** The small bar over an enemy. */
+function createBar(parent: HTMLElement): (value: number, max: number) => void {
+  const bar = element(parent, { className: 'bar' });
+  const parts = ['lost', 'fill'].map((name) => element(bar, { className: name, tag: 'i' }));
   const setFill = onChange<number>((part) => {
-    for (const el of parts) el.style.transform = `translateX(${(part - 1) * 100}%)`;
-    bar.classList.toggle('low', part < 0.25);
-    bar.classList.toggle('empty', part === 0);
+    for (const el of parts) el.style.transform = `scaleX(${part})`;
   });
-  return (value, max) => {
-    if (perPoint) setLength(max);
-    setFill(Math.round(Math.min(Math.max(value / max, 0), 1) * 1000) / 1000);
-  };
+  return (value, max) => setFill(Math.round(Math.min(Math.max(value / max, 0), 1) * 1000) / 1000);
 }
 
 /** One of the four places of the cross. It blinks when another thing comes into it. */
@@ -71,9 +65,7 @@ function createMotes(parent: HTMLElement): (motes: number) => void {
 export function createHud(game: Game, camera: PerspectiveCamera): () => void {
   const root = element(document.body, { id: 'hud' });
   const vitals = element(root, { id: 'vitals' });
-  const setBars = onChange<string>((bars) => (vitals.dataset.bars = bars));
-  const setHealth = createBar(vitals, 'health', 0.2);
-  const setStamina = createBar(vitals, 'stamina', 0.14);
+  const drawVitals = createLiquid(vitals);
 
   const quick = element(root, { id: 'quick' });
   const cross = element(quick, { id: 'cross' });
@@ -117,7 +109,7 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
 
   const enemies = game.enemies.map(({ fighter }) => {
     const box = element(root, { className: 'enemy' });
-    const setHealth = createBar(box, 'health');
+    const setHealth = createBar(box);
     return {
       fighter,
       setHealth,
@@ -140,9 +132,7 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
 
   return () => {
     const { player, progress } = game;
-    setBars(HUD.bars);
-    setHealth(player.health, player.stats.health);
-    setStamina(player.stamina, player.stats.stamina);
+    drawVitals([player.health, player.stats.health], [player.stamina, player.stats.stamina]);
 
     const { name } = WEAPONS[player.weapon];
     right.show(player.weapon, name);

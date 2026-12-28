@@ -202,6 +202,7 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
   the choice, no frames. Fonts in `public/assets/fonts` (Newsreader, Source Sans 3), system ones without them. Its icons are one set that looks like studio
   photographs, each thing posed at an angle and never flat to the eye: `sh tools/make-icons.sh` poses the real models in Blender, ComfyUI paints them, the
   result is cut out into `public/assets/ui/`. What is picked up is told in one small line: most of it is small stuff.
+  `liquid.ts` draws health and stamina on a small canvas of its own: a shader goes through the depth of a glass vessel, not a noise moved over a strip.
   `loading.ts` is the loading screen (it stands in `index.html`): behind it everything is loaded, compiled and drawn once, also the HUD, and any button starts
   the game and its sound. A tool that opens the game waits for `#loading.ready` and presses a key.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)

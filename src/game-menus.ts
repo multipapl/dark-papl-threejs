@@ -38,28 +38,33 @@ export function compare(id: WeaponId, hand: WeaponId): NonNullable<Panel['lines'
 
 function weaponPanel(id: WeaponId, hand: WeaponId): Panel {
   const { name, note } = WEAPONS[id];
-  return { icon: id, name, kind: KINDS[id] + (id === hand ? '  ·  in your hand' : ''), note, lines: compare(id, hand) };
+  const lines = compare(id, hand);
+  // Nothing to compare the weapon in the hand with: its own numbers stay in their column.
+  return { icon: id, name, kind: KINDS[id] + (id === hand ? '  ·  in your hand' : ''), note, lines: id === hand ? lines.map((line) => ({ ...line, value: '' })) : lines };
 }
 
+// A tab stands between the gamepad and the keyboard: they are two columns.
 const CONTROLS: [group: string, rows: [string, string][]][] = [
   ['Moving', [
-    ['Move  (camera)', 'Left stick  (right)  /  WASD  (mouse)'],
-    ['Roll, standing: step back', 'Circle  /  Space'],
-    ['Sprint', 'Hold circle  /  Shift'],
-    ['Lock on  (switch target)', 'R3  (right stick)  /  Q  (wheel)'],
-    ['Interact: rest, pick up, open, call the lift', 'Cross  /  E'],
+    ['Move', 'Left stick\tWASD'],
+    ['Camera', 'Right stick\tMouse'],
+    ['Roll, standing: step back', 'Circle\tSpace'],
+    ['Sprint', 'Hold circle\tHold Shift'],
+    ['Lock on', 'R3\tQ'],
+    ['Switch target', 'Right stick\tWheel'],
+    ['Interact: rest, pick up, open, call the lift', 'Cross\tE'],
   ]],
   ['Fighting', [
-    ['Light attack, also from a run or a roll', 'R1  /  Left button'],
-    ['Strong attack, hold for a heavier one', 'R2  /  F'],
-    ['Block', 'L1  /  Right button'],
-    ['Parry, then light attack up close', 'L2  /  C'],
+    ['Light attack, also from a run or a roll', 'R1\tLeft button'],
+    ['Strong attack, hold for a heavier one', 'R2\tF'],
+    ['Block', 'L1\tRight button'],
+    ['Parry, then light attack up close', 'L2\tC'],
     ['Backstab', 'Light attack close behind'],
   ]],
   ['Items', [
-    ['Use the item', 'Square  /  R'],
-    ['Next weapon', 'D-pad right  /  X'],
-    ['Next item', 'D-pad down  /  V'],
+    ['Use the item', 'Square\tR'],
+    ['Next weapon', 'D-pad right\tX'],
+    ['Next item', 'D-pad down\tV'],
   ]],
 ];
 
@@ -79,7 +84,7 @@ export function beaconMenu(game: Game): Menu {
           note: short ? 'Not enough motes' : '',
           lines: [
             { label: 'Level', value: String(progress.level + 1), now: String(progress.level), mark: 'better' },
-            { label: 'Cost', value: `${progress.cost} motes` },
+            { label: 'Cost', value: `${progress.cost} motes`, mark: short ? 'worse' : undefined },
             { label: 'You have', value: progress.motes === 1 ? '1 mote' : `${progress.motes} motes` },
           ],
         };
@@ -115,16 +120,14 @@ export function mainMenu(game: Game): Menu {
         back();
       },
     }));
-    return new Menu(() => 'Equipment', items, back);
+    return new Menu(() => `Slot ${slot + 1}`, items, back);
   };
 
+  const nameIn = (id: WeaponId | null) => (id ? WEAPONS[id].name : 'Empty');
   const slots = ([0, 1] as const).map((slot): MenuItem => ({
-    label: `Weapon ${slot + 1}`,
+    label: nameIn(progress.slots[slot]),
     icon: () => progress.slots[slot] ?? undefined,
-    detail: () => {
-      const id = progress.slots[slot];
-      return id ? WEAPONS[id].name : 'Empty';
-    },
+    detail: () => `Slot ${slot + 1}`,
     panel: () => {
       const id = progress.slots[slot];
       return id ? weaponPanel(id, progress.weapon) : { name: 'Empty', note: 'Choose a weapon for this slot' };

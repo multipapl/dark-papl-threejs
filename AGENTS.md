@@ -115,7 +115,9 @@ English, only what explains something to the owner (how to try a card) is in Ukr
 - **A cold world with warm accents.** What the player should notice is warm.
 - **A pickup is seen from any distance.** If it should be hidden, the level hides it: a column, a wall, a corner.
 - **Cycles is the reference for the picture.** A look is first made in Cycles, from the cameras of the game, and the game is then
-  brought as near to it as the frame time allows. Compare at 3840x2160, the owner's screen: a smaller picture hides the flaws.
+  brought as near to it as the frame time allows. Compare on the whole of the owner's screen, 3840x2160: a smaller picture hides the flaws.
+- **The game is drawn at 2560x1440**, not at 4K (`PICTURE.pixels`), and the screen enlarges it. Frame times are for that size on an RTX 3090. Weak
+  hardware is not a goal now.
 - **Light is fully live, nothing of it is baked.** The owner wants a level to have its right light as soon as it is exported, and lamps that can go
   out in the middle of the game. Shadows are sharp near the player. Cycles stays the reference only. The last baked version is the tag `baked-light`.
 - **Look matters as much as feel**, but it comes after the base mechanics.

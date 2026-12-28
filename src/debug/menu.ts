@@ -53,6 +53,7 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     sentry.add(FIGHTERS.sentry, 'lead', 0, 0.5, 0.05).name('aims ahead, s');
 
     const picture = gui.addFolder('PICTURE');
+    picture.add(PICTURE, 'pixels', 0.5, 2, 0.25).name('sharpness of the picture');
     picture.add(PICTURE, 'brighter', 0.8, 2.5, 0.05).name('brightness');
     picture.add(PICTURE, 'eyes', 1, 2.5, 0.05).name('brighter in dark places');
     picture.add(PICTURE, 'figures', 0, 3, 0.05).name('light on fighters');

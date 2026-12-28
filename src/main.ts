@@ -3,7 +3,7 @@ import { GameAudio } from './audio.ts';
 import { Body } from './characters/body.ts';
 import { Mannequin } from './characters/mannequin.ts';
 import { loadModels } from './characters/models.ts';
-import { CAMERA, CHEATS } from './config.ts';
+import { CAMERA, CHEATS, PICTURE } from './config.ts';
 import { FollowCamera } from './core/follow-camera.ts';
 import { Input } from './core/input.ts';
 import { createLoop } from './core/loop.ts';
@@ -53,7 +53,7 @@ const updateDebug = createDebugMenu(game, () => {
 const hint = document.querySelector<HTMLElement>('#hint')!;
 
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, PICTURE.pixels));
   renderer.setSize(innerWidth, innerHeight);
   view.camera.aspect = innerWidth / innerHeight;
   view.camera.updateProjectionMatrix();
@@ -62,6 +62,7 @@ addEventListener('resize', resize);
 resize();
 
 function render(alpha: number, frameTime: number) {
+  if (renderer.getPixelRatio() !== Math.min(devicePixelRatio, PICTURE.pixels)) resize(); // turned on the debug panel
   const mouse = input.takeMouse();
   const look = input.lookStick();
   if (!game.target) {

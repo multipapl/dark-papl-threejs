@@ -109,7 +109,7 @@ def light_up(light):
         for key, value in values.items(): setattr(data, key, value)
         return o
     e, a = sun['elevation'], sun['azimuth']
-    s = add('sun', 'SUN', energy=sun['intensity'], color=lin(sun['color']), angle=math.radians(2.5))
+    s = add('sun', 'SUN', energy=sun['intensity'], color=lin(sun['color']), angle=math.radians(1))
     s.rotation_euler = to_blender((math.cos(e) * math.sin(a), math.sin(e), math.cos(e) * math.cos(a))).to_track_quat('Z', 'Y').to_euler()
     for o in bpy.data.collections['LEVEL'].all_objects:
         if o.get('marker') == 'beacon':

@@ -112,6 +112,8 @@ English, only what explains something to the owner (how to try a card) is in Ukr
 - **The setting is realistic**, not stylised: materials, light, fire, proportions. What looks like a cartoon is a placeholder.
 - **A cold world with warm accents.** What the player should notice is warm.
 - **A pickup is seen from any distance.** If it should be hidden, the level hides it: a column, a wall, a corner.
+- **Cycles is the reference for the picture.** A look is first made in Cycles, from the cameras of the game, and the game is then
+  brought as near to it as the frame time allows. Compare at 3840x2160, the owner's screen: a smaller picture hides the flaws.
 - **Look matters as much as feel**, but it comes after the base mechanics.
 - **Weapons look real, not cartoonish**: PBR, metal that shines, wood that is wood, true proportions, a grip that fits the
   hand. The paper-like characters, Thorn and the Bell Maul are older placeholders.

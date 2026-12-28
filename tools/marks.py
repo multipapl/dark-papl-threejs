@@ -14,7 +14,6 @@ BOUNCE = ('attack_a1', 'attack_a2', 'attack_b1', 'attack_b2', 'attack_b3a', 'att
           'attack_run_thrust', 'running', 'attack_a3', 'light1_2h', 'light2_2h', 'rolling_2h', 'running_2h')
 NEEDED = {
     **{name: SWING for name in BOUNCE}, 'attack_stab': SWING, 'attack_slam': SWING, 'strong_2h': SWING,
-    'strong_video': SWING,   # the strong attack made from a generated video, on trial
     **{name + '_recoil': REACT for name in BOUNCE}, 'guard_hit_light': REACT, 'guard_hit_heavy': REACT,
     'dodge_roll': DODGE, 'dodge_back': DODGE,
     'guard_parry': PARRY, 'parry': PARRY,   # with a shield and with both hands on the weapon

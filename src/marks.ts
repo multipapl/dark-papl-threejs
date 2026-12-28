@@ -5,9 +5,6 @@ import data from './marks.json' with { type: 'json' };
 // The moments of every move, placed by hand as markers in clips.blend. Its export writes marks.json: do not edit that file.
 // Clip times are in seconds of the clip, `speed` is how fast the game plays it.
 
-/** On trial: the one-handed strong attack made from a generated video, instead of the old one. */
-export const TRIAL = { videoStrong: false };
-
 /** A clip that has the marks of a swing. */
 export type SwingClip = { [K in keyof typeof data]: (typeof data)[K] extends { hit: number } ? K : never }[keyof typeof data];
 
@@ -18,7 +15,6 @@ export const grip = (weapon: WeaponId, twoHanded: boolean): Grip => WEAPONS[weap
 
 /** The clip of a swing, and the name of its marks. */
 export function swingClip(attack: AttackName, weapon: WeaponId, twoHanded: boolean): SwingClip {
-  if (TRIAL.videoStrong && attack === 'strong' && !twoHanded) return 'strong_video';
   const moves = grip(weapon, twoHanded);
   if (attack === 'strong' || attack === 'running' || attack === 'rolling') return moves[attack];
   // The last attack is remembered when the weapon changes, and the new one may have a shorter chain.

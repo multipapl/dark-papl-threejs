@@ -3,7 +3,6 @@ import { choosePose, footwork } from '../characters/moves.ts';
 import { CHEATS, ENEMY, FIGHTERS, ROLL, SKY, SUN } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
-import { TRIAL } from '../marks.ts';
 import { createMovesLog, mainClip } from './moves-log.ts';
 import { createPanel } from './panel.ts';
 import type { Fighter } from '../combat/fighter.ts';
@@ -43,8 +42,6 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     const audio = gui.addFolder('AUDIO');
     audio.add(AUDIO, 'volume', 0, 1, 0.05).name('master volume');
     audio.add(AUDIO, 'clashSound', { random: 0, '1': 1, '2': 2, '3': 3, '4': 4 }).name('clash sound');
-
-    gui.addFolder('TRIAL').add(TRIAL, 'videoStrong');
 
     // Now tuning: is an enemy attack readable, and does the roll save you.
     gui.addFolder('ENEMY').add(ENEMY, 'rest', 0, 1, 0.05).name('stands after a swing, s');

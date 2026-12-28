@@ -138,8 +138,12 @@ const CELLS = /* glsl */ `
 
 export const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
 
-/** Packs four depths into one texel, one of every `every` each way, for a lamp also the smaller sizes of its sides, with `face` texels in a side. */
-export const makePack = (face = 0, sizes = 0) => new ShaderMaterial({
+/**
+ * Packs four depths into one texel, one of every `every` each way, for a lamp also the smaller sizes of its sides, with `face` texels in a side.
+ * With `shares` the last three bits of a smaller size say how much of the place is covered at all, in eighths: one depth of many is there or
+ * not, and an edge of few such depths trembles while a body glides over them.
+ */
+export const makePack = (face = 0, sizes = 0, shares = false) => new ShaderMaterial({
   glslVersion: GLSL3,
   depthTest: false,
   depthWrite: false,
@@ -160,6 +164,16 @@ export const makePack = (face = 0, sizes = 0) => new ShaderMaterial({
           at = (at - ivec2(${face * 3} - ${face * 6} / small, ${face * 2})) * small + small / 2;
         }` : ''}
         four[i] = uint(texelFetch(from, ivec3(at, layer), 0).r * 65535.0 + 0.5);
+        ${shares ? `if (every > 1) {
+          int across = min(every, 2), apart = every / across;
+          float sum = 0.0, there = 0.0;
+          for (int k = 0; k < across * across; k++) {
+            float depth = texelFetch(from, ivec3(at - every / 2 + ivec2(k % across, k / across) * apart + apart / 2, layer), 0).r;
+            sum += depth < 1.0 ? depth : 0.0;
+            there += float(depth < 1.0);
+          }
+          four[i] = there == 0.0 ? 65535u : min(uint(sum / there * 65535.0 + 0.5), 65527u) & ~7u | uint(max(there * 8.0 / float(across * across) - 1.0, 0.0));
+        }` : ''}
       }
       packed_ = four;
     }`,
@@ -246,8 +260,8 @@ export const makeCells = (cell: number) => new ShaderMaterial({
     }`,
 });
 
-/** How soft the edge of a shadow is. `cell` and `reach_` are in texels: of a cell, and the most an edge is softened over, half a cell. */
-export const edges = (cell: number, reach_: number) => /* glsl */ `
+/** How soft the edge of a shadow is. `cell` and `reach_` are in texels: of a cell, and the most an edge is softened over, half a cell. `shares`: see `makePack`. */
+export const edges = (cell: number, reach_: number, shares = false) => /* glsl */ `
   uniform highp usampler2DArray shadowMaps;
   uniform highp usampler2DArray shadowCells;
   ${CELLS}
@@ -308,17 +322,19 @@ export const edges = (cell: number, reach_: number) => /* glsl */ `
     ivec2 first = ivec2(floor((s.at - reach) * 0.5)), last = ivec2(floor((s.at + reach) * 0.5));
     float hidden = 0.0, all_ = 0.0, open = 0.0, nearer = 0.0;
     for (int y = first.y; y <= last.y; y++) for (int x = first.x; x <= last.x; x++) {
-      vec4 depth = vec4(texelFetch(shadowMaps, ivec3(s.corner.xy / 2 + clamp(ivec2(x, y), ivec2(0), ivec2(s.size / 2 - 1)), s.corner.z), s.lod)) / 65535.0;
+      uvec4 kept = texelFetch(shadowMaps, ivec3(s.corner.xy / 2 + clamp(ivec2(x, y), ivec2(0), ivec2(s.size / 2 - 1)), s.corner.z), s.lod);
+      vec4 depth = vec4(kept) / 65535.0;
       depth = OR_NOTHING(depth);
       vec4 right = float(x * 2) + s.middle.x - s.at.x + vec4(0.0, 1.0, 0.0, 1.0), up = float(y * 2) + s.middle.y - s.at.y + vec4(0.0, 0.0, 1.0, 1.0);
       vec4 between = s.depth + s.slope.x * right + s.slope.y * up - depth, away = right * right + up * up;
       vec4 weight = max(1.0 - away / (reach * reach), 0.0);
       all_ += dot(weight, vec4(1.0));
-      open += dot(weight, step(between, vec4(s.bias)));
+      vec4 share = ${shares ? 's.lod == 0 ? vec4(1.0) : vec4((kept & 7u) + 1u) / 8.0' : 'vec4(1.0)'};
+      open += dot(weight, 1.0 - share * step(s.bias, between));
       // An edge is never sharper than some texels, so the lit wall of an inner corner would darken the other one: that is what is too far aside.
       // Nor does anything hide a light that is farther from it than the place itself: a floor is not in the shadow of the wall behind it.
       vec4 ahead = max(min(between, s.depth - depth), 0.0);
-      vec4 counts = step(from + 1e-9, between) * step(between, vec4(to)) * step(away * s.steep * s.steep + 1e-18, ahead * ahead);
+      vec4 counts = step(from + 1e-9, between) * step(between, vec4(to)) * step(away * s.steep * s.steep + 1e-18, ahead * ahead) * share;
       nearer += dot(step(s.bias, between), step(between, vec4(from)));
       vec4 r = clamp(s.spread * between, max(s.least, 2.0), ${reach_}.0);
       right -= s.drift.x * between;
@@ -350,7 +366,8 @@ export const edges = (cell: number, reach_: number) => /* glsl */ `
       level -= finer;
       return false;
     }
-    float near = level > first ? ${reach_ / 2}.0 / s.spread : s.bias;
+    // For a body that moves as little as can be is left for the finer one: where one map hands over to the other the edge would tremble.
+    float near = level > first ? ${shares ? 1 : reach_ / 2}.0 / s.spread : s.bias;
     vec3 part = hiddenBy(s, clamp(reach, 2.0, ${reach_}.0), near, limit * scale);
     hidden += part.x;
     // Between two things at different depths the map knows of a gap that is not there: what is covered all around is dark.

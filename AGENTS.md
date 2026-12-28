@@ -298,7 +298,8 @@ their own `castShadow` is false.
 How shadows work: `src/world/shadows.ts`, not the ones of three.js. The bounce does not read them, it has rays of its own. The maps of what stands
 still lie in one array: seven for the sun around the player, each twice as rough as the one before, and one for each lamp (at most ten), drawn
 once. Whoever moves is not in them. Every fighter has a map of their own for each light that reaches them (`src/world/figure-shadows.ts`),
-just as large as they are, drawn in every frame, with a texel finer than a pixel: so the edge glides with an idle body. The map does not move with the body
+just as large as they are, drawn in every frame, with a texel finer than a pixel: so the edge glides with an idle body. Its smaller
+sizes, for soft edges, also say how much of every texel is covered (`shares` in `shadow-maps.ts`). The map does not move with the body
 as long as it fits in, or the edge would tremble. What they leave open is multiplied into what the level leaves open, so a fighter throws a
 shadow also in the soft edge of a wall's. A door or a lift on its way counts as a fighter, and as a still part again when it stands.
 An edge is worked out from how large the light is (`SHADOWS` in `config.ts`, `userData.size` of a lamp) and how far the thing is, without noise.
@@ -308,6 +309,8 @@ a material needs one texture for all shadows, whatever the number of lamps. Know
 where the soft edges of two walls cross there can be a small lit wedge. `src/world/shadow-maps.ts` has what both files share.
 The last channel of the same texture is the light from all around (`around` in `picture.ts`): how much of it gets into corners, under things, between an arm and
 a body. Fighters get a tighter one on top, so feet stand on the floor in the shade too. It never touches the light of the sun and the lamps.
+All of them read where a pixel is from a 32 bit float picture of metres (`PLACE`), never from the depth of the screen: that is too rough beyond some
+10 m, and a wall beside a lamp then shadows itself in rows of dots.
 Do not copy depth with `blitFramebuffer`: through ANGLE the next reader gets the old one about every second time.
 
 How an enemy finds its way: there is no navigation mesh. When it cannot walk straight to the player, it follows the points

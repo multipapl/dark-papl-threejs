@@ -25,7 +25,7 @@ type Tile = { turn: Quaternion; middle: Vector3; half: number; size: number; see
 type Wanted = { tile: Tile; parts: Mesh[]; slot: number; at: Vector3; near: number; far: number; reach: number; light: number; away: number };
 
 const FRAGMENT = /* glsl */ `
-  ${edges(CELL, CELL / 2)}
+  ${edges(CELL, CELL / 2, true)}
   ${PLACE}
   uniform mat4 turns[${TILES}]; // from the world to: right, up and away as the light sees it, from the middle of the map or from the lamp
   uniform vec4 shapes[${TILES}]; // half of its width in metres, or the tangent of half its angle, where its depth begins and ends, its texels
@@ -139,7 +139,7 @@ export class Figures {
   private maps: Layers;
   private cells: Layers;
   private before: Layers;
-  private packOf = makePack();
+  private packOf = makePack(0, 0, true);
   private cellsOf = makeCells(CELL);
   private painter = new Painter(paintDepth);
   private sunEye = new OrthographicCamera();

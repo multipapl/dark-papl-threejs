@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { SKY, SUN } from '../config.ts';
 import { layOut, LEAF, TILE, type Atlas } from './charts.ts';
-import { PATCH, Patches } from './shadow-maps.ts';
+import { PATCH, Patches, WHOLE } from './shadow-maps.ts';
 import { SKY_COVER } from './sky-cover.ts';
 
 /**
@@ -163,7 +163,7 @@ const makeTarget = (width: number, height: number, options: object) => new WebGL
 const HALF = { type: HalfFloatType, format: RGBAFormat };
 const FULL = { type: FloatType, format: RGBAFormat };
 const NUMBERS = { type: UnsignedIntType, format: RGBAIntegerFormat, internalFormat: 'RGBA32UI' };
-const ALL = [[0, 0, 1, 1]];
+const READ_EVERY = 15; // frames: the eyes take far longer to get used to a place
 
 function makeList(numbers: Float32Array): DataTexture {
   const height = Math.ceil(numbers.length / 4 / ROW);
@@ -178,7 +178,7 @@ const EASED = 'uniform highp sampler2D from; uniform float ease; void main() { r
 const BLEND = { blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor };
 
 /** The first so many of a set, which loses them. */
-function take(from: Set<number>, count: number): number[] {
+function take<T>(from: Set<T>, count: number): T[] {
   const some = Array.from(from).slice(0, count);
   for (const item of some) from.delete(item);
   return some;
@@ -203,7 +203,7 @@ export class BounceLight {
   private passes: Record<'hits' | 'reach' | 'light' | 'soften' | 'gather' | 'even' | 'ease' | 'walls' | 'cellHits' | 'air' | 'easeAir', { material: ShaderMaterial; target: WebGLRenderTarget }>;
   private tracing = new Set<number>(); // tiles whose rays have to be found again
   private reaching = new Set<number>(); // tiles that have to look for the lights again
-  private airing: number[][] = []; // the same for parts of the air
+  private airing = new Set<number[]>(); // the same for parts of the air
   private turn = 0;
   private reading = false;
 
@@ -503,7 +503,7 @@ export class BounceLight {
 
     // All of it at once, while the level loads: nobody sees the light grow. In strips, or the card is busy for too long at a time.
     renderer.autoClear = false;
-    for (const { material, target } of [sound, settle, link, this.passes.walls]) this.paint(material, target, ALL);
+    for (const { material, target } of [sound, settle, link, this.passes.walls]) this.paint(material, target, WHOLE);
     this.look(sun);
     const strips = Array.from({ length: height / TILE }, (_, i) => [0, (i * TILE) / height, 1, TILE / height]);
     for (const { material, target } of [this.passes.hits, this.passes.reach, this.passes.cellHits]) {
@@ -512,8 +512,8 @@ export class BounceLight {
         renderer.getContext().flush();
       }
     }
-    for (let i = 0; i < BOUNCES; i++) this.round(ALL, i === BOUNCES - 1 ? ALL : []);
-    for (const { material, target } of [this.passes.ease, this.passes.easeAir]) this.paint(material, target, ALL);
+    for (let i = 0; i < BOUNCES; i++) this.round(WHOLE, i === BOUNCES - 1 ? WHOLE : []);
+    for (const { material, target } of [this.passes.ease, this.passes.easeAir]) this.paint(material, target, WHOLE);
     this.reaching.clear();
     renderer.setRenderTarget(null);
     renderer.autoClear = true;
@@ -541,7 +541,7 @@ export class BounceLight {
       if (shift.distanceTo(traced) < 1e-3 || tiles.some((tile) => tracing.has(tile))) return;
       traced.copy(shift);
       for (const tile of tiles) tracing.add(tile);
-      this.airing.push(...cells);
+      for (const row of cells) this.airing.add(row);
     });
   }
 
@@ -580,7 +580,7 @@ export class BounceLight {
     return [(tile % across) / across, Math.floor(tile / across) / up, 1 / across, 1 / up];
   };
 
-  /** Asks the card how bright it is around the player, and high above everything. The answer comes some frames later, nobody waits. */
+  /** Asks the card how bright it is around the player, and high above everything. The answer comes some frames later, but to fetch it costs a moment each time. */
   private async read(player: Vector3): Promise<void> {
     this.reading = true;
     const { probesFrom, probesCells } = this.uniforms;
@@ -605,15 +605,15 @@ export class BounceLight {
     const tiles = take(this.tracing, TRACED);
     this.paint(passes.hits.material, passes.hits.target, tiles.map(this.patchOf));
     this.paint(passes.reach.material, passes.reach.target, [...tiles, ...take(this.reaching, 512 - TRACED)].map(this.patchOf));
-    const cells = this.airing.splice(0, 2);
+    const cells = take(this.airing, 2);
     for (const { material, target } of [passes.walls, passes.cellHits]) this.paint(material, target, cells);
 
     const [part, airPart] = [this.turn % ROUND, this.turn % AIR_ROUND];
     this.round([[0, part / ROUND, 1, 1 / ROUND]], [[0, airPart / AIR_ROUND, 1, 1 / AIR_ROUND]]);
     u.ease.value = 1 - Math.exp(-seconds / EASE);
-    for (const { material, target } of [passes.ease, passes.easeAir]) this.paint(material, target, ALL);
+    for (const { material, target } of [passes.ease, passes.easeAir]) this.paint(material, target, WHOLE);
     this.turn++;
-    if (!this.reading) void this.read(player);
+    if (!this.reading && this.turn % READ_EVERY === 1) void this.read(player);
 
     renderer.setRenderTarget(null);
     renderer.autoClear = autoClear;

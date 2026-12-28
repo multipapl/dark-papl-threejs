@@ -142,7 +142,14 @@ const LIGHTS = /* glsl */ `
       ivec2 cell = clamp(first + ivec2(i & 1, i >> 1), ivec2(0), ivec2(s.size / ${CELL} - 1));
       vec4 c = readCell(shadowCells, ivec3(s.corner.xy / ${CELL} + cell, s.corner.z));
       bool flat_ = c.w > 0.5;
-      float here = s.depth + dot(s.slope, vec2(cell) * ${CELL}.0 + ${CELL / 2}.0 - s.at);
+      vec2 corner = vec2(cell) * ${CELL}.0, middle = corner + ${CELL / 2}.0;
+      if (flat_) {
+        // Where the cell is nearest, not in its middle: its slopes are only as good as the steps of the depth.
+        vec2 q = clamp(s.at, corner, corner + ${CELL}.0);
+        c.x += dot(c.yz, q - middle);
+        middle = q;
+      }
+      float here = s.depth + dot(s.slope, middle - s.at);
       vec2 off = abs(s.slope - (flat_ ? c.yz : vec2(0.0))) * ${CELL / 2}.0;
       float change = off.x + off.y, most = here + change - c.x;
       // The nearer half may be left out only when all of it is beyond the limit.
@@ -154,10 +161,10 @@ const LIGHTS = /* glsl */ `
   }
 
   // The part of the light that is hidden by what lies between these two distances before the surface, and the part that is covered
-  // by anything at all, as wide as the edge can be.
-  vec2 hiddenBy(Spot s, float reach, float from, float to) {
+  // by anything at all, as wide as the edge can be. Last, whether something lies nearer than that.
+  vec3 hiddenBy(Spot s, float reach, float from, float to) {
     ivec2 first = ivec2(floor((s.at - reach) * 0.5)), last = ivec2(floor((s.at + reach) * 0.5));
-    float hidden = 0.0, all_ = 0.0, open = 0.0;
+    float hidden = 0.0, all_ = 0.0, open = 0.0, nearer = 0.0;
     for (int y = first.y; y <= last.y; y++) for (int x = first.x; x <= last.x; x++) {
       vec4 depth = vec4(texelFetch(shadowMaps, ivec3(s.corner.xy / 2 + clamp(ivec2(x, y), ivec2(0), ivec2(s.size / 2 - 1)), s.corner.z), 0)) / 65535.0;
       vec4 right = float(x * 2) + s.middle.x - s.at.x + vec4(0.0, 1.0, 0.0, 1.0), up = float(y * 2) + s.middle.y - s.at.y + vec4(0.0, 0.0, 1.0, 1.0);
@@ -167,21 +174,25 @@ const LIGHTS = /* glsl */ `
       open += dot(weight, step(between, vec4(SHADOW_BIAS)));
       // An edge is never sharper than some texels, so the lit wall of an inner corner would darken the other one: that is what is too far aside.
       vec4 counts = step(from + 1e-9, between) * step(between, vec4(to)) * step(away * s.steep * s.steep, between * between);
+      nearer += dot(step(SHADOW_BIAS, between), step(between, vec4(from)));
       vec4 r = clamp(s.spread * between, max(s.least, 2.0), ${REACH.toFixed(1)});
       right -= s.drift.x * between;
       up -= s.drift.y * between;
       hidden += dot(counts * max(1.0 - (right * right + up * up) / (r * r), 0.0) / (r * r), min(between / SHADOW_BIAS - 1.0, 1.0));
     }
-    return vec2(hidden * reach * reach, all_ - open) / all_; // by what all of the light comes to in these very texels
+    return vec3(vec2(hidden * reach * reach, all_ - open) / all_, nearer); // by what all of the light comes to in these very texels
   }
 
   float open_[12];
+  uint known = 0u, taken = 0u; // lights that the places around agree on, and those of them that need no more than that, a bit for each
+  float apart = 0.0; // metres between those
 
   // Fills in what is open of each lamp, and last of the sun. Whatever faces away is dark: then no bright line stays at the foot of a wall.
   void openLights(vec3 place, vec3 side) {
-    for (int i = 0; i < 12; i++) open_[i] = 0.0;
     for (int i = 0; i <= lampCount; i++) {
       bool sun = i == lampCount;
+      int slot = sun ? ${LAMPS} : i;
+      open_[slot] = 0.0;
       vec3 p, n, drift = vec3(0.0);
       float least = 0.0;
       vec2 slope = vec2(0.0);
@@ -201,6 +212,11 @@ const LIGHTS = /* glsl */ `
           continue;
         }
         least = 2.5 * sunTexel * max(1.0, 2.0 * away); // reaches what the next level can do just where that takes over: no seam
+        // No shadow is thinner than twice that, so none can hide between places nearer to each other.
+        if ((known >> slot & 1u) == 1u && apart < 1.9 * least) {
+          taken |= 1u << slot;
+          continue;
+        }
       } else {
         vec3 d = place - lampPlaces[i].xyz, a = abs(d);
         if (dot(d, d) > lampPlaces[i].w * lampPlaces[i].w || dot(d, side) > AWAY * length(d)) continue;
@@ -217,6 +233,10 @@ const LIGHTS = /* glsl */ `
           open_[i] = 1.0;
           continue;
         }
+        if ((known >> slot & 1u) == 1u && apart < 1.9 * 2.5 * p.z * ${((2 * WIDER) / FACE).toFixed(6)}) {
+          taken |= 1u << slot;
+          continue;
+        }
       }
 
       // From the roughest map down to the one that fits how soft the edge can be here. What is far too near to the surface for
@@ -229,7 +249,7 @@ const LIGHTS = /* glsl */ `
         float scale = sun ? sunLevels[level].w : 1.0;
         bool all_ = limit == 1e9;
         vec2 front = inFront(s, limit * scale);
-        if (front.x < SHADOW_BIAS) break;
+        if (front.x < 1.6 * SHADOW_BIAS) break;
         if (all_ && front.y > 2.0 * SHADOW_BIAS) {
           hidden = 1.0;
           break;
@@ -241,49 +261,91 @@ const LIGHTS = /* glsl */ `
           continue;
         }
         float near = level > first ? ${(REACH / 2).toFixed(1)} / s.spread : SHADOW_BIAS;
-        vec2 part = hiddenBy(s, clamp(reach, 2.0, ${REACH.toFixed(1)}), near, limit * scale);
+        vec3 part = hiddenBy(s, clamp(reach, 2.0, ${REACH.toFixed(1)}), near, limit * scale);
         hidden += part.x;
         // Between two things at different depths the map knows of a gap that is not there: what is covered all around is dark.
         if (all_) covered = part.y * 4.0 - 3.0;
-        if (near == SHADOW_BIAS || max(hidden, covered) >= 1.0) break;
+        // Only near the finest map: a rough one may have missed a blade, and does not show who moves.
+        if (near == SHADOW_BIAS || max(hidden, covered) >= 1.0 || part.z == 0.0 && level <= first + 2) break;
         limit = near / scale;
         level--;
       }
-      open_[sun ? ${LAMPS} : i] = max(1.0 - max(hidden, covered), 0.0);
+      open_[slot] = max(1.0 - max(hidden, covered), 0.0);
     }
   }
 `;
 
-/** Works it out for a picture of half the size, from its depth. */
-const makeShade = () => new ShaderMaterial({
+/**
+ * Works it out for a picture of half the size, from its depth. First only for every second place each way (`rough`), then for all:
+ * a light that is nearly the same in the four places around, on the same flat surface, is so between them too.
+ */
+const makeShade = (rough: boolean) => new ShaderMaterial({
   glslVersion: GLSL3,
   depthTest: false,
   depthWrite: false,
   blending: NoBlending,
-  uniforms: { ...SHADOW_MAPS, depthMap: { value: null }, facingMap: { value: null }, fromClip: { value: new Matrix4() }, toWorld: { value: new Matrix4() } },
+  uniforms: { ...SHADOW_MAPS, depthMap: { value: null }, facingMap: { value: null }, roughMap: { value: null }, fromClip: { value: new Matrix4() }, toWorld: { value: new Matrix4() } },
   vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */ `
     ${LIGHTS}
     uniform highp sampler2D depthMap;
     uniform highp sampler2D facingMap;
+    uniform highp usampler2D roughMap;
     uniform mat4 fromClip, toWorld;
     out highp uvec4 result;
+
+    vec3 placeAt(ivec2 at, float depth) {
+      vec4 p = fromClip * vec4(vec3((vec2(at) + 0.5) / vec2(textureSize(depthMap, 0)), depth) * 2.0 - 1.0, 1.0);
+      return p.xyz / p.w;
+    }
+
     void main() {
-      ivec2 at = ivec2(gl_FragCoord.xy);
+      ivec2 at = ivec2(gl_FragCoord.xy)${rough ? ' * 2' : ''};
       result = uvec4(0u);
       float depth = texelFetch(depthMap, at, 0).r;
       if (depth == 1.0) return;
-      vec4 p = fromClip * vec4(vec3((vec2(at) + 0.5) / vec2(textureSize(depthMap, 0)), depth) * 2.0 - 1.0, 1.0);
-      p /= p.w;
+      ${rough ? '' : `ivec2 corner = at / 2, part = at & 1;
+      uvec4 a = texelFetch(roughMap, corner, 0);
+      if (part == ivec2(0)) {
+        result = a;
+        return;
+      }`}
+      vec3 p = placeAt(at, depth);
       vec3 facing = texelFetch(facingMap, at, 0).xyz;
-      openLights((toWorld * p).xyz, mat3(toWorld) * facing);
-      uvec4 bits = uvec4(0u, 8u, 16u, 24u);
-      ${['x', 'y', 'z'].map((part, k) => `uvec4 ${part}_ = uvec4(vec4(${[0, 1, 2, 3].map((i) => `open_[${k * 4 + i}]`)}) * 255.0 + 0.5) << bits; result.${part} = ${part}_.x | ${part}_.y | ${part}_.z | ${part}_.w;`).join('\n      ')}
       // The way it faces laid flat, as an octahedron.
-      facing /= abs(facing.x) + abs(facing.y) + abs(facing.z);
-      vec2 flat_ = facing.z < 0.0 ? (1.0 - abs(facing.yx)) * mix(vec2(-1.0), vec2(1.0), step(0.0, facing.xy)) : facing.xy;
-      uvec2 way = uvec2(flat_ * 127.5 + 128.0);
-      result.w = uint(clamp((log2(-p.z) + 4.0) / 16.0, 0.0, 1.0) * 65535.0) | min(way.x, 255u) << 16 | min(way.y, 255u) << 24;
+      vec3 thin = facing / (abs(facing.x) + abs(facing.y) + abs(facing.z));
+      vec2 flat_ = thin.z < 0.0 ? (1.0 - abs(thin.yx)) * mix(vec2(-1.0), vec2(1.0), step(0.0, thin.xy)) : thin.xy;
+      uvec2 way = min(uvec2(flat_ * 127.5 + 128.0), 255u);
+      result.w = uint(clamp((log2(-p.z) + 4.0) / 16.0, 0.0, 1.0) * 65535.0) | way.x << 16 | way.y << 24;
+      uvec4 bits = uvec4(0u, 8u, 16u, 24u);
+      for (int i = 0; i < 12; i++) open_[i] = 0.0;
+      ${rough ? '' : 'vec4 between[3] = vec4[3](vec4(0.0), vec4(0.0), vec4(0.0));'}
+      ${rough ? '' : `if (all(lessThan(corner + 1, textureSize(roughMap, 0)))) {
+        uvec4 b = texelFetch(roughMap, corner + ivec2(1, 0), 0), c = texelFetch(roughMap, corner + ivec2(0, 1), 0), d = texelFetch(roughMap, corner + 1, 0);
+        uvec4 sides = uvec4(a.w, b.w, c.w, d.w);
+        if (all(equal(sides >> 16u, uvec4(result.w >> 16u)))) {
+          vec4 far = exp2(vec4(sides & 65535u) / 65535.0 * 16.0 - 4.0), near = 1.0 / far;
+          vec2 half_ = vec2(part) * 0.5;
+          float here = mix(mix(near.x, near.y, half_.x), mix(near.z, near.w, half_.x), half_.y); // a flat surface is straight in this
+          if (abs(here * -p.z - 1.0) < 0.001) {
+            vec2 pixel = 4.0 * vec2(fromClip[0][0], fromClip[1][1]) / vec2(textureSize(depthMap, 0));
+            // The longer side of the four: what is wider than that cannot pass between them.
+            vec2 most = vec2(max(abs(far.x - far.y), abs(far.z - far.w)), max(abs(far.x - far.z), abs(far.y - far.w)));
+            apart = sqrt(max(dot(vec2(pixel.x * far.x, most.x), vec2(pixel.x * far.x, most.x)), dot(vec2(pixel.y * far.x, most.y), vec2(pixel.y * far.x, most.y))));
+            ${['x', 'y', 'z'].map((part, k) => `{
+              vec4 a_ = vec4((uvec4(a.${part}) >> bits) & 255u), b_ = vec4((uvec4(b.${part}) >> bits) & 255u), c_ = vec4((uvec4(c.${part}) >> bits) & 255u), d_ = vec4((uvec4(d.${part}) >> bits) & 255u);
+              vec4 off = max(max(a_, b_), max(c_, d_)) - min(min(a_, b_), min(c_, d_));
+              between[${k}] = mix(mix(a_, b_, half_.x), mix(c_, d_, half_.x), half_.y);
+              known |= (off.x < 40.0 ? 1u : 0u) << ${k * 4} | (off.y < 40.0 ? 2u : 0u) << ${k * 4} | (off.z < 40.0 ? 4u : 0u) << ${k * 4} | (off.w < 40.0 ? 8u : 0u) << ${k * 4};
+            }`).join('\n            ')}
+          }
+        }
+      }`}
+      openLights((toWorld * vec4(p, 1.0)).xyz, mat3(toWorld) * facing);
+      // Not put in where they are found: ANGLE and D3D11 lose some of the values written to an array in there.
+      ${['x', 'y', 'z'].map((part, k) => `vec4 ${part}_ = vec4(${[0, 1, 2, 3].map((i) => `open_[${k * 4 + i}]`)}) * 255.0;
+      ${rough ? '' : `${part}_ = mix(${part}_, between[${k}], vec4((uvec4(taken) >> uvec4(${[0, 1, 2, 3].map((i) => `${k * 4 + i}u`)})) & 1u));`}
+      uvec4 ${part}4 = uvec4(${part}_ + 0.5) << bits; result.${part} = ${part}4.x | ${part}4.y | ${part}4.z | ${part}4.w;`).join('\n      ')}
     }`,
 });
 
@@ -473,8 +535,8 @@ export class Shadows {
   private packOf = makePack();
   private cellsOf = makeCells();
   private patches = new Patches();
-  private shade = new FullScreenQuad(makeShade());
-  private open = new WebGLRenderTarget(1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, internalFormat: 'RGBA32UI', depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
+  private shades = [new FullScreenQuad(makeShade(true)), new FullScreenQuad(makeShade(false))];
+  private opens = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, internalFormat: 'RGBA32UI', depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter }));
   // Things nearer to the sun than its map begins are pressed flat onto its beginning.
   private paint = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
   private sunEye = new OrthographicCamera();
@@ -537,15 +599,20 @@ export class Shadows {
     this.stage.children = [];
 
     const { width, height } = depth.image as { width: number; height: number };
-    if (this.open.width !== width || this.open.height !== height) this.open.setSize(width, height);
-    const { depthMap, facingMap, fromClip, toWorld } = (this.shade.material as ShaderMaterial).uniforms;
-    depthMap.value = depth;
-    facingMap.value = facing;
-    fromClip.value.copy(camera.projectionMatrixInverse);
-    toWorld.value.copy(camera.matrixWorld);
-    OPEN.openMap.value = this.open.texture;
-    renderer.setRenderTarget(this.open);
-    this.shade.render(renderer);
+    const [rough, open] = this.opens;
+    rough.setSize(Math.ceil(width / 2), Math.ceil(height / 2)); // does nothing when it is that size
+    open.setSize(width, height);
+    this.shades.forEach((shade, i) => {
+      const { depthMap, facingMap, roughMap, fromClip, toWorld } = (shade.material as ShaderMaterial).uniforms;
+      depthMap.value = depth;
+      facingMap.value = facing;
+      roughMap.value = rough.texture;
+      fromClip.value.copy(camera.projectionMatrixInverse);
+      toWorld.value.copy(camera.matrixWorld);
+      renderer.setRenderTarget(this.opens[i]);
+      shade.render(renderer);
+    });
+    OPEN.openMap.value = open.texture;
     renderer.setRenderTarget(null);
     renderer.autoClear = autoClear;
   }

@@ -1,5 +1,5 @@
 import {
-  DepthTexture, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+  DepthTexture, FloatType, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
   type DirectionalLight, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -36,11 +36,14 @@ function makePaint(): MeshBasicMaterial {
   const paint = new MeshBasicMaterial();
   paint.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float still;\nvarying float vStill;\nvarying vec3 vAt;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvStill = still;\nvAt = mvPosition.xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float still;\nvarying float vStill;\nvarying vec3 vAt, vFacing;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvStill = still;\nvAt = mvPosition.xyz;\nvFacing = normalMatrix * normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vStill;\nvarying vec3 vAt;\nlayout(location = 1) out highp vec4 facing;')
-      .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(vec3(1.0 - vStill), 1.0);\nfacing = vec4(normalize(cross(dFdx(vAt), dFdy(vAt))), 1.0);');
+      .replace('#include <common>', '#include <common>\nvarying float vStill;\nvarying vec3 vAt, vFacing;\nlayout(location = 1) out highp vec4 facing;')
+      .replace('#include <opaque_fragment>', `gl_FragColor = vec4(vec3(1.0 - vStill), 1.0);
+        facing = vec4(normalize(cross(dFdx(vAt), dFdy(vAt))), 1.0);
+        // That trembles a little on a large wall, which knows better itself where it is flat.
+        if (vStill > 0.5 && dot(facing.xyz, normalize(vFacing)) > 0.9995) facing.xyz = normalize(vFacing);`);
   };
   return paint;
 }
@@ -231,7 +234,7 @@ export class Picture {
   }));
 
   constructor() {
-    Object.assign(this.solid.textures[1], { type: HalfFloatType, generateMipmaps: false, minFilter: NearestFilter });
+    Object.assign(this.solid.textures[1], { type: FloatType, generateMipmaps: false, minFilter: NearestFilter });
   }
 
   /** Draws the depth of what is solid: of the screen, and in half the size to read, also which way it faces. */

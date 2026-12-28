@@ -52,6 +52,8 @@ English, only what explains something to the owner (how to try a card) is in Ukr
 - `Map.canvas` shows what the game has: characters, weapons, levels, interface, enemies, moves, key sounds, the level, with films of the real thing. It is made by
   `node tools/map/make.mjs` (under a minute): run it when any of that changed, never edit its cards by hand. Cards the owner added
   there stay, and so do the places they gave to the others.
+- Every step of work on the look is kept in pictures, for a recap later: `tools/steps.mjs` adds a column to `Light against Cycles.canvas`
+  (Cycles on the left, then each step to the right, a view is a row). Never delete pictures from `docs/images/<look>/steps/`.
 - The owner likes the board neat and does not want to do it by hand: after they moved cards run `node tools/board.mjs` (colours by
   column, even gaps), and turn the how-to-try of a card in Done into a line about how it ended.
 - A card is a few lines. What needs more gets a file, shown on the board as a file card.

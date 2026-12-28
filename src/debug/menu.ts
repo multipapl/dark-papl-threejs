@@ -1,6 +1,6 @@
 import { AUDIO } from '../audio.ts';
 import { choosePose, footwork } from '../characters/moves.ts';
-import { CHEATS, ENEMY, FIGHTERS, PICTURE, ROLL } from '../config.ts';
+import { CHEATS, ENEMY, FIGHTERS, IMPACT, PICTURE, ROLL } from '../config.ts';
 import type { Game } from '../game.ts';
 import { WEAPON_IDS } from '../items.ts';
 import { createMovesLog, mainClip } from './moves-log.ts';
@@ -61,6 +61,8 @@ export function createDebugMenu(game: Game, eraseSave: () => void) {
     picture.add(PICTURE, 'contact', 0, 3, 0.05).name('dark corners');
     picture.add(PICTURE, 'contactSize', 0.1, 3, 0.05).name('dark corners, metres');
     picture.add(PICTURE, 'lowHaze', 0, 0.04, 0.001).name('haze in the undercroft');
+
+    gui.addFolder('IMPACT').add(IMPACT, 'blood', 0, 3, 0.1).name('how much blood');
 
     const roll = gui.addFolder('ROLL');
     roll.add(ROLL, 'distance', 1, 8, 0.1);

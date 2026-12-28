@@ -179,3 +179,23 @@ test('what the dead dropped goes when they come back, but never a key item, nor 
   assert.deepEqual(dropped(), [{ weapon: 'maul' }, { weapon: 'maul' }]);
   assert.ok(lying.pickups.slice(0, placed).some(({ loot }) => 'consumable' in loot), 'the shards of the level are still there');
 });
+
+test('a blow leaves blood on both of them and on the blade, a rest washes it off', async () => {
+  const { game, wait, press } = await start();
+  const { player } = game;
+  const [{ fighter: sentry }, ...others] = game.enemies;
+  for (const { fighter } of others) fighter.die();
+  const { x, y, z } = player.character.position;
+  const { forward } = player.character;
+  CHEATS.passiveEnemies = true;
+  sentry.reset([x + forward.x * 1.3, y, z + forward.z * 1.3], Math.atan2(-forward.x, -forward.z));
+  press('strong');
+  wait(1.5);
+  CHEATS.passiveEnemies = false;
+  assert.equal(sentry.stains.length, 1);
+  assert.ok(player.stains.length > 0);
+  assert.ok(player.bloody[player.weapon]! > 0);
+  player.reset([x, y, z]);
+  assert.equal(player.stains.length, 0);
+  assert.deepEqual(player.bloody, {});
+});

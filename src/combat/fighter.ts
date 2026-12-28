@@ -70,6 +70,8 @@ export class Fighter {
   readonly contact = new Vector3(); // where the blade or the shard touched, in the world
   readonly blow = new Vector3(); // away from the one who struck, as long as the poise damage
   corpse?: Ragdoll; // physics has the body of the dead, `Body` makes it
+  stains: { at: Vector3; size: number }[] = []; // blood that got on the body, in the world at that moment. A new list: it is clean again
+  bloody: Partial<Record<WeaponId, number>> = {}; // 0..1, for each weapon it has fought with
   /** Where the numbers come from. The player's grow with levels. */
   readStats: () => FighterStats = () => FIGHTERS[this.kind];
   cut: Line3[] = []; // where the blade was during the last step, while it can hit
@@ -144,6 +146,7 @@ export class Fighter {
     this.corpse?.remove();
     this.corpse = undefined;
     this.restore();
+    this.clean();
     this.enter('free');
     this.queued = undefined;
     this.sinceHit = this.sinceRoll = Infinity;
@@ -157,6 +160,11 @@ export class Fighter {
     this.supplies.tonic = this.stats.tonics;
     if (this.startingShards !== undefined) this.supplies.shard = this.startingShards;
     this.poiseDamage = 0;
+  }
+
+  clean(): void {
+    this.stains = [];
+    this.bloody = {};
   }
 
   die(): void {

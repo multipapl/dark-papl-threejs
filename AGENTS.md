@@ -297,6 +297,10 @@ where it goes out of sight). Every standard material reads all this in `shelter`
 `src/world/mist.ts` hides what must not be seen changing: when enemies come back or the dead player does, mist rolls out of the fire or the body, `swap`
 changes the world, and it clears outwards after itself. All of it goes one way only: anything that turns back looks like a film played backwards. It is one sheet over the whole screen that reads `PLACE`, drawn before flames, motes and sparks, which shine
 through it. `src/world/motes.ts` is all the lights that fly: to the player (`send`), and the fireflies around a fire (`wake`).
+`src/world/blood.ts` is what a hit leaves on the level: the whole way of a drop is worked out by rays when it starts, and its mark waits where it will
+land. A mark is a box that colours the pixels of the still level inside it (`PLACE`) and only takes light away, so it needs no light of its own.
+Moving doors and lifts and the fighters get none. `src/world/stain.ts` is the blood on a body and a blade, part of their own material (`STAINED`):
+the rules put it into `stains` and `bloody` of `Fighter`, `Body` finds the place in the rest pose. Both go when enemies come back.
 The haze is only for a camera down in the undercroft: seen from above it filled the pits with grey. Numbers are in `PICTURE`.
 Fighters and what they hold get a light of their own (`figureLight` in `sky-cover.ts`), which the level does not: they have to be read before any
 wall. It fills in only what the place lacks, and fades on the dead (`presence` in `Body`). A material without `userData.presence` has none of it.

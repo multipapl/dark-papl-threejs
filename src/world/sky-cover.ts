@@ -1,5 +1,6 @@
 import { DataTexture, MathUtils, MeshStandardMaterial, Vector3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { PICTURE } from '../config.ts';
+import { stain } from './stain.ts';
 import { castOn } from './shadows.ts';
 
 /** No haze and nothing hidden: for whoever draws the scene without `Picture`. */
@@ -160,4 +161,6 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
 MeshStandardMaterial.prototype.onBeforeCompile = function (shader) {
   shelter(shader);
   if (this.userData.presence) shader.uniforms.presence = this.userData.presence; // fighters, see `Body`
+  if ('STAINED' in this.defines!) stain(shader);
+  Object.assign(shader.uniforms, this.userData.stains);
 };

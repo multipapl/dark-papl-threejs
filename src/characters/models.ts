@@ -1,4 +1,4 @@
-import type { AnimationClip, Interpolant, Object3D } from 'three';
+import type { AnimationClip, Interpolant, Mesh, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPON_IDS, type WeaponId } from '../items.ts';
 import { CLIP_NAMES } from './moves.ts';
@@ -42,6 +42,7 @@ export async function loadModels(): Promise<Models> {
   const sockets = { weapon: socket('socket_weapon'), shield: socket('socket_shield') };
   for (const model of [...Object.values(bodies), ...Object.values(weapons)]) {
     model.traverse((part) => {
+      if ((part as Mesh).isMesh) ((part as Mesh).material as MeshStandardMaterial).defines!.STAINED = ''; // blood can get on it, see `stain`
       part.castShadow = part.receiveShadow = true; // the second only for the films of `tools/map`: the game has shadows of its own
     });
   }

@@ -155,7 +155,7 @@ export const LOCK_ON = { range: 16, breakRange: 20, viewAngle: 1, cameraRate: 8,
 export const DOOR_SPEED = 1.5; // metres per second
 export const LIFT = { speed: 3.5, delay: 0.6 };
 
-export const IMPACT = { hitStop: 0.07, slow: 0.05, shake: 0.06 };
+export const IMPACT = { hitStop: 0.07, slow: 0.05, shake: 0.06, blood: 1 }; // blood: how much of it, 0 is none
 
 export const CONTROLS = {
   tapTime: 0.3, // circle on the gamepad: shorter is a roll, longer is a sprint
@@ -220,6 +220,7 @@ export const MIST = { fall: 1.65, hold: 0.2, rise: 2.3 };
 export const RULES = {
   killHeight: -20, // falling below this is death
   respawnDelay: 2.9,
+  poolDelay: 1.6, // seconds until a dead one lies still enough for blood to gather under it
   motesDelay: 0.55, // seconds a killed one falls before its motes leave it
   interactRange: 2,
   liftRange: 3, // to call it from outside

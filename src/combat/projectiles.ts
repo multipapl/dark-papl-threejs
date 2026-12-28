@@ -44,8 +44,8 @@ export class Projectiles {
   }
 
   /** Moves everything and reports hits on the given targets, and where they were. */
-  step(dt: number, targetsOf: (owner: Fighter) => Fighter[]): { result: HitResult; at: Vector3 }[] {
-    const hits: { result: HitResult; at: Vector3 }[] = [];
+  step(dt: number, targetsOf: (owner: Fighter) => Fighter[]): { result: HitResult; at: Vector3; target: Fighter }[] {
+    const hits: { result: HitResult; at: Vector3; target: Fighter }[] = [];
     this.list = this.list.filter((item) => {
       item.age += dt;
       item.previous.copy(item.position);
@@ -60,7 +60,7 @@ export class Projectiles {
         if (!target.alive || !near) continue;
         const result = target.receive(item.owner, SHARD.damage * item.owner.stats.damage, SHARD.poise, 1, item.position);
         if (result === 'missed') continue; // rolled through it
-        hits.push({ result, at: item.position });
+        hits.push({ result, at: item.position, target });
         done = true;
         break;
       }

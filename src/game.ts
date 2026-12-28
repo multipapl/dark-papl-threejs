@@ -14,6 +14,7 @@ import type { Menu } from './core/menu.ts';
 import { beaconMenu, mainMenu } from './game-menus.ts';
 import { describeLoot, type Loot, type WeaponId } from './items.ts';
 import type { Progress } from './progress.ts';
+import { createBlood, type Blood } from './world/blood.ts';
 import { createLevel, type Level, type Spot } from './world/level.ts';
 import { createMist, type Mist } from './world/mist.ts';
 import { createMotes, type Motes } from './world/motes.ts';
@@ -46,6 +47,7 @@ export class Game {
   private trail: Vector3[] = []; // where the player walked, enemies follow it
   private remnant: RemnantVisual;
   private sparks: Sparks;
+  private blood: Blood;
   readonly motes: Motes;
   readonly mist: Mist;
   private lastGround: Vector3Tuple; // the last safe footing, so a fall does not take the motes with it
@@ -67,6 +69,7 @@ export class Game {
     for (const mover of level.movers) if (mover.kind === 'door' && progress.opened.includes(mover.id)) mover.open();
     this.remnant = createRemnant(scene);
     this.sparks = createSparks(scene);
+    this.blood = createBlood(scene, physics);
     this.motes = createMotes(scene);
     this.mist = createMist(scene);
     this.lastGround = this.respawnPoint.position;
@@ -158,7 +161,7 @@ export class Game {
     for (const fighter of this.fighters) {
       if (fighter.alive && fighter.character.position.y < RULES.killHeight) fighter.die();
     }
-    this.updateDeaths();
+    this.updateDeaths(dt);
     if (!this.menu) this.updateInteraction();
     this.rememberPlace(realDt);
     if (!this.player.alive && !this.mist.busy && this.player.time > RULES.respawnDelay - MIST.fall) {
@@ -172,6 +175,7 @@ export class Game {
     for (const mover of this.level.movers) mover.render(alpha);
     this.projectiles.render(alpha);
     this.sparks.update(frameTime * CHEATS.timeScale);
+    this.blood.update(frameTime * CHEATS.timeScale);
     this.motes.update(frameTime * CHEATS.timeScale, this.player.character.object.position.clone().setY(this.player.character.object.position.y + 1.15));
     const playerPos = this.player.character.position;
     this.remnant.update(frameTime, playerPos);
@@ -232,9 +236,15 @@ export class Game {
       this.onSound?.({ kind: 'throw', at: enemy.character.position });
     }
     const hits = this.projectiles.step(dt, (owner) => (owner === this.player ? enemies : [this.player]));
-    for (const { result, at } of hits) this.react(result, at);
+    for (const { result, at, target } of hits) {
+      this.react(result, at);
+      this.wound(result, target);
+    }
 
-    for (const { contact } of this.fighters.filter((fighter) => fighter.stabbed)) this.react('critical', contact);
+    for (const fighter of this.fighters.filter(({ stabbed }) => stabbed)) {
+      this.react('critical', fighter.contact);
+      this.wound('critical', fighter, this.player); // nobody else does paired blows
+    }
 
     // Blades that meet are decided for everybody before any body is hit.
     for (const fighter of enemies) {
@@ -244,10 +254,14 @@ export class Game {
     }
     for (const { fighter } of this.enemies) {
       if (this.player.cut.length && canSee(this.physics, this.player, fighter)) {
-        this.react(this.player.tryHit(fighter), fighter.character.position, this.player.weapon, fighter.state === 'guardBreak');
+        const result = this.player.tryHit(fighter);
+        this.react(result, fighter.character.position, this.player.weapon, fighter.state === 'guardBreak');
+        this.wound(result, fighter, this.player);
       }
       if (fighter.cut.length && canSee(this.physics, fighter, this.player)) {
-        this.react(fighter.tryHit(this.player), this.player.character.position, fighter.weapon, this.player.state === 'guardBreak');
+        const result = fighter.tryHit(this.player);
+        this.react(result, this.player.character.position, fighter.weapon, this.player.state === 'guardBreak');
+        this.wound(result, this.player, fighter);
       }
     }
   }
@@ -256,6 +270,24 @@ export class Game {
     if (result === 'missed') return;
     this.onSound?.({ kind: 'hit', result, at, weapon, broken });
     this.impact(result === 'critical' || result === 'parried' ? 2 : 1);
+  }
+
+  /** What a blow leaves behind: sparks on a shield, blood in the air, on the level, on both of them and on the blade. */
+  private wound(result: HitResult, victim: Fighter, by?: Fighter): void {
+    const { heavyBlow } = victim;
+    if (result === 'blocked' || result === 'parried') this.sparks.burst(victim.contact, result === 'parried' ? 1.4 : 0.4);
+    if (result !== 'hit' && result !== 'critical') return;
+    // The blade may have met only the air before the body or a foot: nearer to the middle of it.
+    const contact = victim.contact.clone().lerp(victim.hurtbox.lines[1].closestPointToPoint(victim.contact, true, new Vector3()), 0.6);
+    const power = result === 'critical' ? 2 : heavyBlow ? 1.5 : 1;
+    const way = victim.blow.clone().normalize();
+    if (by?.cut.length) way.multiplyScalar(0.6).add(by.cut.at(-1)!.end.clone().sub(by.cut[0].end).normalize()).normalize(); // mostly where the blade goes
+    this.blood.splash(contact, way, power);
+    victim.stains.push({ at: contact, size: 0.09 + 0.03 * power });
+    if (!by) return;
+    const chest = by.hurtbox.lines[1].getCenter(new Vector3());
+    for (let i = 0; i < 2; i++) by.stains.push({ at: contact.clone().lerp(chest, 0.75).add(new Vector3().randomDirection().multiplyScalar(0.3)), size: 0.03 + Math.random() * 0.035 }); // a few drops
+    by.bloody[by.weapon] = Math.min((by.bloody[by.weapon] ?? 0) + 0.2 * power, 1);
   }
 
   private clang({ at, through }: Clash): void {
@@ -283,7 +315,8 @@ export class Game {
     if (this.target && side) this.target = switchTarget(this.view.yaw, position, candidates, this.target, side);
   }
 
-  private updateDeaths(): void {
+  private updateDeaths(dt: number): void {
+    for (const { alive, time, corpse } of this.fighters) if (!alive && corpse && time >= RULES.poolDelay && time - dt < RULES.poolDelay) this.blood.pool(corpse.position);
     for (const enemy of this.enemies) {
       if (enemy.fighter.alive || enemy.paid) continue;
       enemy.paid = true;
@@ -422,6 +455,8 @@ export class Game {
 
   private resetEnemies(): void {
     this.target = undefined;
+    this.blood.clear();
+    this.player.clean();
     // Dropped consumables go with the dead. Anything else lies there until it is taken, and so does what the level itself holds (`id`).
     this.pickups = this.pickups.filter(({ id, loot, visual }) => {
       const gone = id === undefined && 'consumable' in loot;

@@ -1,22 +1,24 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { MathUtils, MeshStandardMaterial, Quaternion, SkinnedMesh, Sphere, Vector3, type Mesh, type Object3D } from 'three';
+import { MathUtils, Matrix4, MeshStandardMaterial, Quaternion, SkinnedMesh, Sphere, Vector3, Vector4, type Mesh, type Object3D } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { HITBOXES } from '../combat/blade.ts';
 import type { Fighter } from '../combat/fighter.ts';
 import { CHEATS, RAGDOLL } from '../config.ts';
 import type { WeaponId } from '../items.ts';
+import { WOUNDS } from '../world/stain.ts';
 import type { BodyId, Models, Socket } from './models.ts';
 import { choosePose, clipTime, footwork, ROLL_OUT_STEPS, type Sample } from './moves.ts';
 import { Ragdoll, readBones, readSkeleton, type Skeleton } from './ragdoll.ts';
 
-const FLASH_TIME = 0.15;
-const HIT_COLOR = 0xff5533;
 const BLOW_POISE = 14; // of a light sword blow, which pushes a corpse by RAGDOLL.push
 const SAFE_COLOR = 0x2f8cff;
 const REACH = 2; // metres from the hips, whatever the pose
 const LEGS = /^(pelvis|thigh|calf|foot|ball)/;
+const BLEEDS = /^(pelvis|spine|neck|head|clavicle|upperarm|lowerarm|thigh|calf|foot)/; // no hands: they are in front of everything, and would get it all
 
 const turn = new Quaternion();
 const place = new Vector3();
+const matrix = new Matrix4();
 
 /** The animated look of a fighter. It only reads the fighter's state, `choosePose` says which clips that means. */
 export class Body {
@@ -44,6 +46,11 @@ export class Body {
   private drinking = false;
   private presence = { value: 1 }; // how much of the light that only fighters get, see `FIGURE_LIGHT`
 
+  private stains: Fighter['stains'] = [];
+  private shown = 0; // how many of them are on the body
+  private wounds = Array.from({ length: WOUNDS }, () => new Vector4()); // what the shader reads: where in the rest pose, and how large
+  private bloody = { value: 0 }; // the weapon in hand
+
   constructor(fighter: Fighter, models: Models, id: BodyId, physics: RAPIER.World) {
     this.physics = physics;
     this.fighter = fighter;
@@ -60,6 +67,7 @@ export class Body {
         if (part instanceof SkinnedMesh) {
           part.boundingSphere = new Sphere(undefined, REACH);
           this.skins.push(part);
+          this.material.userData.stains = { wounds: { value: this.wounds } };
         }
       }
     });
@@ -78,7 +86,9 @@ export class Body {
 
   /** Gives a mesh a material of this fighter's own. */
   private own(part: Mesh): MeshStandardMaterial {
-    const material = (part.material as MeshStandardMaterial).clone();
+    const model = part.material as MeshStandardMaterial;
+    const material = model.clone();
+    material.defines = { ...model.defines }; // three.js leaves them out
     material.userData.presence = this.presence;
     part.material = material;
     return material;
@@ -87,7 +97,11 @@ export class Body {
   private take(thing: WeaponId | 'shield'): Object3D {
     const held = this.models.weapons[thing].clone();
     held.traverse((part) => {
-      if ((part as Mesh).isMesh) this.own(part as Mesh);
+      if (!(part as Mesh).isMesh) return;
+      const material = this.own(part as Mesh);
+      if (thing === 'shield') return;
+      const { start, end } = HITBOXES[thing];
+      material.userData.stains = { bloody: this.bloody, bladeFrom: { value: new Vector3(...start) }, bladeTo: { value: new Vector3(...end) } };
     });
     return held;
   }
@@ -97,6 +111,7 @@ export class Body {
     // The bounds follow the hips, or whoever is out of sight would be drawn all the same, for every side of a fire too.
     for (const skin of this.skins) skin.worldToLocal(this.hips.getWorldPosition(skin.boundingSphere!.center));
     this.glow();
+    this.bleed(dt);
     this.presence.value = MathUtils.damp(this.presence.value, fighter.alive ? 1 : 0.35, 1.5, dt);
     if (fighter.corpse) return; // physics has the body
     if (fighter.letGo) return this.fall(); // off a blade: limp from the very pose it is in
@@ -139,6 +154,7 @@ export class Body {
       this.weapon = fighter.weapon;
       this.hand.traverse((part) => ((part as Mesh).material as MeshStandardMaterial | undefined)?.dispose()); // its own copies, see `take`
       this.hand.clear().add(this.take(this.weapon));
+      this.bloody.value = fighter.bloody[this.weapon] ?? 0;
     }
 
     this.clock += dt;
@@ -212,10 +228,39 @@ export class Body {
     }
   }
 
+  /** Puts new blood on the body and the weapon. A fighter that is clean again loses it little by little: whoever sits at a fire is in sight. */
+  private bleed(dt: number): void {
+    const { fighter, wounds } = this;
+    this.bloody.value = MathUtils.damp(this.bloody.value, fighter.bloody[fighter.weapon] ?? 0, 4, dt);
+    if (fighter.stains !== this.stains) {
+      this.stains = fighter.stains;
+      this.shown = 0;
+    }
+    if (!this.stains.length) for (const wound of wounds) wound.w *= Math.exp(-3 * dt);
+    for (; this.shown < this.stains.length; this.shown++) {
+      const { at, size } = this.stains[this.shown];
+      wounds[this.shown % WOUNDS].set(...this.onSkin(at).toArray(), size);
+    }
+  }
+
+  /** The place on the body nearest to one in the world, in the rest pose: it is found through the nearest bone. */
+  private onSkin(at: Vector3): Vector3 {
+    const [skin] = this.skins;
+    const { bones, boneInverses } = skin.skeleton;
+    const far = bones.map((bone) => (BLEEDS.test(bone.name) ? place.setFromMatrixPosition(bone.matrixWorld).distanceToSquared(at) : Infinity));
+    const nearest = far.indexOf(Math.min(...far));
+    const rest = at.clone().applyMatrix4(matrix.copy(bones[nearest].matrixWorld).invert()).applyMatrix4(matrix.copy(boneInverses[nearest]).invert()).applyMatrix4(matrix.copy(skin.bindMatrix).invert()); // not its `bindMatrixInverse`: that one follows the body
+    const { position } = skin.geometry.attributes;
+    let [best, least] = [0, Infinity];
+    for (let i = 0; i < position.count; i++) {
+      const distance = place.fromBufferAttribute(position, i).distanceToSquared(rest);
+      if (distance < least) [best, least] = [i, distance];
+    }
+    return rest.fromBufferAttribute(position, best);
+  }
+
   private glow(): void {
-    const { inSafeFrames, sinceHit } = this.fighter;
-    const safe = CHEATS.showSafeFrames && inSafeFrames;
-    this.material.emissive.set(safe ? SAFE_COLOR : HIT_COLOR);
-    this.material.emissiveIntensity = safe ? 0.6 : Math.max(0, 1 - sinceHit / FLASH_TIME) * 0.4;
+    this.material.emissive.set(SAFE_COLOR);
+    this.material.emissiveIntensity = CHEATS.showSafeFrames && this.fighter.inSafeFrames ? 0.6 : 0;
   }
 }

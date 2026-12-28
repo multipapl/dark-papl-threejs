@@ -345,7 +345,7 @@ export class Shadows {
   private lampEye = new PerspectiveCamera(MathUtils.radToDeg(2 * Math.atan(WIDER)), 1, NEAR, 16);
   private stills = new Map<Object3D, Still>();
   private fixed = new Set<Object3D>();
-  private drawn = new Map<PointLight, { at: Vector3; depths?: Uint16Array }>(); // lamps whose layer is good, where they were, and what they see, once it is known
+  private drawn = new Map<PointLight, { at: Vector3; layer: number; depths?: Uint16Array }>(); // lamps whose layer is good, where they were, and what they see, once it is known
   private sunDrawn = Array.from({ length: LEVELS }, () => new Vector4(NaN)); // and levels of the sun
   private sunWay = new Vector3();
   private range = [new Vector2(-90, 180), new Vector2(-300, 600)]; // metres along the sun: of the level, and of all that is seen
@@ -528,8 +528,8 @@ export class Shadows {
       const lamp = lamps[i];
       const now = lamp.getWorldPosition(new Vector3());
       let known = drawn.get(lamp);
-      if (!known) {
-        drawn.set(lamp, (known = { at: now.clone() }));
+      if (known?.layer !== LEVELS + i) { // or another lamp went out of sight, and this one has moved up in the list
+        drawn.set(lamp, (known = { at: now.clone(), layer: LEVELS + i }));
         lampEye.position.copy(now);
         lampEye.far = lamp.distance;
         lampEye.updateProjectionMatrix();

@@ -200,8 +200,8 @@ export const PICTURE = {
   eyesTime: 1.2, // seconds to get used to most of a change
   figures: 1, // the light that only fighters get, in the dark
   glow: 1, // around what is bright
-  contact: 1.5, // how dark it gets in corners and where things meet, out of the light of the sun and the lamps: 1 is as it would be
-  contactSize: 1, // metres, how far that reaches
+  contact: 1, // how dark it gets in corners and where things meet, out of the light of the sun and the lamps: 1 is as in Cycles
+  contactSize: 0.4, // metres, how far that reaches: larger corners are dark already in the bounced light
   lowHaze: 0.006, // the part of the light a metre of air takes at the bottom, in the undercroft
   lowHazeHeight: 2.5, // metres up, by which there is about a third of it left
   shafts: 9, // how much brighter the haze is in the sun

@@ -15,9 +15,9 @@ const SURFACE = `
   ${PLACE}
   varying vec2 vUv;
   vec2 onPixel(ivec2 place) {
-    return (vec2(place * 2) + 0.5) / vec2(textureSize(solidMap, 0));
+    return (vec2(place * 2) + 0.5) / vec2(textureSize(aheadMap, 0));
   }
-  vec3 surface(vec2 uv) { return placeAt(uv, textureLod(solidMap, uv, 0.0).w); }`;
+  vec3 surface(vec2 uv) { return placeAt(uv, textureLod(aheadMap, uv, 0.0).r); }`;
 
 // From the colours of the screen back to light: `ACESFilmicToneMapping` of three.js, the other way round.
 const UNTONE = `
@@ -31,7 +31,7 @@ const UNTONE = `
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-/** Which way each triangle faces, for the camera, and how many metres ahead it is, below 0 for a figure. */
+/** Which way each triangle faces, for the camera, and how many metres ahead it is: `PLACE`. */
 function makePaint(): MeshBasicMaterial {
   const paint = new MeshBasicMaterial();
   paint.onBeforeCompile = (shader) => {
@@ -39,11 +39,12 @@ function makePaint(): MeshBasicMaterial {
       .replace('#include <common>', '#include <common>\nattribute float still;\nvarying float vStill;\nvarying vec3 vAt, vFacing;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvStill = still;\nvAt = mvPosition.xyz;\nvFacing = normalMatrix * normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vStill;\nvarying vec3 vAt, vFacing;')
-      .replace('#include <opaque_fragment>', `vec4 facing = vec4(normalize(cross(dFdx(vAt), dFdy(vAt))), vStill > 0.5 ? -vAt.z : vAt.z);
+      .replace('#include <common>', '#include <common>\nvarying float vStill;\nvarying vec3 vAt, vFacing;\nlayout(location = 1) out highp vec4 ahead;')
+      .replace('#include <opaque_fragment>', `vec3 facing = normalize(cross(dFdx(vAt), dFdy(vAt)));
         // That trembles a little on a large wall, which knows better itself where it is flat.
-        if (vStill > 0.5 && dot(facing.xyz, normalize(vFacing)) > 0.9995) facing.xyz = normalize(vFacing);
-        gl_FragColor = facing;`);
+        if (vStill > 0.5 && dot(facing, normalize(vFacing)) > 0.9995) facing = normalize(vFacing);
+        gl_FragColor = vec4(facing, 1.0);
+        ahead = vec4(vStill > 0.5 ? -vAt.z : vAt.z);`);
   };
   return paint;
 }
@@ -53,7 +54,7 @@ function makePaint(): MeshBasicMaterial {
  * floor mirrors. Every standard material reads the result: see `shelter`.
  */
 export class Picture {
-  private solid = new WebGLRenderTarget(1, 1, { type: FloatType, minFilter: NearestFilter, magFilter: NearestFilter });
+  private solid = new WebGLRenderTarget(1, 1, { type: HalfFloatType, count: 2, minFilter: NearestFilter, magFilter: NearestFilter });
   private raw = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, count: 2 });
   private smooth = this.raw.clone();
   private paint = new Painter(makePaint);
@@ -153,7 +154,7 @@ export class Picture {
         // All 25 values lie in any five by five places, which is what the filter after this pass takes in: nothing of the noise is left.
         ivec2 tile = ivec2(at_.x + at_.y * 2, at_.x * 2 + at_.y) % 5;
         float noise = (float(tile.x * 5 + tile.y) + 0.5) / 25.0;
-        if (p.z > -120.0) mirrored = mirror(p, texelFetch(solidMap, at_ * 2, 0).xyz, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
+        if (p.z > -120.0) mirrored = mirror(p, texelFetch(facingMap, at_ * 2, 0).xyz, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
 
         vec3 way = mat3(toWorld) * p, from = toWorld[3].xyz;
         float range = min(length(way), 45.0);
@@ -185,7 +186,7 @@ export class Picture {
       ${PLACE}
       out vec4 result;
       void main() {
-        result = texelFetch(solidMap, min(ivec2(gl_FragCoord.xy) * 4 + 2, textureSize(solidMap, 0) - 1), 0).wwww;
+        result = texelFetch(aheadMap, min(ivec2(gl_FragCoord.xy) * 4 + 2, textureSize(aheadMap, 0) - 1), 0);
       }`,
   }));
   private rawAround = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
@@ -205,11 +206,11 @@ export class Picture {
       uniform float size;
       out vec4 result;
       void main() {
-        ivec2 at = ivec2(gl_FragCoord.xy), screen = textureSize(solidMap, 0), tile = ivec2(at.x + at.y * 2, at.x * 2 + at.y) % 5;
+        ivec2 at = ivec2(gl_FragCoord.xy), screen = textureSize(aheadMap, 0), tile = ivec2(at.x + at.y * 2, at.x * 2 + at.y) % 5;
         result = vec4(1.0, -1e4, 1.0, 1.0);
-        vec4 faces = texelFetch(solidMap, at, 0);
-        if (faces.w == 0.0) return;
-        vec3 p = placeAt(at, faces.w), n = faces.xyz, v = normalize(-p);
+        float ahead = texelFetch(aheadMap, at, 0).r;
+        if (ahead == 0.0) return;
+        vec3 p = placeAt(at, ahead), n = texelFetch(facingMap, at, 0).xyz, v = normalize(-p);
         p *= 0.9995; // or a flat wall would see itself
         float turn = (float(tile.x * 5 + tile.y) + 0.5) / 25.0, along = (float(tile.y * 5 + tile.x) + 0.5) / 25.0;
         float reach = min(size * float(screen.y) * 0.5 / (fromClip[1][1] * -p.z), float(screen.y) * 0.4), open = 0.0, close = 0.0, all_ = 0.0;
@@ -225,7 +226,7 @@ export class Picture {
             ivec2 there = at + ivec2(round(way * float(side) * aside));
             if (any(lessThan(there, ivec2(0))) || any(greaterThanEqual(there, screen))) break;
             float seen;
-            if (aside < 24.0) seen = texelFetch(solidMap, there, 0).w;
+            if (aside < 24.0) seen = texelFetch(aheadMap, there, 0).r;
             else {
               seen = texelFetch(sparse, there / 4, 0).r;
               there = min(there / 4 * 4 + 2, screen - 1);
@@ -241,7 +242,7 @@ export class Picture {
             if (part.y == part.x) continue;
             uint covers = (part.y - part.x == 32u ? ~0u : (1u << (part.y - part.x)) - 1u) << part.x;
             hidden |= covers;
-            if (far < CLOSE && (figure || faces.w < 0.0)) touching |= covers;
+            if (far < CLOSE && (figure || ahead < 0.0)) touching |= covers;
           }
           for (int i = 0; i < 32; i++) {
             float a = ((float(i) + 0.5) / 32.0 - 0.5) * PI, counts = long_ * cos(a) * abs(sin(a + lean));
@@ -276,7 +277,7 @@ export class Picture {
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(raw, 0) - 1;
         vec2 wide = vec2(fromClip[0][0], fromClip[1][1]) * 2.0 / vec2(last + 1), middle = vec2(last + 1) * 0.5;
-        vec3 n = texelFetch(solidMap, at, 0).xyz;
+        vec3 n = texelFetch(facingMap, at, 0).xyz;
         float z = texelFetch(raw, at, 0).y, all_ = 0.0;
         vec2 sum = vec2(0.0);
         vec3 p = vec3((vec2(at) + 0.5 - middle) * wide * -z, z);
@@ -382,6 +383,10 @@ export class Picture {
       }`,
   }));
 
+  constructor() {
+    Object.assign(this.solid.textures[1], { format: RedFormat, type: FloatType }); // half floats are too rough for metres
+  }
+
   /** Draws how far everything solid is and which way it faces, for `SCREEN`. */
   look(renderer: WebGLRenderer, solids: Mesh[], camera: PerspectiveCamera): void {
     const { x: width, y: height } = renderer.getDrawingBufferSize(new Vector2());
@@ -397,15 +402,12 @@ export class Picture {
       this.screen.image = { width, height };
       this.screen.needsUpdate = true;
     }
-    SCREEN.solidMap.value = this.solid.texture;
+    [SCREEN.facingMap.value, SCREEN.aheadMap.value] = this.solid.textures;
     SCREEN.fromClip.value.copy(camera.projectionMatrixInverse);
     SCREEN.toWorld.value.copy(camera.matrixWorld);
 
-    const alpha = renderer.getClearAlpha();
     renderer.setRenderTarget(this.solid);
-    renderer.setClearAlpha(0); // there is nothing
     renderer.clear();
-    renderer.setClearAlpha(alpha);
     renderer.autoClear = false;
     this.paint.draw(renderer, solids, camera);
     // The depth of the screen itself too: the shadows cost too much to work them out for walls behind walls.

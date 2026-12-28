@@ -367,21 +367,23 @@ export const edges = (cell: number, reach_: number) => /* glsl */ `
  * tenth of a millimetre wrong at 12 m and more with the square of that, and then a wall beside a lamp shadows itself in rows of dots.
  */
 export const PLACE = /* glsl */ `
-  uniform highp sampler2D solidMap; // which way a pixel faces, and how many metres ahead it is: below 0 a fighter, 0 nothing
+  uniform highp sampler2D facingMap; // which way a pixel faces
+  uniform highp sampler2D aheadMap; // how many metres ahead it is: below 0 a fighter, 0 nothing
   uniform mat4 fromClip, toWorld;
   vec3 placeAt(vec2 uv, float ahead) {
     ahead = ahead == 0.0 ? 2000.0 : abs(ahead);
     return vec3((uv * 2.0 - 1.0) * vec2(fromClip[0][0], fromClip[1][1]) * ahead, -ahead);
   }
-  vec3 placeAt(ivec2 at, float ahead) { return placeAt((vec2(at) + 0.5) / vec2(textureSize(solidMap, 0)), ahead); }
+  vec3 placeAt(ivec2 at, float ahead) { return placeAt((vec2(at) + 0.5) / vec2(textureSize(aheadMap, 0)), ahead); }
   // The least an edge is softened over, or it would show steps: in metres, as wide as a pixel looks at this distance.
   float pixelAt(vec3 p) {
-    return -p.z * 1.5 * fromClip[1][1] / float(textureSize(solidMap, 0).y);
+    return -p.z * 1.5 * fromClip[1][1] / float(textureSize(aheadMap, 0).y);
   }`;
 
 /** What `PLACE` reads, one for all. */
 export const SCREEN = {
-  solidMap: { value: null as Texture | null },
+  facingMap: { value: null as Texture | null },
+  aheadMap: { value: null as Texture | null },
   fromClip: { value: new Matrix4() },
   toWorld: { value: new Matrix4() },
 };

@@ -1,5 +1,5 @@
 import {
-  BackSide, BoxGeometry, CustomBlending, GLSL3, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, SkinnedMesh, SrcAlphaFactor, SrcColorFactor, Vector3, Vector4, ZeroFactor, Camera, Frustum, Sphere,
+  BoxGeometry, CustomBlending, FrontSide, GLSL3, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, SkinnedMesh, SrcAlphaFactor, SrcColorFactor, Vector3, Vector4, ZeroFactor, Camera, Frustum, Sphere,
   type Object3D, type PointLight, type Texture, type WebGLRenderer,
 } from 'three';
 import { SHADOWS } from '../config.ts';
@@ -89,7 +89,7 @@ const VERTEX = /* glsl */ `
     float z = end ? reaches[tile] : shape.y;
     float wide = sun ? shape.x + light.w * (z - shape.y) : (shape.x + light.w / shape.y) * z;
     gl_Position = toScreen * vec4(transpose(mat3(turns[tile])) * (vec3(position.xy * 2.0 * wide, z) - turns[tile][3].xyz), 1.0);
-    gl_Position.z = min(gl_Position.z, gl_Position.w); // or its far side is cut off behind the farthest thing the camera sees
+    gl_Position.z = 0.0; // or it is cut off where it reaches past the camera or the farthest thing it sees
   }`;
 
 const place = new Vector3();
@@ -147,7 +147,7 @@ export class Figures {
   private tiles = new Map<string, Tile>();
   private shade = new ShaderMaterial({
     glslVersion: GLSL3,
-    side: BackSide,
+    side: FrontSide, // `turns` mirror, so these are the far sides: one of them is there also for a camera inside
     depthTest: false,
     depthWrite: false,
     transparent: true,

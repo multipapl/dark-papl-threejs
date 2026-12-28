@@ -58,13 +58,14 @@ export class Patches {
   }
 }
 
-/** An array of textures with a frame buffer for each layer and each smaller size of it, or for all layers `together`: three.js cannot draw into those. */
+/** An array of textures with a frame buffer for each layer and each smaller size of it, or for all layers `together`, with a depth of their own: three.js cannot draw into those. */
 export class Layers {
   readonly texture: ExternalTexture;
   readonly side: number;
   readonly height: number;
   private frame = new WebGLRenderTarget(1, 1); // stands for any of them: only its viewport counts
   private buffers: WebGLFramebuffer[];
+  private depth: WebGLRenderbuffer | null = null;
   private sizes: number;
   private renderer: WebGLRenderer;
 
@@ -90,6 +91,10 @@ export class Layers {
         const all = Array.from({ length: count }, (_, layer) => first + layer);
         all.forEach((to, layer) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, to, texture, 0, layer));
         gl.drawBuffers(all);
+        this.depth = gl.createRenderbuffer()!;
+        gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, side, height);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
       }
       return buffer;
     });
@@ -118,6 +123,7 @@ export class Layers {
   dispose(): void {
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     gl.deleteTexture(this.texture.sourceTexture as WebGLTexture);
+    gl.deleteRenderbuffer(this.depth);
     this.buffers.forEach((buffer) => gl.deleteFramebuffer(buffer));
   }
 }

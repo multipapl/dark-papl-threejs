@@ -302,7 +302,8 @@ just as large as they are, drawn in every frame, with a texel finer than a pixel
 as long as it fits in, or the edge would tremble. What they leave open is multiplied into what the level leaves open, so a fighter throws a
 shadow also in the soft edge of a wall's. A door or a lift on its way counts as a fighter, and as a still part again when it stands.
 An edge is worked out from how large the light is (`SHADOWS` in `config.ts`, `userData.size` of a lamp) and how far the thing is, without noise.
-All lights are worked out once for every pixel of the screen (first every fourth, then every second: what agrees there is not looked at again), so
+All lights are worked out once for every pixel of the screen (first every fourth, then every second: what agrees there is not looked at again, and a shader
+without the long loop goes over the easy places first), so
 a material needs one texture for all shadows, whatever the number of lamps. Known limit: a map knows only what is nearest to the light, so
 where the soft edges of two walls cross there can be a small lit wedge. `src/world/shadow-maps.ts` has what both files share.
 The last channel of the same texture is the light from all around (`around` in `picture.ts`): how much of it gets into corners, under things, between an arm and

@@ -1,5 +1,5 @@
 import {
-  CustomBlending, DepthTexture, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, OneFactor, OneMinusDstColorFactor, ShaderMaterial, SrcAlphaFactor, SrcColorFactor, Vector2, Vector3, WebGLRenderTarget, ZeroFactor,
+  CustomBlending, DepthTexture, FramebufferTexture, GLSL3, HalfFloatType, LinearMipmapLinearFilter, MathUtils, Matrix4, MeshBasicMaterial, NearestFilter, FloatType, RedFormat, OneFactor, OneMinusDstColorFactor, ShaderMaterial, SrcAlphaFactor, SrcColorFactor, Vector2, Vector3, WebGLRenderTarget, ZeroFactor,
   type DirectionalLight, type Mesh, type PerspectiveCamera, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -179,12 +179,28 @@ export class Picture {
   // How much light from all around gets to a place. Along two lines through every pixel, turned a little from one to the next, all that rises above the
   // surface takes away the part of the sky it covers. What is thin takes away no more than itself: light gets by behind a leg. What is within
   // `CLOSE` of a fighter counts again by itself: a foot has to stand on the floor for the eye. Between walls that would be a drawn black line.
+  // What lies farther aside is read from `sparse`, every fourth pixel each way: the card keeps that at hand, all of the picture it does not.
+  private sparse = new WebGLRenderTarget(1, 1, { format: RedFormat, type: FloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
+  private thin = new FullScreenQuad(new ShaderMaterial({
+    glslVersion: GLSL3,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: SCREEN,
+    vertexShader: VERTEX,
+    fragmentShader: `
+      ${PLACE}
+      out vec4 result;
+      void main() {
+        ivec2 at = min(ivec2(gl_FragCoord.xy) * 4 + 2, textureSize(depthMap, 0) - 1);
+        result = vec4(texelFetch(depthMap, at, 0).r * (texelFetch(facingMap, at, 0).w > 0.5 ? -1.0 : 1.0)); // below 0 is a fighter
+      }`,
+  }));
   private rawAround = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
   private look_ = new FullScreenQuad(new ShaderMaterial({
     glslVersion: GLSL3,
     depthTest: false,
     depthWrite: false,
-    uniforms: { ...SCREEN, size: { value: 1 } },
+    uniforms: { ...SCREEN, sparse: { value: this.sparse.texture }, size: { value: 1 } },
     vertexShader: VERTEX,
     fragmentShader: `
       ${PLACE}
@@ -192,6 +208,7 @@ export class Picture {
       #define STEPS 6
       #define CLOSE 0.2
       #define PI 3.14159265
+      uniform highp sampler2D sparse;
       uniform float size;
       out vec4 result;
       void main() {
@@ -212,12 +229,23 @@ export class Picture {
           uint hidden = 0u, touching = 0u; // 32 parts of the half circle over the surface
           for (int side = -1; side <= 1; side += 2) for (int i = 0; i < STEPS; i++) {
             float t = (float(i) + along) / float(STEPS);
-            ivec2 there = at + ivec2(round(way * float(side) * max(t * t * reach, float(i) + 1.0)));
+            float aside = max(t * t * reach, float(i) + 1.0);
+            ivec2 there = at + ivec2(round(way * float(side) * aside));
             if (any(lessThan(there, ivec2(0))) || any(greaterThanEqual(there, screen))) break;
-            vec3 to = placeAt(there, texelFetch(depthMap, there, 0).r) - p;
+            float seen, figure;
+            if (aside < 24.0) {
+              seen = texelFetch(depthMap, there, 0).r;
+              figure = texelFetch(facingMap, there, 0).w;
+            } else {
+              seen = texelFetch(sparse, there / 4, 0).r;
+              figure = step(seen, 0.0);
+              seen = abs(seen);
+              there = min(there / 4 * 4 + 2, screen - 1);
+            }
+            vec3 to = placeAt(there, seen) - p;
             float far = length(to);
             if (far > size) continue;
-            float figure = texelFetch(facingMap, there, 0).w, thick = mix(0.5, 0.15, figure);
+            float thick = mix(0.5, 0.15, figure);
             vec2 from = acos(clamp(vec2(dot(to / far, v), dot(normalize(to - v * thick), v)), -1.0, 1.0));
             from = clamp((float(side) * from - lean) / PI + 0.5, 0.0, 1.0);
             uvec2 part = uvec2(vec2(min(from.x, from.y), max(from.x, from.y)) * 32.0 + 0.5);
@@ -372,6 +400,7 @@ export class Picture {
       const [across, up] = [Math.ceil(width / 2), Math.ceil(height / 2)];
       this.solid.setSize(width, height);
       this.rawAround.setSize(width, height);
+      this.sparse.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
       for (const target of [this.raw, this.smooth]) target.setSize(across, up);
       this.before.setSize(across >> 1, up >> 1);
       for (const target of [this.bright, this.blurred]) target.setSize(across >> 2, up >> 2);
@@ -399,6 +428,8 @@ export class Picture {
   around(renderer: WebGLRenderer): FullScreenQuad {
     (this.look_.material as ShaderMaterial).uniforms.size.value = PICTURE.contactSize;
     (this.around_.material as ShaderMaterial).uniforms.strength.value = PICTURE.contact;
+    renderer.setRenderTarget(this.sparse);
+    this.thin.render(renderer);
     renderer.setRenderTarget(this.rawAround);
     this.look_.render(renderer);
     return this.around_;

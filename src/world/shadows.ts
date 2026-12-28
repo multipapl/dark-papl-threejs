@@ -145,6 +145,9 @@ const LIGHTS = /* glsl */ `
       else todo |= 1u << i;
     }
 
+    #ifdef QUICK
+      if (todo != 0u) discard;
+    #else
     // One loop for all of them: the card works on many places at once, and so none waits for the slowest at every light.
     bool sun = false, fresh = true;
     int slot = 0, face = 0, level = 0, first = 0;
@@ -184,6 +187,7 @@ const LIGHTS = /* glsl */ `
       fresh = look(s, sun ? sunLevels[level].w : 1.0, first, level, hidden, covered, limit);
       if (fresh) put(slot, 1.0 - max(hidden, covered));
     }
+    #endif
   }
 `;
 
@@ -192,14 +196,16 @@ const BITS = 'uvec4(0u, 8u, 16u, 24u)';
 /**
  * Works it out for the screen, in three turns: first for every fourth pixel each way, then for every second, then for all. A light that is
  * the same in the four places around, on the same flat surface, is so between them too: only the edges are looked at pixel by pixel.
+ * That loop costs the card much even where there is nothing to do in it. So a `quick` shader without it goes first, over all that is easy,
+ * and lies in front of the other one.
  */
-const makeShade = (step: 4 | 2 | 1) => new ShaderMaterial({
+const makeShade = (step: 4 | 2 | 1, quick = false) => new ShaderMaterial({
   glslVersion: GLSL3,
-  depthTest: false,
-  depthWrite: false,
+  defines: quick ? { QUICK: '' } : {},
+  depthWrite: quick,
   blending: NoBlending,
   uniforms: { ...SHADOW_MAPS, ...SCREEN, roughMap: { value: null } },
-  vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  vertexShader: `void main() { gl_Position = vec4(position.xy, ${quick ? '0.0' : '0.5'}, 1.0); }`,
   fragmentShader: /* glsl */ `
     ${LIGHTS}
     ${PLACE}
@@ -332,8 +338,8 @@ export class Shadows {
   private cellsOf = makeCells(CELL);
   private patches = new Patches();
   private figures: Figures;
-  private shades = ([4, 2, 1] as const).map((step) => ({ step, quad: new FullScreenQuad(makeShade(step)) }));
-  private roughs = [4, 2].map(() => new WebGLRenderTarget(1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, internalFormat: 'RGBA32UI', depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter }));
+  private shades = ([4, 2, 1] as const).map((step) => ({ step, quads: (step === 4 ? [false] : [true, false]).map((quick) => new FullScreenQuad(makeShade(step, quick))) }));
+  private roughs = [4, 2].map((step) => new WebGLRenderTarget(1, 1, { format: RGBAIntegerFormat, type: UnsignedIntType, internalFormat: 'RGBA32UI', depthBuffer: step === 2, minFilter: NearestFilter, magFilter: NearestFilter }));
   private open?: Layers; // `OPEN`
   private painter = new Painter(paintDepth);
   private sunEye = new OrthographicCamera();
@@ -393,15 +399,18 @@ export class Shadows {
       this.open = new Layers(renderer, renderer.getContext().RGBA8, width, 4, { height, together: true });
       OPEN.openMap.value = this.open.texture;
     }
-    this.shades.forEach(({ step, quad }, i) => {
+    this.shades.forEach(({ step, quads }, i) => {
       const last = this.roughs[i - 1];
-      if (last) (quad.material as ShaderMaterial).uniforms.roughMap.value = last.texture;
       if (step === 1) this.open!.aim();
       else {
         this.roughs[i].setSize(Math.ceil(width / step), Math.ceil(height / step)); // does nothing when it is that size
         renderer.setRenderTarget(this.roughs[i]);
       }
-      quad.render(renderer);
+      if (last) renderer.clear(false, true, false);
+      for (const quad of quads) {
+        if (last) (quad.material as ShaderMaterial).uniforms.roughMap.value = last.texture;
+        quad.render(renderer);
+      }
     });
   }
 

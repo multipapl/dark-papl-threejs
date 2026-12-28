@@ -57,7 +57,7 @@ English, only what explains something to the owner (how to try a card) is in Ukr
 - Every step of work on the look is kept in pictures, for a recap later: `tools/steps.mjs` adds a column to `Light against Cycles.canvas`
   (Cycles on the left, then each step to the right, a view is a row). It is the only board of the light: no separate before and after. Never delete pictures from `docs/images/<look>/steps/`.
 - The owner likes the board neat and does not want to do it by hand: after they moved cards run `node tools/board.mjs` (colours by
-  column, even gaps), and turn the how-to-try of a card in Done into a line about how it ended.
+  column, even gaps; Done is wide and lies in rows: fight, world, effects, interface, each grows to the right), and turn the how-to-try of a card in Done into a line about how it ended.
 - A card is a few lines. What needs more gets a file, shown on the board as a file card.
 - Delete nothing: what is old goes to a second board, `Archive.canvas`. No dates, priorities, tags or estimates.
 

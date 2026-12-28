@@ -111,3 +111,19 @@ test('leaving the game while resting brings the player back by that beacon, heal
   assert.equal(player.health, FIGHTERS.player.health);
   assert.equal(player.supplies.tonic, FIGHTERS.player.tonics);
 });
+
+test('a shard stopped by a shield is heard there, not at the one who threw it', async () => {
+  const { game, progress, wait, press } = await start();
+  progress.supplies.shard = 1;
+  progress.activeItem = 'shard';
+  const dummy = game.enemies[0].fighter;
+  dummy.receive = () => 'blocked';
+  game.target = dummy;
+  const heard: number[] = [];
+  game.onSound = (event) => event.kind === 'hit' && heard.push(event.at.distanceTo(dummy.character.position));
+  wait(0.1);
+  press('item');
+  wait(THROW.duration + 0.6);
+  assert.equal(heard.length, 1);
+  assert.ok(heard[0] < 2, `${heard[0]} m away`);
+});

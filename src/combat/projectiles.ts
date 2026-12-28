@@ -44,9 +44,9 @@ export class Projectiles {
     this.list.push({ owner, mesh, position: from, previous: from.clone(), velocity: direction.multiplyScalar(SHARD.speed), age: 0 });
   }
 
-  /** Moves everything and reports hits on the given targets. */
-  step(dt: number, targetsOf: (owner: Fighter) => Fighter[]): HitResult[] {
-    const results: HitResult[] = [];
+  /** Moves everything and reports hits on the given targets, and where they were. */
+  step(dt: number, targetsOf: (owner: Fighter) => Fighter[]): { result: HitResult; at: Vector3 }[] {
+    const hits: { result: HitResult; at: Vector3 }[] = [];
     this.list = this.list.filter((item) => {
       item.age += dt;
       item.previous.copy(item.position);
@@ -61,14 +61,14 @@ export class Projectiles {
         if (!target.alive || !near) continue;
         const result = target.receive(item.owner, SHARD.damage * item.owner.stats.damage, SHARD.poise, 1, item.position);
         if (result === 'missed') continue; // rolled through it
-        results.push(result);
+        hits.push({ result, at: item.position });
         done = true;
         break;
       }
       if (done) this.scene.remove(item.mesh);
       return !done;
     });
-    return results;
+    return hits;
   }
 
   render(alpha: number): void {

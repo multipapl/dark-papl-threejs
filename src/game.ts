@@ -221,7 +221,7 @@ export class Game {
       this.onSound?.({ kind: 'throw', at: enemy.character.position });
     }
     const hits = this.projectiles.step(dt, (owner) => (owner === this.player ? enemies : [this.player]));
-    hits.forEach((hit) => this.react(hit, this.fighters.find((f) => f.sinceHit === 0)?.character.position ?? this.player.character.position));
+    for (const { result, at } of hits) this.react(result, at);
 
     for (const { contact } of this.fighters.filter((fighter) => fighter.stabbed)) this.react('critical', contact);
 

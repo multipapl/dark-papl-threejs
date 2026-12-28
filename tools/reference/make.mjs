@@ -68,7 +68,13 @@ while (!page) {
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((done) => (socket.onopen = done));
 const waiting = new Map();
-socket.onmessage = ({ data }) => { const message = JSON.parse(data); waiting.get(message.id)?.(message.result); };
+const broken = []; // shaders: the game goes on without them, only the picture is wrong
+socket.onmessage = ({ data }) => {
+  const message = JSON.parse(data);
+  waiting.get(message.id)?.(message.result);
+  const said = message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error' ? message.params.args.map(({ value, description }) => value ?? description).join(' ') : '';
+  if (said.includes('Shader Error')) broken.push(said);
+};
 let calls = 0;
 const send = (method, params = {}) => new Promise((done) => { waiting.set(++calls, done); socket.send(JSON.stringify({ id: calls, method, params })); });
 const run = async (expression) => {
@@ -78,6 +84,7 @@ const run = async (expression) => {
 };
 
 try {
+  await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 2560, height: 1440, deviceScaleFactor: 1.5, mobile: false }); // the owner's screen
   while (!(await fetch(game).catch(() => undefined))) await sleep(200);
   await send('Page.navigate', { url: game });
@@ -107,6 +114,7 @@ try {
     console.log(name);
   }
   writeFileSync(CAMERAS, JSON.stringify(cameras));
+  if (broken.length) throw new Error(`${broken.length} shaders do not compile\n${broken.join('\n')}`);
 } catch (error) {
   console.error(error);
   await stop(1);

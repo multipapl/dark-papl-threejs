@@ -28,9 +28,6 @@ export function arc(parent: HTMLElement) {
   </svg>`;
 }
 
-// These have a close-up for small places, made by tools/make_icons.py.
-const CLOSE_UPS = ['sword', 'axe', 'glaive'];
-
 /** A picture from public/assets/ui. Without the file (it is not in git) the name stands in its place. */
 export function createIcon(parent: HTMLElement, className = ''): (id: string | undefined, name?: string) => void {
   const box = element(parent, { className: `icon ${className}` });
@@ -46,8 +43,7 @@ export function createIcon(parent: HTMLElement, className = ''): (id: string | u
   const setSource = onChange<string | undefined>((id) => {
     show(id !== undefined);
     if (!id) return;
-    const file = className !== 'big' && CLOSE_UPS.includes(id) ? `${id}-small` : id;
-    picture.src = `${import.meta.env?.BASE_URL ?? '/'}assets/ui/${file}.webp`;
+    picture.src = `${import.meta.env?.BASE_URL ?? '/'}assets/ui/${id}.webp`;
   });
   const setName = onChange<string>((text) => (label.textContent = text));
   return (id, name = '') => {

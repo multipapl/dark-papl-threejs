@@ -1,14 +1,13 @@
-"""Render the HUD icons into public/assets/ui: sh tools/make-icons.sh
+"""Step 1 of the icons, see make-icons.sh: every item posed like a product photograph, into assets-src/ui/icons/pose.
 
-Weapons and the shield are their real models, appended from their .blend files, which are never saved. The flask,
-the shard and the motes sign are made here. One camera direction and one light for all.
+Weapons and the shield are their real models, appended from their .blend files, which are never saved. The flask and the
+shard are made here. These renders only give shape, pose and light: the pictures of the game are painted over them.
 """
 import bpy, bmesh, math, os, sys
 from mathutils import Matrix, Vector
 
 project = sys.argv[sys.argv.index('--') + 1]
-OUT = f'{project}/public/assets/ui'
-SIZE = 256
+OUT = f'{project}/assets-src/ui/icons/pose'
 
 def material(colour, roughness, metallic=0.0, glow=0.0):
     m = bpy.data.materials.new('m'); m.use_nodes = True; s = m.node_tree.nodes['Principled BSDF']
@@ -64,14 +63,6 @@ def shard():
     o.data.transform(Matrix.Rotation(math.radians(35), 4, 'Z'))   # or one edge splits it in half
     return [o]
 
-def motes():
-    """The ring of light that a remnant is, seen from the front."""
-    bpy.ops.mesh.primitive_torus_add(major_radius=.38, minor_radius=.07, major_segments=64, rotation=(0, math.pi / 2, 0))
-    ring = bpy.context.object; ring.data.materials.append(material((.55, .2, .04), .5, 0, 1.0))
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=.11)
-    core = bpy.context.object; core.data.materials.append(material((.8, .38, .1), .5, 0, 1.0))
-    return [ring, core]
-
 def weapon(name):
     with bpy.data.libraries.load(f'{project}/assets-src/weapons/{name}/{name}.blend') as (source, target):
         target.objects = source.objects
@@ -81,58 +72,34 @@ def weapon(name):
             bpy.context.scene.collection.objects.link(o); found.append(o)
     return found
 
-def sun(rotation, strength, colour):
-    light = bpy.data.lights.new('sun', 'SUN'); light.energy = strength; light.color = colour; light.angle = math.radians(20)
-    o = bpy.data.objects.new('sun', light); bpy.context.scene.collection.objects.link(o)
-    o.rotation_euler = Vector(rotation).normalized().to_track_quat('Z', 'Y').to_euler()
-
-# A long weapon is a thin stick in a small place, so it has a second picture there: the end that tells it apart, the
-# rest running out of the frame. Metres along the weapon, from its top (positive) or from its bottom (negative).
-CLOSE = {'sword': -.45, 'axe': .3, 'glaive': .84}
-
-def render(name, make, tilt, part=0):
-    """With `part` the camera frames only that end, into <name>-small."""
+# what: turn in the picture, how far the top leans to the camera, turn around its own length, distance of the camera in lengths
+POSES={'sword':(38,-55,20,1.05),'axe':(35,40,18,1.2),'glaive':(14,50,20,.95),'maul':(35,38,30,1.3),'thorn':(38,32,24,1.5),
+       'shield':(-8,14,-40,2.2),'tonic':(14,16,20,2.4),'shard':(42,20,35,1.6)}
+def pose(name, make, tilt, lean, roll, far):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    objects = make()
-    bpy.context.view_layer.update()
-    heights = [(o.matrix_world @ v.co).z for o in objects for v in o.data.vertices]
-    bottom, top = min(heights), max(heights)
-    framed = [o.matrix_world @ v.co for o in objects for v in o.data.vertices]
-    if part: framed = [p for p in framed if (p.z >= top - part if part > 0 else p.z <= bottom - part)]
-    # The camera looks along -X, so a turn around X is a turn in the picture: the point goes up and to the right.
-    turn = Matrix.Rotation(math.radians(-tilt), 4, 'X')
+    scene=bpy.context.scene; objects=make(); bpy.context.view_layer.update()
+    allp=[o.matrix_world @ v.co for o in objects for v in o.data.vertices]
+    mid=sum(((Vector([f(p[i] for p in allp) for i in range(3)])) for f in (min,max)),Vector())/2
+    size=max(max(p[i] for p in allp)-min(p[i] for p in allp) for i in range(3))
+    R=Matrix.Rotation(math.radians(-tilt),4,'X')@Matrix.Rotation(math.radians(lean),4,'Y')@Matrix.Rotation(math.radians(roll),4,'Z')@Matrix.Translation(-mid)
     for o in objects:
-        world = o.matrix_world.copy(); o.parent = None; o.matrix_world = turn @ world
+        w=o.matrix_world.copy(); o.parent=None; o.matrix_world=R@w
     bpy.context.view_layer.update()
-    points = [turn @ p for p in framed]
-    low = Vector([min(p[i] for p in points) for i in range(3)]); high = Vector([max(p[i] for p in points) for i in range(3)])
-    centre = (low + high) / 2
-    camera = bpy.data.cameras.new('camera'); camera.type = 'ORTHO'; camera.ortho_scale = max(high.y - low.y, high.z - low.z) * 1.04
-    o = bpy.data.objects.new('camera', camera); scene.collection.objects.link(o); scene.camera = o
-    o.location = (high.x + 5, centre.y, centre.z); o.rotation_euler = (math.pi / 2, 0, math.pi / 2)
-    sun((.7, -.6, .65), 4.0, (1, .95, .86))    # key: from the upper left
-    sun((.6, .8, -.1), 1.2, (.7, .8, 1))       # cold fill
-    sun((-.5, .3, .8), 6.0 if part else 3.0, (1, .9, .75))      # rim, so dark wood stands out on a dark slot
-    scene.world = bpy.data.worlds.new('world'); scene.world.use_nodes = True
-    back = scene.world.node_tree.nodes['Background']; back.inputs['Color'].default_value = (.5, .48, .45, 1); back.inputs['Strength'].default_value = .8
-    scene.render.engine = 'CYCLES'; scene.cycles.samples = 48
-    preferences = bpy.context.preferences.addons['cycles'].preferences
-    preferences.compute_device_type = 'OPTIX'; preferences.get_devices(); scene.cycles.device = 'GPU'
-    scene.render.film_transparent = True
-    scene.view_settings.view_transform = 'Standard'
-    scene.render.resolution_x = scene.render.resolution_y = SIZE
-    scene.render.image_settings.file_format = 'WEBP'; scene.render.image_settings.color_mode = 'RGBA'; scene.render.image_settings.quality = 92
-    scene.render.filepath = f'{OUT}/{name}{"-small" if part else ""}.webp'
-    bpy.ops.render.render(write_still=True)
-    print('ICON', name)
-
-os.makedirs(OUT, exist_ok=True)
-for name in ('sword', 'axe', 'glaive', 'maul', 'thorn'):
-    render(name, lambda: weapon(name), 45)
-for name, part in CLOSE.items():
-    render(name, lambda: weapon(name), 45, part)
-render('shield', lambda: weapon('shield'), 0)
-render('tonic', tonic, 20)
-render('shard', shard, 45)
-render('motes', motes, 0)
+    d=far*size; ps=[R@p for p in allp]; ys=[p.y/(d-p.x) for p in ps]; zs=[p.z/(d-p.x) for p in ps]
+    E=max(max(ys)-min(ys),max(zs)-min(zs))*1.05
+    c=bpy.data.cameras.new('c'); c.sensor_width=36; c.lens=36/E; c.clip_start=.001
+    c.shift_x=(max(ys)+min(ys))/2/E; c.shift_y=(max(zs)+min(zs))/2/E
+    o=bpy.data.objects.new('c',c); scene.collection.objects.link(o); scene.camera=o; o.location=(d,0,0); o.rotation_euler=(math.pi/2,0,math.pi/2)
+    def area(at,energy,colour,s):
+        l=bpy.data.lights.new('a','AREA'); l.energy=energy*size*size; l.color=colour; l.size=s*size; q=bpy.data.objects.new('a',l); scene.collection.objects.link(q)
+        q.location=Vector(at)*size; q.rotation_euler=Vector(at).to_track_quat('Z','Y').to_euler()
+    area((1.3,-1.6,1.5),55,(1,.93,.82),1.1); area((.8,1.8,-.4),14,(.75,.85,1),1.2); area((-1.2,1.2,1.2),45,(.85,.92,1),.5)
+    scene.world=bpy.data.worlds.new('w'); scene.world.use_nodes=True; b=scene.world.node_tree.nodes['Background']; b.inputs['Color'].default_value=(.4,.42,.45,1); b.inputs['Strength'].default_value=.35
+    scene.render.engine='CYCLES'; scene.cycles.samples=64
+    pr=bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type='OPTIX'; pr.get_devices(); scene.cycles.device='GPU'
+    scene.render.film_transparent=True; scene.view_settings.view_transform='AgX'
+    scene.render.resolution_x=scene.render.resolution_y=700
+    scene.render.image_settings.file_format='PNG'; scene.render.image_settings.color_mode='RGBA'
+    scene.render.filepath=f'{OUT}/{name}.png'; bpy.ops.render.render(write_still=True); print('POSE',name)
+for n,p in POSES.items():
+    pose(n,{'tonic':tonic,'shard':shard}.get(n,lambda:weapon(n)),*p)

@@ -2,8 +2,7 @@ import { Vector3, type PerspectiveCamera } from 'three';
 import type { Fighter } from '../combat/fighter.ts';
 import { CHARACTER } from '../config.ts';
 import type { Game } from '../game.ts';
-import { KINDS } from '../game-menus.ts';
-import { CONSUMABLES, WEAPONS, type WeaponId } from '../items.ts';
+import { CONSUMABLES, WEAPONS } from '../items.ts';
 import { arc, createIcon, element, onChange } from './dom.ts';
 import { createMenuView } from './menu-view.ts';
 
@@ -13,10 +12,15 @@ const PROMPTS = { remnant: 'Recover your motes', pickup: 'Pick up', beacon: 'Res
 
 function createBar(parent: HTMLElement, className: string, perPoint = 0): (value: number, max: number) => void {
   const bar = element(parent, { className: `bar ${className}` });
-  const parts = ['lost', 'fill'].map((name) => element(bar, { className: name, tag: 'i' }));
+  const strip = element(bar, { className: 'strip' });
+  // All three are as long as the bar and slide out of it to the left. The point at the end stands outside of the strip, which is cut to a shape.
+  const parts = [element(strip, { className: 'lost', tag: 'i' }), element(strip, { className: 'fill', tag: 'i' }), element(bar, { className: 'edge', tag: 'i' })];
+  element(parts[1], { className: 'flow', tag: 'b' });
   const setLength = onChange<number>((max) => (bar.style.width = `${max * perPoint}em`));
   const setFill = onChange<number>((part) => {
-    for (const el of parts) el.style.transform = `scaleX(${part})`;
+    for (const el of parts) el.style.transform = `translateX(${(part - 1) * 100}%)`;
+    bar.classList.toggle('low', part < 0.25);
+    bar.classList.toggle('empty', part === 0);
   });
   return (value, max) => {
     if (perPoint) setLength(max);
@@ -96,16 +100,10 @@ export function createHud(game: Game, camera: PerspectiveCamera): () => void {
   });
 
   const message = element(root, { id: 'message' });
-  const art = element(message, { className: 'art' });
-  arc(art);
-  const messageIcon = createIcon(art, 'big');
-  const words = element(message);
-  element(words, { className: 'found', text: 'Found' });
-  const messageText = element(words);
-  const messageKind = element(words, { className: 'kind' });
+  const messageIcon = createIcon(message);
+  const messageText = element(message);
   const writeMessage = onChange<Game['message']>(({ text, icon }) => {
     messageText.textContent = text;
-    messageKind.textContent = KINDS[icon as WeaponId] ?? (icon ? 'Consumable' : '');
     messageIcon(icon);
     message.classList.toggle('pictured', !!icon);
   });

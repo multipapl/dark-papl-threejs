@@ -197,8 +197,9 @@ A live tool, not a settings menu: it holds only what is being tuned right now.
 - `src/characters/`: `Character` (the moving body), `Body` (the animated look), `moves.ts` (which clip plays when),
   `Ragdoll` (the dead), `Mannequin` (boxes, shown when the models are not on the disk).
 - `src/ui/`: the HUD and the drawing of menus, plain HTML and CSS. One thin gold arc around the thing looked at, one bright point on
-  the choice, no frames. Fonts in `public/assets/fonts` (Newsreader, Source Sans 3), system ones without them. Its icons are rendered from the weapon .blend files by
-  `sh tools/make-icons.sh` into `public/assets/ui/`: run it again when a weapon changes.
+  the choice, no frames. Fonts in `public/assets/fonts` (Newsreader, Source Sans 3), system ones without them. Its icons are one set that looks like studio
+  photographs, each thing posed at an angle and never flat to the eye: `sh tools/make-icons.sh` poses the real models in Blender, ComfyUI paints them, the
+  result is cut out into `public/assets/ui/`. What is picked up is told in one small line: most of it is small stuff.
   `loading.ts` is the loading screen (it stands in `index.html`): behind it everything is loaded, compiled and drawn once, also the HUD, and any button starts
   the game and its sound. A tool that opens the game waits for `#loading.ready` and presses a key.
 - `tools/`: scripts that prepare assets. `build-character.sh` puts a body rigged by Tripo (spec `unreal`)

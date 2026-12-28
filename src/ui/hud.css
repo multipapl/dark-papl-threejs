@@ -39,8 +39,9 @@
 .rehearsal #hud > [hidden] { display: block; }
 .rehearsal.moving #hud > :not([hidden]) { animation: fade 200ms infinite alternate; }
 .rehearsal.moving .bar i { animation: shrink 200ms infinite alternate; }
+.rehearsal.moving .bar .fill { filter: brightness(1.5); } /* the pulse of low health */
 @keyframes fade { from { opacity: 0.1; } to { opacity: 1; } }
-@keyframes shrink { to { transform: scaleX(0.4); } }
+@keyframes shrink { to { transform: translateX(-60%); } }
 #loading .arc { inset: auto; place-self: center; width: 29em; height: 29em; animation: turn 12s linear infinite; }
 #loading h1 { font: inherit; font-size: 4em; letter-spacing: 0.08em; margin: 0; }
 #loading p { font-size: 1.4em; margin: 0.6em 0 0; max-width: 15em; color: var(--muted); }
@@ -74,20 +75,43 @@
 }
 .arc::after { left: 77.5%; top: 9.4%; transform: translate(-50%, -50%); }
 .icon { display: grid; place-items: center; min-width: 0; min-height: 0; }
-.icon img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; filter: brightness(1.25) drop-shadow(0 0.15em 0.18em #000); }
+.icon img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; filter: drop-shadow(0 0.12em 0.2em #000); }
 .icon span { font-size: 0.85em; text-align: center; line-height: 1.1; }
 .art .icon { position: absolute; inset: 2%; }
-.icon.big img { filter: brightness(1.18) drop-shadow(0 0 1px #ffc069bb) drop-shadow(0 0.5em 0.65em #000); }
+.icon.big img { filter: drop-shadow(0 0.5em 0.65em #000); }
 
-.bar { position: relative; box-sizing: border-box; background: #141414e0; border: 1px solid #cec1a559; box-shadow: 0 1px 4px #0009; }
-.bar i { position: absolute; inset: 0; transform-origin: left; }
-.bar .lost { background: linear-gradient(90deg, #ad7845, #ebbb68); transition: transform 250ms ease-out 180ms; }
-.health .fill { background: linear-gradient(#e14942, #ce3438 60%, #a52628); }
-.stamina .fill { background: linear-gradient(#579567, #467e56 60%, #346644); }
-#vitals { position: absolute; left: 2em; top: 1.6em; display: grid; gap: 0.55em; justify-items: start; z-index: 2; }
-#vitals .bar { height: 0.55em; max-width: 55vw; }
+/* Health and stamina are cut like a blade, and what is in them flows. The bright point burns where they end. */
+.bar { position: relative; filter: drop-shadow(0 1px 2px #000c); }
+.bar i, .bar .strip { position: absolute; inset: 0; }
+.bar .strip { overflow: hidden; background: linear-gradient(#0b0c0ed9, #1e1d1cd9); clip-path: polygon(0 50%, 0.35em 0, calc(100% - 1.5em) 0, 100% 50%, calc(100% - 1.5em) 100%, 0.35em 100%); }
+.bar .lost { background: linear-gradient(90deg, #3a1a10 40%, #8a4218 85%, #e08a3a); transition: transform 450ms ease-in 220ms; }
+.bar .fill { overflow: hidden; background: linear-gradient(var(--top), var(--deep)); }
+.bar .fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(100% - 3.5em), var(--hot)); opacity: 0.55; }
+.bar .flow { position: absolute; inset: 0 -24em 0 0; background: var(--threads) 0 0 / 24em 100%; opacity: 0.8; animation: flow 14s linear infinite; }
+@keyframes flow { from { transform: translateX(-24em); } }
+.bar .edge::after {
+  content: ''; position: absolute; right: -0.08em; top: 50%; width: 0.16em; height: 0.16em; margin-top: -0.08em; border-radius: 50%;
+  background: var(--point); box-shadow: 0 0 0.35em 0.1em var(--hot), 0 0 0.9em 0.05em var(--hot);
+}
+.bar.empty .edge { opacity: 0; }
+/* Soft threads that go along the bar, light where the noise is high. */
+.health { --top: #8e1f22; --deep: #4a0c10; --hot: #e0532c; --point: #ffd9a8;
+  --threads: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='16'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.014 .16' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .86  0 0 0 0 .24  0 0 0 0 .15  2.6 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='512' height='16' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.stamina { --top: #5c6d5b; --deep: #2c392f; --hot: #93a98a; --point: #e3ead2;
+  --threads: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='16'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .14' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .66  0 0 0 0 .75  0 0 0 0 .6  2.6 0 0 0 -1.2'/%3E%3C/filter%3E%3Crect width='512' height='16' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.stamina .flow { animation-duration: 8s; }
+.stamina .lost { background: linear-gradient(90deg, #34362a 40%, #6d6c50); transition-duration: 300ms; }
+.stamina.low { --top: #7b6a4c; --deep: #42372a; --hot: #c39a5c; }
+#vitals .health.low .fill { animation: pulse 1.1s ease-out infinite; }
+@keyframes pulse { 0% { filter: brightness(1.9); } 100% { filter: brightness(1); } }
+#vitals { position: absolute; left: 2em; top: 1.6em; display: grid; gap: 0.5em; justify-items: start; z-index: 2; }
+#vitals .bar { height: 0.72em; max-width: 55vw; }
+#vitals .stamina { height: 0.46em; }
 .enemy { position: absolute; width: 4em; left: -2em; top: 0; }
-.enemy .bar { height: 0.32em; border-color: #311917; }
+.enemy .bar { height: 0.34em; }
+.enemy .strip { clip-path: polygon(0 50%, 0.2em 0, calc(100% - 0.5em) 0, 100% 50%, calc(100% - 0.5em) 100%, 0.2em 100%); }
+.enemy .fill { --top: #c93a36; --deep: #8c1f22; } /* small and far away, so only its length matters */
+.enemy :is(.flow, .edge, .fill::after) { display: none; }
 #lock {
   position: absolute; top: -0.9em; left: -0.9em; width: 1.8em; height: 1.8em;
   display: grid; place-items: center; border: 1px solid #e6ba7f; box-shadow: 0 0 3px #000, inset 0 0 3px #000; border-radius: 50%;
@@ -119,7 +143,7 @@
 #motes div { font-size: 1.15em; }
 #motes span { position: relative; font-size: 1.6em; padding-left: 1.8em; }
 #motes span::before { left: 0; top: 43%; font-size: 0.6em; }
-#motes span::after, #motes::after, .found::after, .chosen::before {
+#motes span::after, #motes::after, .chosen::before {
   content: ''; background: linear-gradient(90deg, #efb359, transparent); height: 1px;
 }
 #motes span::after { position: absolute; left: 0.18em; top: 51%; width: 1em; }
@@ -136,15 +160,12 @@
 }
 #hud .button { display: grid; place-items: center; width: 1.1em; height: 1.1em; border-radius: 50%; border: 1px solid; font: 1.15em/1 Arial, sans-serif; }
 #hud .key { font: 1em var(--sans); color: var(--muted); }
-#message { bottom: 2.1em; gap: 1.6em; transition-duration: 250ms; }
-#message .art { width: 7.7em; }
-#message .found { color: var(--gold); text-transform: uppercase; letter-spacing: 0.38em; display: flex; align-items: center; gap: 0.7em; }
-.found::after { width: 6em; }
-#message .found + div { font-size: 2.2em; margin-block: 0.05em; }
-#message .kind { font: 1.1em var(--sans); }
-#message:not(.pictured) { bottom: 3em; }
-#message:not(.pictured) :is(.art, .found, .kind) { display: none; }
-#message:not(.pictured) .found + div { font-size: 1.5em; }
+/* Most of what is found is small stuff, so it is told in passing. */
+#message { bottom: 3em; font-size: 1em; transition-duration: 200ms; }
+#message:not(.shown) { transition-duration: 600ms; }
+#message .icon { width: 2.6em; height: 2.6em; }
+#message div:last-child { font-size: 1.3em; }
+#message:not(.pictured) .icon { display: none; }
 
 /* Keep the space around the player clear while the world runs behind the list. */
 #menu {
@@ -239,4 +260,5 @@ body:has(#menu.shown, #fallen.shown) #hint, #hud:has(#fallen.shown) > :not(#fall
   #loading:not(.failed) .arc { animation: breathe 3s ease-in-out infinite; }
   #hud .slot.blink, #fallen.shown .arc::after { animation: none; }
   #hud .bar .lost { transition: none; }
+  #hud .bar :is(.flow, .fill) { animation: none; }
 }

@@ -65,7 +65,7 @@ def tone(light, exposure):
     c = (light * exposure / .6) @ into.T; c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .432951) + .238081); c = np.clip(c @ back.T, 0, 1)
     return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 
-for o in bpy.data.collections['LEVEL'].all_objects:
+for o in list(bpy.data.collections['LEVEL'].all_objects): # a copy, showing one renews the collection
     o.hide_viewport = False; o.hide_set(False)
     if o.type == 'EMPTY': o.instance_type = 'NONE'
     elif inherited(o, 'role') == 'collider': o.hide_render = True

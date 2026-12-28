@@ -1,119 +1,61 @@
-import RAPIER from '@dimforge/rapier3d-compat';
-import { Data3DTexture, DataTexture, LinearFilter, MeshStandardMaterial, RedFormat, Vector3, type Box3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { DataTexture, MathUtils, MeshStandardMaterial, Vector3, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { PICTURE } from '../config.ts';
 import { castOn } from './shadows.ts';
-
-/**
- * For a level without baked light. How much of the sky reaches each place, so rooms and the undercroft are darker than the yard. A volume worked
- * out once from what stands overhead; every standard material takes its ambient light and fog from it.
- * shortcut: the sky is looked for straight up only, so a wall's shadow and a door's light are just a soft edge. Bake the level.
- */
-const CELL = 0.5; // metres, across
-const LAYER = 1; // metres, up
-const SPREAD = 4; // cells to each side: how soft the edge of a roof is
-
-function volume(data: Uint8Array, width: number, height: number, depth: number): Data3DTexture {
-  const texture = new Data3DTexture(data, width, height, depth);
-  texture.format = RedFormat;
-  texture.minFilter = texture.magFilter = LinearFilter;
-  texture.unpackAlignment = 1;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 /** No haze and nothing hidden: for whoever draws the scene without `Picture`. */
 export const CLEAR_AIR = { value: new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) as Texture };
 CLEAR_AIR.value.needsUpdate = true;
 
+/** What every standard material reads, besides its light map and the shadows. */
 export const SKY_COVER = {
-  skyCover: { value: volume(new Uint8Array([255]), 1, 1, 1) }, // open everywhere until a level is measured
-  coverFrom: { value: new Vector3() },
-  coverSize: { value: new Vector3(1, 1, 1) },
-  // Written by `loadBakedLight`.
-  baked: { value: false }, // the level has a light map, and none of what `measureSkyCover` and `BounceLight` measure is used
-  probes: { value: null as Data3DTexture | null }, // the light from +x -x +y -y +z -z and all around, one after another along z
+  // Written by `BounceLight`.
+  probes: { value: null as Texture | null }, // the light that comes to a place in the air, see `PROBES`
   probesFrom: { value: new Vector3() },
   probesCells: { value: new Vector3(1, 1, 1) }, // each of them a metre
   openSky: { value: 1 }, // the blue of the light all around high above everything
-  // Written by `BounceLight`.
-  bounceOn: { value: 0 }, // 0..1, takes the place of the plain light from the sky
-  bounceFloor: { value: 0 }, // the part of that plain light that stays everywhere, so no corner is black
-  bounceMap: { value: null as Texture | null },
-  bounceFrom: { value: new Vector3() },
-  bounceSize: { value: new Vector3(1, 1, 1) },
-  bounceCells: { value: new Vector3(1, 1, 1) },
   // Written by `Picture`.
   air: { ...CLEAR_AIR }, // the light in the haze, and in alpha the open part of the sky
   mirror: { value: null as Texture | null }, // what a smooth floor mirrors, times how sure that is, which is in alpha
   figures: { value: 0 }, // how strong the light is that only fighters get
-  coverDark: { value: 1 }, // the part of the ambient light that reaches a covered place
 };
 
-/** The share of open sky in each cell of one layer, blurred so that it fades in over a doorway. */
-export function openness(top: Float32Array, width: number, depth: number, y: number): Float32Array {
-  const open = Float32Array.from(top, (height) => (height > y + 0.2 ? 0 : 1));
-  const blur = (from: Float32Array, step: number, along: number, lines: number, line: number) => {
-    const to = new Float32Array(from.length);
-    for (let l = 0; l < lines; l++) {
-      for (let i = 0; i < along; i++) {
-        let sum = 0;
-        for (let k = -SPREAD; k <= SPREAD; k++) sum += from[l * line + Math.min(Math.max(i + k, 0), along - 1) * step];
-        to[l * line + i * step] = sum / (2 * SPREAD + 1);
-      }
-    }
-    return to;
-  };
-  return blur(blur(open, 1, width, depth, width), width, depth, width, 1);
-}
+/** What eyes that are used to this much light multiply everything by: 1 under the open sky, `PICTURE.eyes` in the dark and never more, so the dark stays dark. */
+export const usedTo = (light: number) => PICTURE.eyes ** (1 - MathUtils.smoothstep(Math.log2(Math.max(light, 1e-6)), Math.log2(DIM), Math.log2(BRIGHT)));
+const [DIM, BRIGHT] = [0.1, 1];
 
-/** Measures the level. The physics must have made a step, or the rays see nothing. */
-export function measureSkyCover(physics: RAPIER.World, bounds: Box3): void {
-  const size = bounds.getSize(new Vector3());
-  const from = bounds.min.clone().floor();
-  const width = Math.ceil(size.x / CELL) + 2;
-  const depth = Math.ceil(size.z / CELL) + 2;
-  const height = Math.ceil((bounds.max.y - from.y) / LAYER) + 2; // the last layer is above everything
-
-  const top = new Float32Array(width * depth).fill(-Infinity);
-  const above = bounds.max.y + 1;
-  for (let z = 0; z < depth; z++) {
-    for (let x = 0; x < width; x++) {
-      const ray = new RAPIER.Ray({ x: from.x + x * CELL, y: above, z: from.z + z * CELL }, { x: 0, y: -1, z: 0 });
-      const hit = physics.castRay(ray, above - from.y + 1, true);
-      if (hit) top[z * width + x] = above - hit.timeOfImpact;
-    }
-  }
-
-  const data = new Uint8Array(width * height * depth);
-  for (let y = 0; y < height; y++) {
-    const open = openness(top, width, depth, from.y + y * LAYER);
-    for (let z = 0; z < depth; z++) for (let x = 0; x < width; x++) data[x + width * (y + height * z)] = open[z * width + x] * 255;
-  }
-
-  SKY_COVER.skyCover.value.dispose();
-  SKY_COVER.skyCover.value = volume(data, width, height, depth);
-  SKY_COVER.coverFrom.value.set(from.x - CELL / 2, from.y - LAYER / 2, from.z - CELL / 2); // a texel is read at its middle
-  SKY_COVER.coverSize.value.set(width * CELL, height * LAYER, depth * CELL);
-}
-
-/** Light in the air of a baked level. The side is 0 to 5, 6 is their average. */
+/** Light in the air. The side is 0 to 5 for what comes from +x -x +y -y +z -z, 6 is their average. The floors of the air lie side by side, the sides one above another. */
 export const PROBES = `
-  uniform highp sampler3D probes;
+  uniform highp sampler2D probes;
   uniform vec3 probesFrom, probesCells;
   vec3 probeSide(vec3 at, float side) {
     vec3 cell = clamp(at - probesFrom, vec3(0.5), probesCells - 0.5);
-    return textureLod(probes, vec3(cell.xy, cell.z + side * probesCells.z) / vec3(probesCells.xy, probesCells.z * 7.0), 0.0).rgb;
+    float up = cell.y - 0.5, low = min(floor(up), probesCells.y - 2.0);
+    vec2 size = probesCells.xz * vec2(probesCells.y, 7.0), place = cell.xz + vec2(low, side) * probesCells.xz;
+    return mix(textureLod(probes, place / size, 0.0).rgb, textureLod(probes, (place + vec2(probesCells.x, 0.0)) / size, 0.0).rgb, up - low);
   }
   vec3 probeLight(vec3 at, vec3 way) {
     vec3 part = way * way;
     return part.x * probeSide(at, way.x > 0.0 ? 0.0 : 1.0) + part.y * probeSide(at, way.y > 0.0 ? 2.0 : 3.0) + part.z * probeSide(at, way.z > 0.0 ? 4.0 : 5.0);
   }`;
 
+// The texels of the light map are a quarter of a metre wide: read as a smooth curve, or they would show as diamonds.
+const LIGHT_MAP = `
+  #ifdef USE_LIGHTMAP
+    vec3 bouncedAt(vec2 uv) {
+      vec2 size = vec2(textureSize(lightMap, 0)), at = uv * size - 0.5, part = fract(at), corner = at - part;
+      vec2 a = part * part, b = a * part, w0 = (1.0 - part) * (1.0 - part) * (1.0 - part) / 6.0, w1 = (4.0 - 6.0 * a + 3.0 * b) / 6.0, w3 = b / 6.0, w2 = 1.0 - w0 - w1 - w3;
+      vec2 first = w0 + w1, last = w2 + w3, from = (corner - 0.5 + w1 / first) / size, to = (corner + 1.5 + w3 / last) / size;
+      return (textureLod(lightMap, from, 0.0).rgb * first.x + textureLod(lightMap, vec2(to.x, from.y), 0.0).rgb * last.x) * first.y
+        + (textureLod(lightMap, vec2(from.x, to.y), 0.0).rgb * first.x + textureLod(lightMap, to, 0.0).rgb * last.x) * last.y;
+    }
+  #endif`;
+
 // A figure keeps the reflections of the sky, as strong as the light that comes from there. Stone is too rough to show more than that light.
-const BAKED_LIGHT = `
+const LIGHT_AROUND = `
   vec4 seen, aired = airAt(seen);
   vec3 upright = inverseTransformDirection(geometryNormal, viewMatrix), mirrored = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
   #ifdef USE_LIGHTMAP
-    irradiance = texture2D(lightMap, vLightMapUv).rgb;
+    irradiance = bouncedAt(vLightMapUv);
     float smooth_ = 1.0 - smoothstep(0.35, 1.0, material.roughness);
     radiance = seen.rgb * smooth_;
     if (seen.a * smooth_ < 0.99) radiance += min(probeLight(vCovered + upright * 0.6, mirrored), irradiance * 2.5) * RECIPROCAL_PI * (1.0 - seen.a * smooth_); // no more, or in a corner the light from behind the wall gets in
@@ -155,14 +97,8 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
       '#include <common>',
       `#include <common>
       varying vec3 vCovered;
-      uniform highp sampler3D skyCover;
-      uniform vec3 coverFrom;
-      uniform vec3 coverSize;
-      uniform float coverDark;
       uniform float openSky;
       ${PROBES}
-      uniform float bounceOn;
-      uniform float bounceFloor;
       uniform sampler2D air;
       uniform sampler2D mirror;
       uniform float figures, presence;
@@ -177,28 +113,8 @@ export function shelter(shader: WebGLProgramParametersWithUniforms): void {
         return sum;
       }`,
     )
-    // Read a little out of the surface, or a wall would be under its own top.
-    .replace(
-      '#include <lights_fragment_maps>',
-      SKY_COVER.baked.value ? BAKED_LIGHT : `#if NUM_LIGHT_PROBE_GRIDS > 0
-        vec3 bounced = irradiance;
-        irradiance = vec3(0.0);
-      #endif
-      #include <lights_fragment_maps>
-      vec3 outside = vCovered + inverseTransformDirection(geometryNormal, viewMatrix) * 0.6;
-      float underSky = mix(coverDark, 1.0, texture(skyCover, (outside - coverFrom) / coverSize).r);
-      #if NUM_LIGHT_PROBE_GRIDS > 0
-        vec3 least = irradiance * bounceFloor;
-        bounced = sqrt(bounced * bounced + least * least); // the larger of the two, without an edge between them
-        irradiance = probeGrid < 0 ? irradiance * underSky : mix(irradiance * underSky, bounced, bounceOn);
-      #else
-        irradiance *= underSky;
-      #endif
-      radiance *= underSky;
-      vec4 seen, aired = airAt(seen);
-      irradiance *= aired.a;
-      radiance *= aired.a;`,
-    )
+    .replace('#include <lightmap_pars_fragment>', `#include <lightmap_pars_fragment>\n${LIGHT_MAP}`)
+    .replace('#include <lights_fragment_maps>', LIGHT_AROUND)
     .replace(
       '#include <opaque_fragment>',
       `#ifndef USE_LIGHTMAP

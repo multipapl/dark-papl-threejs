@@ -1,104 +1,561 @@
 import {
-  Box3, BufferAttribute, DirectionalLight, FrontSide, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PointLight, Scene, Vector3,
-  type BufferGeometry, type ShaderMaterial, type WebGLRenderer,
+  Color, CustomBlending, DataTexture, DataUtils, FloatType, GLSL3, HalfFloatType, LinearFilter, Mesh, MeshStandardMaterial, NearestFilter, NoBlending, OneMinusSrcAlphaFactor, RGBAFormat, RGBAIntegerFormat, RGIntegerFormat, ShaderMaterial,
+  SrcAlphaFactor, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type DirectionalLight, type IUniform, type Object3D, type PointLight, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
-import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SUN } from '../config.ts';
+import { SKY, SUN } from '../config.ts';
+import { layOut, LEAF, TILE, type Atlas } from './charts.ts';
+import { PATCH, Patches } from './shadows.ts';
 import { SKY_COVER } from './sky-cover.ts';
 
-const SPACING = 2; // metres between probes, with 2.6 the daylight leaks through walls
-const LOWEST = -7; // metres, there is only rock below
-const BUDGET = 6; // milliseconds of a frame
-
-/** The parts of the level that stay where they are, as one mesh that casts all their shadows: one thing to draw and not 150, six times for a fire. */
-export function joinStills(scene: Scene): { geometry: BufferGeometry; bounds: Box3 } {
-  const parts: BufferGeometry[] = [];
-  const bounds = new Box3();
-  scene.updateMatrixWorld();
-  scene.traverseVisible((part) => {
-    if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial) || !part.castShadow) return;
-    const { name, color, lightMap } = part.material;
-    if ((name === 'moving' && !lightMap) || name === 'lamp') return;
-    const geometry: BufferGeometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
-    for (const attribute of Object.keys(geometry.attributes)) if (attribute !== 'position' && attribute !== 'normal') geometry.deleteAttribute(attribute);
-    const stone = color.toArray();
-    geometry.setAttribute('color', new BufferAttribute(Float32Array.from({ length: geometry.attributes.position.count * 3 }, (_, i) => stone[i % 3]), 3));
-    parts.push(geometry.applyMatrix4(part.matrixWorld));
-    if (name !== 'far') bounds.expandByObject(part);
-    part.castShadow = false;
-  });
-  // It casts them with its sides in the light: from the far sides a bright line stays along the foot of every wall.
-  const caster = new Mesh(mergeGeometries(parts), new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: FrontSide }));
-  caster.castShadow = true;
-  // In the first pass of `Picture` this tells it from figures.
-  caster.geometry.setAttribute('still', new BufferAttribute(new Uint8Array(caster.geometry.attributes.position.count).fill(255), 1, true));
-  scene.add(caster);
-  return { geometry: caster.geometry, bounds };
-}
-
 /**
- * For a level without baked light. The light every place gets from the sky it sees and from the lit floors and walls around it. Measured from a copy of the
- * level by a few probes in every frame, some seconds after loading, then it fades in.
- * shortcut: doors count as open and lifts as gone, measure again in `Mover` if that shows.
+ * The light that bounces and the light of the sky, worked out while the game runs. Every flat side of the level has texels on one picture
+ * (`layOut`), and every texel a fixed set of rays. What each ray hits, another texel or the sky, is found once and kept, and found again only
+ * around a door or a lift that moves. From there on a bounce is a sum: what the texels shine back, as the rays see it. That goes round and round,
+ * so all bounces come by themselves and a lamp that goes out takes its light along. The same rays always, so nothing is ever noisy or crawls.
+ * The air has probes every metre that work the same way, for whoever moves, the haze and the mirrors.
  */
-export class BounceLight {
-  done = false; // every place has been measured once
-  private grid: LightProbeGridWebGL;
-  private copy = new Scene();
-  private day: DirectionalLight;
-  private sky: Mesh<BufferGeometry, ShaderMaterial>;
-  private next = 0;
+const RAYS = 128; // of a texel and of a probe
+const [ACROSS, DOWN] = [8, RAYS / 32]; // they lie in so many texels of their picture, four in each
+const LIGHTS = 16; // the sun and 15 lamps. shortcut: the next lamp of a level does not bounce, more bits in `reach` then
+const WIDTHS = 3; // copies of the lit picture, each softer than the one before, for rays from farther and farther away
+const SKIES = 64; // texels of the first row that hold the sky, from straight down to straight up
+const NEAR_MOVER = 9; // metres around a door or a lift where the rays are found again
+const ROUND = 8; // frames in which all texels are lit and summed up once
+const AIR_ROUND = 12; // the same for the probes
+const EASE = 0.12; // seconds the shown light takes to most of a change
+const TRACED = 160; // tiles whose rays are found again in a frame
+const BOUNCES = 24; // rounds while the level loads
+const ROW = 1024; // texels of the pictures that are only lists
 
-  constructor(scene: Scene, sky: Mesh<BufferGeometry, ShaderMaterial>, sun: DirectionalLight, { geometry, bounds }: ReturnType<typeof joinStills>) {
-    scene.traverseVisible((part) => {
-      if (!(part instanceof PointLight)) return;
-      const light = part.clone(false);
-      part.getWorldPosition(light.position);
-      light.castShadow = true; // or it would shine through the walls
-      light.shadow.autoUpdate = false;
-      light.shadow.needsUpdate = true;
-      this.copy.add(light);
-    });
-    const level = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true }));
-    level.castShadow = level.receiveShadow = true;
+const LIST = /* glsl */ `
+  #define ROUND_ 6.2831853
+  uniform highp sampler2D places, charts;
+  uniform vec3 shifts[MOVERS];
+  vec4 listed(highp sampler2D list, int i) { return texelFetch(list, ivec2(i % ${ROW}, i / ${ROW}), 0); }
+  struct Texel { vec3 place, normal, right, up, color; float density; int chart, mover; };
+  // Two ways aside of a normal, always the same two for one chart.
+  void aside(vec3 n, out vec3 right, out vec3 up) {
+    right = normalize(abs(n.y) > 0.9 ? cross(n, vec3(1.0, 0.0, 0.0)) : cross(n, vec3(0.0, 1.0, 0.0)));
+    up = cross(n, right);
+  }
+  Texel texelAt(ivec2 at) {
+    Texel t = Texel(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 1.0, -1, -1);
+    vec4 place = texelFetch(places, at, 0);
+    t.chart = int(place.w);
+    if (t.chart < 0) return t;
+    vec4 a = listed(charts, t.chart * 2), b = listed(charts, t.chart * 2 + 1);
+    t.normal = a.xyz;
+    t.mover = int(a.w);
+    t.place = place.xyz + (t.mover < 0 ? vec3(0.0) : shifts[t.mover]);
+    t.color = b.rgb;
+    t.density = b.a;
+    aside(t.normal, t.right, t.up);
+    return t;
+  }`;
 
-    bounds.min.y = LOWEST;
-    bounds.max.y += 1;
-    const [size, middle] = [bounds.getSize(new Vector3()), bounds.getCenter(new Vector3())];
-    this.day = sun.clone(false);
-    this.day.position.copy(sun.position).sub(sun.target.position).setLength(size.length()).add(middle);
-    this.day.target.position.copy(middle);
-    const half = size.length() / 2;
-    Object.assign(this.day.shadow.camera, { left: -half, right: half, top: half, bottom: -half, far: half * 4 });
-    this.sky = new Mesh(sky.geometry, sky.material.clone());
-    this.copy.add(level, this.sky, this.day, this.day.target);
-
-    const cells = size.clone().divideScalar(SPACING).round();
-    this.grid = new LightProbeGridWebGL(size.x, size.y, size.z, cells.x, cells.y, cells.z);
-    this.grid.position.copy(middle);
-    scene.add(this.grid);
-    SKY_COVER.bounceFrom.value.copy(bounds.min);
-    SKY_COVER.bounceSize.value.copy(size);
-    SKY_COVER.bounceCells.value.copy(cells);
+const TRACE = /* glsl */ `
+  uniform highp sampler2D nodes, triangles;
+  uniform int nodeCount;
+  struct Hit { float far; int triangle; vec2 at; bool back; };
+  // What the ray meets first. any_: whether it meets anything, still: only what never moves.
+  Hit trace(vec3 from, vec3 way, float far, bool any_, bool still) {
+    Hit hit = Hit(far, -1, vec2(0.0), false);
+    way += vec3(equal(way, vec3(0.0))) * 1e-7;
+    vec3 over = 1.0 / way, start = from;
+    int node = ((way.x < 0.0 ? 1 : 0) + (way.y < 0.0 ? 2 : 0) + (way.z < 0.0 ? 4 : 0)) * nodeCount;
+    for (int i = 0; i < 4000 && node >= 0; i++) {
+      vec4 low = listed(nodes, node * 2), high = listed(nodes, node * 2 + 1);
+      if (low.w < 0.0) {
+        if (still) break;
+        start = from - shifts[int(-low.w) - 1];
+        node++;
+        continue;
+      }
+      vec3 a = (low.xyz - start) * over, b = (high.xyz - start) * over, near = min(a, b), last = max(a, b);
+      if (max(max(near.x, near.y), max(near.z, 0.0)) > min(min(last.x, last.y), min(last.z, hit.far))) node = int(high.w);
+      else if (low.w == 0.0) node++;
+      else {
+        int leaf = int(low.w), first = leaf / ${LEAF + 1}, count = leaf % ${LEAF + 1};
+        for (int k = first; k < first + count; k++) {
+          vec3 corner = listed(triangles, k * 4).xyz, one = listed(triangles, k * 4 + 1).xyz, two = listed(triangles, k * 4 + 2).xyz;
+          vec3 p = cross(way, two), s = start - corner, q = cross(s, one);
+          float det = dot(one, p), scale = 1.0 / det, u = dot(s, p) * scale, v = dot(way, q) * scale, t = dot(two, q) * scale;
+          if (det == 0.0 || u < 0.0 || v < 0.0 || u + v > 1.0 || t < 1e-4 || t >= hit.far) continue;
+          hit = Hit(t, k, vec2(u, v), det < 0.0);
+          if (any_) return hit;
+        }
+        node = int(high.w);
+      }
+    }
+    return hit;
   }
 
-  /** Measures on for a part of a frame. */
-  step(renderer: WebGLRenderer): void {
-    const { gain } = this.sky.material.uniforms;
-    if (this.day.intensity !== SUN.intensity || gain.value !== SUN.ambient) this.next = 0; // also when the debug panel turned them
-    this.day.intensity = SUN.intensity;
-    gain.value = SUN.ambient;
+  // Well spread points: each run of 2^n of them is spread evenly, and so are several runs together.
+  vec2 spread(uint i) {
+    uint x = i, y = 0u;
+    x = (x << 16u) | (x >> 16u);
+    x = ((x & 0x00ff00ffu) << 8u) | ((x & 0xff00ff00u) >> 8u);
+    x = ((x & 0x0f0f0f0fu) << 4u) | ((x & 0xf0f0f0f0u) >> 4u);
+    x = ((x & 0x33333333u) << 2u) | ((x & 0xccccccccu) >> 2u);
+    x = ((x & 0x55555555u) << 1u) | ((x & 0xaaaaaaaau) >> 1u);
+    for (uint v = 1u << 31u; i != 0u; i >>= 1u, v ^= v >> 1u) if ((i & 1u) != 0u) y ^= v;
+    return (vec2(x >> 8u, y >> 8u) + 0.5) / 16777216.0;
+  }
 
-    const { x, y, z } = this.grid.resolution;
-    const count = x * y * z;
-    const end = performance.now() + BUDGET;
-    while (this.next < count && performance.now() < end) {
-      const some = Math.min(this.next ? 16 : 1, count - this.next); // the first one compiles the shaders
-      this.grid.bake(renderer, this.copy, { start: this.next, count: some, far: 1500 });
-      this.next += some;
+  // The texel a ray ends on, and which of the copies: the wider the ray is there, the softer.
+  uint endOf(vec3 from, vec3 way, float width) {
+    Hit hit = trace(from, way, 1e6, false, false);
+    ivec2 at = ivec2(int((way.y * 0.5 + 0.5) * ${SKIES - 1}.0 + 0.5), 0);
+    if (hit.back) at = ivec2(0, 1);
+    else if (hit.triangle >= 0) {
+      vec4 a = listed(triangles, hit.triangle * 4), b = listed(triangles, hit.triangle * 4 + 1), c = listed(triangles, hit.triangle * 4 + 2), sides = listed(triangles, hit.triangle * 4 + 3);
+      at = ivec2(vec2(a.w, b.w) + sides.xy * hit.at.x + sides.zw * hit.at.y);
+      float wide = hit.far * width * listed(charts, int(c.w) * 2 + 1).a;
+      at.y += (wide < 0.8 ? 0 : wide < 2.5 ? 1 : 2) * textureSize(places, 0).y;
     }
-    SKY_COVER.bounceMap.value = this.grid.texture;
-    if (this.next === count) this.done = true;
+    return uint(at.x) | uint(at.y) << 16u;
+  }`;
+
+/** Where each cell of the air is, and its rays. */
+const CELLS = /* glsl */ `
+  uniform vec3 probesFrom, probesCells;
+  vec3 cellAt(ivec2 at) {
+    int wide = int(probesCells.x);
+    return probesFrom + vec3(at.x % wide, at.x / wide, at.y) + 0.5;
+  }
+  vec3 wayOf(vec2 point) {
+    float y = 1.0 - 2.0 * point.x, r = sqrt(max(1.0 - y * y, 0.0));
+    return vec3(r * cos(6.2831853 * point.y), y, r * sin(6.2831853 * point.y));
+  }`;
+
+type Uniforms = Record<string, IUniform>;
+
+const makePass = (uniforms: Uniforms, movers: number, out: string, body: string, more: object = {}) => new ShaderMaterial({
+  glslVersion: GLSL3,
+  depthTest: false,
+  depthWrite: false,
+  blending: NoBlending,
+  defines: { MOVERS: Math.max(movers, 1) },
+  uniforms,
+  vertexShader: PATCH,
+  fragmentShader: `precision highp usampler2D;\nout highp ${out} result;\n${body}`,
+  ...more,
+});
+
+const makeTarget = (width: number, height: number, options: object) => new WebGLRenderTarget(width, height, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter, ...options });
+const HALF = { type: HalfFloatType, format: RGBAFormat };
+const FULL = { type: FloatType, format: RGBAFormat };
+const NUMBERS = { type: UnsignedIntType, format: RGBAIntegerFormat, internalFormat: 'RGBA32UI' };
+const ALL = [[0, 0, 1, 1]];
+
+function makeList(numbers: Float32Array): DataTexture {
+  const height = Math.ceil(numbers.length / 4 / ROW);
+  const all = new Float32Array(ROW * height * 4);
+  all.set(numbers);
+  const texture = new DataTexture(all, ROW, height, RGBAFormat, FloatType);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const EASED = 'uniform highp sampler2D from; uniform float ease; void main() { result = vec4(texelFetch(from, ivec2(gl_FragCoord.xy), 0).rgb, ease); }';
+const BLEND = { blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor };
+
+/** The first so many of a set, which loses them. */
+function take(from: Set<number>, count: number): number[] {
+  const some = Array.from(from).slice(0, count);
+  for (const item of some) from.delete(item);
+  return some;
+}
+
+function isShown(part: Object3D): boolean {
+  return part.visible && (!part.parent || isShown(part.parent));
+}
+
+type Moving = { object: Object3D; rest: Vector3; traced: Vector3; tiles: number[]; cells: number[][] };
+
+export class BounceLight {
+  /** How bright it is in the air all around the player, a moment ago. */
+  around = 0;
+  private renderer: WebGLRenderer;
+  private atlas: Atlas;
+  private movers: Moving[];
+  private lamps: { lamp: PointLight; traced: Vector3 }[];
+  private sunTraced = new Vector3();
+  private patches = new Patches();
+  private uniforms: Uniforms;
+  private passes: Record<'hits' | 'reach' | 'light' | 'soften' | 'gather' | 'ease' | 'cellHits' | 'air' | 'easeAir', { material: ShaderMaterial; target: WebGLRenderTarget }>;
+  private tracing = new Set<number>(); // tiles whose rays have to be found again
+  private reaching = new Set<number>(); // tiles that have to look for the lights again
+  private airing: number[][] = []; // the same for parts of the air
+  private turn = 0;
+  private reading = false;
+
+  constructor(scene: Scene, renderer: WebGLRenderer, sun: DirectionalLight) {
+    this.renderer = renderer;
+    scene.updateMatrixWorld();
+    const meshes: Mesh[] = [];
+    const movers: Object3D[] = [];
+    this.lamps = [];
+    scene.traverseVisible((part) => {
+      if (part.userData.marker === 'door' || part.userData.marker === 'lift') movers.push(part);
+      if ((part as PointLight).isPointLight && this.lamps.length < LIGHTS - 1) this.lamps.push({ lamp: part as PointLight, traced: part.getWorldPosition(new Vector3()) });
+      if (part instanceof Mesh && part.castShadow && part.material instanceof MeshStandardMaterial && part.material.name !== 'lamp') meshes.push(part);
+    });
+    const atlas = (this.atlas = layOut(meshes, movers));
+    const { width, height, bounds } = atlas;
+
+    const from = bounds.min.clone().floor();
+    const cells = bounds.max.clone().sub(from).ceil();
+    cells.y += 1;
+    const plan = [cells.x * cells.y, cells.z]; // the floors of the air side by side. shortcut: 2048 cells at most, a larger level needs a picture for each part of it
+    this.movers = movers.map((object) => {
+      const rest = object.getWorldPosition(new Vector3());
+      const low = rest.clone().subScalar(NEAR_MOVER).sub(from).floor().max(new Vector3());
+      const high = rest.clone().addScalar(NEAR_MOVER).sub(from).ceil().min(cells);
+      const rows = Array.from({ length: Math.max(high.y - low.y, 0) }, (_, i) => [((low.y + i) * cells.x + low.x) / plan[0], low.z / plan[1], (high.x - low.x) / plan[0], (high.z - low.z) / plan[1]]);
+      return { object, rest, traced: new Vector3(), tiles: this.tilesNear(rest), cells: rows };
+    });
+
+    const places = makeTarget(width, height, FULL);
+    const cellPlaces = makeTarget(plan[0], plan[1], FULL);
+    const hits = makeTarget(width * ACROSS, height * DOWN, NUMBERS);
+    const reach = makeTarget(width, height, { type: UnsignedIntType, format: RGIntegerFormat, internalFormat: 'RG32UI' });
+    const lit = makeTarget(width, height, HALF);
+    const soft = makeTarget(width, height * WIDTHS, HALF);
+    const now = makeTarget(width, height, HALF);
+    const shown = makeTarget(width, height, { ...HALF, minFilter: LinearFilter, magFilter: LinearFilter });
+    const cellHits = makeTarget(plan[0] * ACROSS, plan[1] * DOWN, NUMBERS);
+    const air = makeTarget(plan[0], plan[1] * 7, HALF);
+    const shownAir = makeTarget(plan[0], plan[1] * 7, { ...HALF, minFilter: LinearFilter, magFilter: LinearFilter });
+
+    const raw = new DataTexture(atlas.places as Float32Array<ArrayBuffer>, width, height, RGBAFormat, FloatType);
+    raw.needsUpdate = true;
+    const u: Uniforms = (this.uniforms = {
+      nodes: { value: makeList(atlas.nodes) }, triangles: { value: makeList(atlas.triangles) }, charts: { value: makeList(atlas.charts) }, nodeCount: { value: atlas.nodes.length / 64 },
+      shifts: { value: Array.from({ length: Math.max(movers.length, 1) }, () => new Vector3()) },
+      probesFrom: { value: from }, probesCells: { value: cells },
+      sunWay: { value: new Vector3() }, sunLight: { value: new Vector3() },
+      lampCount: { value: this.lamps.length },
+      lampPlaces: { value: Array.from({ length: LIGHTS - 1 }, () => new Vector3()) }, lampLights: { value: Array.from({ length: LIGHTS - 1 }, () => new Color()) }, lampFades: { value: Array.from({ length: LIGHTS - 1 }, () => new Vector2(1, 2)) },
+      zenith: { value: new Color() }, horizon: { value: new Color() }, depths: { value: new Color() },
+      ease: { value: 1 },
+    });
+    const at = (texture: Texture) => ({ value: texture });
+    const pass = (target: WebGLRenderTarget, uniforms: Uniforms, out: string, body: string, more?: object) => ({ target, material: makePass({ ...u, ...uniforms }, movers.length, out, body, more) });
+
+    // First of all, whoever lies inside of something else comes out of it: a texel of a floor under a wall takes the light from beside the wall.
+    const settle = pass(places, { places: at(raw) }, 'vec4', `
+      ${LIST}
+      ${TRACE}
+      void main() {
+        ivec2 at = ivec2(gl_FragCoord.xy);
+        Texel t = texelAt(at);
+        result = texelFetch(places, at, 0);
+        if (t.chart < 0) return;
+        bool still = t.mover < 0;
+        vec3 shift = result.xyz - t.place, up = normalize(t.normal + t.right * 0.01 + t.up * 0.017);
+        for (int turn = 0; turn < 3; turn++) {
+          vec3 from = t.place + t.normal * 0.01;
+          if (!trace(from, up, 1e6, false, still).back) break;
+          float best = 5.0 / t.density;
+          vec3 way = vec3(0.0);
+          for (int i = 0; i < 16; i++) {
+            float a = float(i) / 16.0 * ROUND_;
+            vec3 d = t.right * cos(a) + t.up * sin(a);
+            Hit hit = trace(from, d, best, false, still);
+            if (hit.back) {
+              best = hit.far;
+              way = d;
+            }
+          }
+          if (way == vec3(0.0)) break;
+          t.place += way * (best + 0.02);
+        }
+        result.xyz = t.place + shift;
+      }`);
+    const settleCells = pass(cellPlaces, { places: at(raw) }, 'vec4', `
+      ${LIST}
+      ${TRACE}
+      ${CELLS}
+      void main() {
+        vec3 from = cellAt(ivec2(gl_FragCoord.xy));
+        for (int turn = 0; turn < 2; turn++) {
+          if (!trace(from, normalize(vec3(0.01, 1.0, 0.017)), 1e6, false, true).back) break;
+          float best = 3.0;
+          vec3 to = from;
+          for (int i = 0; i < 32; i++) {
+            vec3 d = i == 0 ? vec3(0.0, 1.0, 0.0) : wayOf(spread(uint(i)));
+            Hit hit = trace(from, d, 3.0, false, true);
+            float cost = hit.far * (i == 0 ? 0.3 : 1.0); // feet stand on floors and nobody touches a ceiling
+            if (hit.back && cost < best) {
+              best = cost;
+              to = from + d * (hit.far + 0.1);
+            }
+          }
+          from = to;
+        }
+        result = vec4(from, 1.0);
+      }`);
+
+    const own = { places: at(places.texture) };
+    this.passes = {
+      hits: pass(hits, own, 'uvec4', `
+        ${LIST}
+        ${TRACE}
+        void main() {
+          ivec2 all_ = ivec2(gl_FragCoord.xy), at = all_ / ivec2(${ACROSS}, ${DOWN}), part = all_ % ivec2(${ACROSS}, ${DOWN});
+          result = uvec4(1u << 16u); // black
+          Texel t = texelAt(at);
+          if (t.chart < 0) return;
+          // Any four by four texels have sixteen sets of rays that belong together.
+          uint first = uint((at.x & 3) + (at.y & 3) * 4) * ${RAYS}u + uint(part.x + part.y * ${ACROSS}) * 4u;
+          uvec4 ends;
+          for (uint i = 0u; i < 4u; i++) {
+            vec2 point = spread(first + i);
+            float r = sqrt(point.x), up = sqrt(1.0 - point.x);
+            vec3 way = (t.right * cos(ROUND_ * point.y) + t.up * sin(ROUND_ * point.y)) * r + t.normal * up;
+            ends[i] = endOf(t.place + t.normal * 0.004, way, ${Math.sqrt(1 / RAYS).toFixed(4)} / sqrt(max(up, 0.1)));
+          }
+          result = ends;
+        }`),
+      reach: pass(reach, own, 'uvec4', `
+        ${LIST}
+        ${TRACE}
+        uniform vec3 sunWay, lampPlaces[${LIGHTS - 1}];
+        uniform vec2 lampFades[${LIGHTS - 1}];
+        uniform int lampCount;
+        void main() {
+          Texel t = texelAt(ivec2(gl_FragCoord.xy));
+          uvec4 all_ = result = uvec4(0u);
+          if (t.chart < 0) return;
+          for (int i = 0; i <= lampCount; i++) {
+            uint open = 0u;
+            for (int k = 0; k < 4; k++) {
+              vec2 off = (vec2(k & 1, k >> 1) - 0.5) * 0.5 / t.density;
+              vec3 from = t.place + t.normal * 0.004 + t.right * off.x + t.up * off.y, way = i == 0 ? sunWay : lampPlaces[i - 1] - from;
+              float far = i == 0 ? 1e6 : length(way);
+              if (dot(way, t.normal) <= 0.0 || i > 0 && far > lampFades[i - 1].x) continue;
+              if (trace(from, i == 0 ? way : way / far, i == 0 ? 1e6 : far - 0.01, true, false).triangle < 0) open++;
+            }
+            all_[i >> 3] |= open << uint((i & 7) * 4);
+          }
+          result = all_;
+        }`),
+      light: pass(lit, { ...own, reach: at(reach.texture), light: at(now.texture) }, 'vec4', `
+        ${LIST}
+        uniform usampler2D reach;
+        uniform highp sampler2D light;
+        uniform vec3 sunWay, sunLight, zenith, horizon, depths, lampPlaces[${LIGHTS - 1}], lampLights[${LIGHTS - 1}];
+        uniform vec2 lampFades[${LIGHTS - 1}];
+        uniform int lampCount;
+        void main() {
+          ivec2 at = ivec2(gl_FragCoord.xy);
+          result = vec4(0.0);
+          if (at.y == 0) {
+            float y = float(at.x) / ${SKIES - 1}.0 * 2.0 - 1.0;
+            result.rgb = mix(mix(horizon, zenith, smoothstep(0.0, 0.45, y)), depths, smoothstep(0.0, -0.5, y)); // as in makeSky
+            return;
+          }
+          Texel t = texelAt(at);
+          if (t.chart < 0) return;
+          uvec2 open = texelFetch(reach, at, 0).xy;
+          vec3 sum = texelFetch(light, at, 0).rgb + sunLight * max(dot(sunWay, t.normal), 0.0) * float(open.x & 15u) * 0.25;
+          for (int i = 1; i <= lampCount; i++) {
+            float part = float(open[i >> 3] >> uint((i & 7) * 4) & 15u) * 0.25;
+            if (part == 0.0) continue;
+            vec3 way = lampPlaces[i - 1] - t.place;
+            float far = length(way), end = clamp(1.0 - pow(far / lampFades[i - 1].x, 4.0), 0.0, 1.0);
+            sum += lampLights[i - 1] * part * max(dot(way, t.normal), 0.0) / far * end * end / (pow(far, lampFades[i - 1].y) + 0.01);
+          }
+          result = vec4(sum * t.color / 3.14159, 1.0);
+        }`),
+      soften: pass(soft, { ...own, lit: at(lit.texture) }, 'vec4', `
+        uniform highp sampler2D places, lit;
+        void main() {
+          ivec2 at = ivec2(gl_FragCoord.xy), size = textureSize(places, 0);
+          int wide = at.y / size.y;
+          at.y %= size.y;
+          if (wide == 0 || at.y < ${TILE}) {
+            result = texelFetch(lit, at, 0);
+            return;
+          }
+          float chart = texelFetch(places, at, 0).w;
+          vec4 sum = vec4(0.0);
+          for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+            ivec2 there = at + ivec2(x, y) * wide;
+            if (any(lessThan(there, ivec2(0))) || any(greaterThanEqual(there, size)) || texelFetch(places, there, 0).w != chart) continue;
+            sum += texelFetch(lit, there, 0) * float((3 - abs(x)) * (3 - abs(y)));
+          }
+          result = sum / max(sum.a, 1.0);
+        }`),
+      gather: pass(now, { hits: at(hits.texture), lit: at(soft.texture) }, 'vec4', `
+        uniform usampler2D hits;
+        uniform highp sampler2D lit;
+        vec3 end(uint at) { return texelFetch(lit, ivec2(at & 65535u, at >> 16u), 0).rgb; }
+        void main() {
+          ivec2 first = ivec2(gl_FragCoord.xy) * ivec2(${ACROSS}, ${DOWN});
+          vec3 sum = vec3(0.0);
+          for (int i = 0; i < ${RAYS / 4}; i++) {
+            uvec4 four = texelFetch(hits, first + ivec2(i % ${ACROSS}, i / ${ACROSS}), 0);
+            sum += end(four.x) + end(four.y) + end(four.z) + end(four.w);
+          }
+          result = vec4(sum * ${(Math.PI / RAYS).toFixed(6)}, 1.0);
+        }`),
+      ease: pass(shown, { from: at(now.texture) }, 'vec4', EASED, BLEND),
+      cellHits: pass(cellHits, { ...own, cellPlaces: at(cellPlaces.texture) }, 'uvec4', `
+        ${LIST}
+        ${TRACE}
+        ${CELLS}
+        uniform highp sampler2D cellPlaces;
+        void main() {
+          ivec2 all_ = ivec2(gl_FragCoord.xy), at = all_ / ivec2(${ACROSS}, ${DOWN}), part = all_ % ivec2(${ACROSS}, ${DOWN});
+          uint first = uint(part.x + part.y * ${ACROSS}) * 4u;
+          uvec4 ends;
+          for (uint i = 0u; i < 4u; i++) ends[i] = endOf(texelFetch(cellPlaces, at, 0).xyz, wayOf(spread(first + i)), ${Math.sqrt(4 / RAYS).toFixed(4)});
+          result = ends;
+        }`),
+      air: pass(air, { hits: at(cellHits.texture), lit: at(soft.texture) }, 'vec4', `
+        ${TRACE.slice(TRACE.indexOf('// Well'), TRACE.indexOf('// The texel'))}
+        ${CELLS}
+        uniform usampler2D hits;
+        uniform highp sampler2D lit;
+        // The light that comes to a little square from the sides +x -x +y -y +z -z, and last the average of the six.
+        void main() {
+          ivec2 at = ivec2(gl_FragCoord.xy);
+          int floor_ = int(probesCells.z), side = at.y / floor_;
+          ivec2 first = ivec2(at.x, at.y % floor_) * ivec2(${ACROSS}, ${DOWN});
+          vec3 sum = vec3(0.0);
+          for (int i = 0; i < ${RAYS}; i++) {
+            vec3 way = wayOf(spread(uint(i)));
+            float part = side == 6 ? (abs(way.x) + abs(way.y) + abs(way.z)) / 6.0 : max((side & 1) == 0 ? way[side >> 1] : -way[side >> 1], 0.0);
+            if (part == 0.0) continue;
+            uint end = texelFetch(hits, first + ivec2((i >> 2) % ${ACROSS}, (i >> 2) / ${ACROSS}), 0)[i & 3];
+            sum += texelFetch(lit, ivec2(end & 65535u, end >> 16u), 0).rgb * part;
+          }
+          result = vec4(sum * ${((4 * Math.PI) / RAYS).toFixed(6)}, 1.0);
+        }`),
+      easeAir: pass(shownAir, { from: at(air.texture) }, 'vec4', EASED, BLEND),
+    };
+
+    for (const { material } of meshes as unknown as { material: MeshStandardMaterial }[]) material.lightMap = shown.texture;
+    shown.texture.channel = 1;
+    SKY_COVER.probes.value = shownAir.texture;
+    SKY_COVER.probesFrom.value.copy(from);
+    SKY_COVER.probesCells.value.copy(cells);
+
+    // All of it at once, while the level loads: nobody sees the light grow. In strips, or the card is busy for too long at a time.
+    renderer.autoClear = false;
+    for (const { material, target } of [settle, settleCells]) this.paint(material, target, ALL);
+    this.look(sun);
+    const strips = Array.from({ length: height / TILE }, (_, i) => [0, (i * TILE) / height, 1, TILE / height]);
+    for (const { material, target } of [this.passes.hits, this.passes.reach, this.passes.cellHits]) {
+      for (const strip of strips) {
+        this.paint(material, target, [strip]);
+        renderer.getContext().flush();
+      }
+    }
+    for (let i = 0; i < BOUNCES; i++) this.round(ALL, i === BOUNCES - 1 ? ALL : []);
+    for (const { material, target } of [this.passes.ease, this.passes.easeAir]) this.paint(material, target, ALL);
+    this.reaching.clear();
+    renderer.setRenderTarget(null);
+    renderer.autoClear = true;
+  }
+
+  /** Takes over the lights and the doors as they are now, and says where the rays have to be found again. */
+  private look(sun: DirectionalLight): void {
+    const { uniforms: u, tracing } = this;
+    for (const [name, color] of [['zenith', SKY.zenith], ['horizon', SKY.horizon], ['depths', SKY.depths]] as const) u[name].value.set(color).multiplyScalar(SUN.ambient);
+    u.sunWay.value.subVectors(sun.position, sun.target.position).normalize();
+    u.sunLight.value.setFromColor(sun.color).multiplyScalar(sun.intensity);
+    let turned = this.sunTraced.distanceTo(u.sunWay.value) > 1e-4;
+    if (turned) this.sunTraced.copy(u.sunWay.value);
+    this.lamps.forEach(({ lamp, traced }, i) => {
+      const at = lamp.getWorldPosition(u.lampPlaces.value[i]);
+      u.lampLights.value[i].copy(lamp.color).multiplyScalar(isShown(lamp) ? lamp.intensity : 0);
+      u.lampFades.value[i].set(lamp.distance || 1000, lamp.decay);
+      if (at.distanceTo(traced) < 0.1) return; // a fire that only trembles
+      traced.copy(at);
+      turned = true;
+    });
+    if (turned) for (let tile = 0; tile < (this.atlas.width * this.atlas.height) / TILE ** 2; tile++) this.reaching.add(tile);
+    this.movers.forEach(({ object, rest, traced, tiles, cells }, i) => {
+      const shift = object.getWorldPosition(u.shifts.value[i]).sub(rest);
+      if (shift.distanceTo(traced) < 1e-3 || tiles.some((tile) => tracing.has(tile))) return;
+      traced.copy(shift);
+      for (const tile of tiles) tracing.add(tile);
+      this.airing.push(...cells);
+    });
+  }
+
+  /** Lights these parts of the picture anew and sums up what comes to them and to those parts of the air. */
+  private round(patches: number[][], air: number[][]): void {
+    const { light, soften, gather, air: breathe } = this.passes;
+    this.paint(light.material, light.target, patches);
+    this.paint(soften.material, soften.target, patches.flatMap(([x, y, w, h]) => Array.from({ length: WIDTHS }, (_, i) => [x, (i + y) / WIDTHS, w, h / WIDTHS])));
+    this.paint(gather.material, gather.target, patches);
+    this.paint(breathe.material, breathe.target, air);
+  }
+
+  private paint(material: ShaderMaterial, target: WebGLRenderTarget, patches: number[][]): void {
+    if (!patches.length) return;
+    this.renderer.setRenderTarget(target);
+    this.patches.paint(this.renderer, material, patches);
+  }
+
+  /** The tiles that have texels near to this place, the nearest first. */
+  private tilesNear(place: Vector3): number[] {
+    const { places, width } = this.atlas;
+    const nearest = new Map<number, number>();
+    for (let i = 0; i < places.length / 4; i++) {
+      if (places[i * 4 + 3] < 0) continue;
+      const far = Math.hypot(places[i * 4] - place.x, places[i * 4 + 1] - place.y, places[i * 4 + 2] - place.z);
+      if (far > NEAR_MOVER) continue;
+      const tile = Math.floor((i % width) / TILE) + Math.floor(i / width / TILE) * (width / TILE);
+      nearest.set(tile, Math.min(nearest.get(tile) ?? Infinity, far));
+    }
+    return [...nearest].sort(([, a], [, b]) => a - b).map(([tile]) => tile);
+  }
+
+  private patchOf = (tile: number): number[] => {
+    const [across, up] = [this.atlas.width / TILE, this.atlas.height / TILE];
+    return [(tile % across) / across, Math.floor(tile / across) / up, 1 / across, 1 / up];
+  };
+
+  /** Asks the card how bright it is around the player, and high above everything. The answer comes some frames later, nobody waits. */
+  private async read(player: Vector3): Promise<void> {
+    this.reading = true;
+    const { probesFrom, probesCells } = this.uniforms;
+    const cells = probesCells.value as Vector3;
+    const [x, y, z] = player.clone().sub(probesFrom.value).floor().clamp(new Vector3(), cells.clone().subScalar(1));
+    const [here, sky] = await Promise.all([[x + y * cells.x, z], [(cells.y - 1) * cells.x, 0]].map(async ([column, row]) => {
+      const light = await this.renderer.readRenderTargetPixelsAsync(this.passes.easeAir.target, column, row + 6 * cells.z, 1, 1, new Uint16Array(4)) as Uint16Array;
+      return Array.from(light, DataUtils.fromHalfFloat);
+    }));
+    this.around = 0.2126 * here[0] + 0.7152 * here[1] + 0.0722 * here[2];
+    SKY_COVER.openSky.value = sky[2];
+    this.reading = false;
+  }
+
+  /** A part of a round. Moves the light on by this many seconds. */
+  step(sun: DirectionalLight, player: Vector3, seconds: number): void {
+    const { renderer, uniforms: u, passes } = this;
+    const { autoClear } = renderer;
+    renderer.autoClear = false;
+    this.look(sun);
+
+    const tiles = take(this.tracing, TRACED);
+    this.paint(passes.hits.material, passes.hits.target, tiles.map(this.patchOf));
+    this.paint(passes.reach.material, passes.reach.target, [...tiles, ...take(this.reaching, 512 - TRACED)].map(this.patchOf));
+    this.paint(passes.cellHits.material, passes.cellHits.target, this.airing.splice(0, 2));
+
+    const [part, airPart] = [this.turn % ROUND, this.turn % AIR_ROUND];
+    this.round([[0, part / ROUND, 1, 1 / ROUND]], [[0, airPart / AIR_ROUND, 1, 1 / AIR_ROUND]]);
+    u.ease.value = 1 - Math.exp(-seconds / EASE);
+    for (const { material, target } of [passes.ease, passes.easeAir]) this.paint(material, target, ALL);
+    this.turn++;
+    if (!this.reading) void this.read(player);
+
+    renderer.setRenderTarget(null);
+    renderer.autoClear = autoClear;
   }
 }

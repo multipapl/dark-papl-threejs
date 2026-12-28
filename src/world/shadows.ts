@@ -407,7 +407,7 @@ export function castOn(shader: WebGLProgramParametersWithUniforms): void {
     }`).replace('#include <lights_fragment_begin>', `lookAround();\n${lights}`);
 }
 
-const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
+export const PATCH = 'in vec4 patch_; void main() { gl_Position = vec4((patch_.xy + position.xy * patch_.zw) * 2.0 - 1.0, 0.0, 1.0); }';
 
 /**
  * Copies depth, from a map to draw in or from the packed ones. Not with `blitFramebuffer`: through ANGLE and D3D11 whoever reads the
@@ -926,7 +926,7 @@ const WHOLE = [[0, 0, 1, 1]];
 const SIDES = [[0, 0, 1, (FACE * 2) / SIDE]]; // of a lamp, without the smaller ones
 
 /** Runs a shader over some rectangles of a target. */
-class Patches {
+export class Patches {
   private count = 512;
   private painted = 0;
   private patches = new InstancedBufferAttribute(new Float32Array(this.count * 4), 4).setUsage(DynamicDrawUsage);

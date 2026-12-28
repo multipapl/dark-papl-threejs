@@ -178,7 +178,6 @@ export const SUN = {
   color: 0xc4dcdc,
   intensity: 3, // a weak daylight through the clouds
   ambient: 5, // strength of the light coming from the sky, which is dim
-  indoor: 0.42, // the part of it that reaches under a roof
 };
 
 /** The overcast sky and the haze, colours as the screen shows them. The stone and the lamps are in the level's .blend. */
@@ -201,7 +200,6 @@ export const PICTURE = {
   eyesTime: 1.2, // seconds to get used to most of a change
   figures: 1, // the light that only fighters get, in the dark
   glow: 1, // around what is bright
-  darkest: 0.45, // without baked light: the part of the plain sky light that is left in the darkest corner
   contact: 0.45, // how dark it gets where things meet
   contactSize: 1, // metres
   lowHaze: 0.006, // the part of the light a metre of air takes at the bottom, in the undercroft

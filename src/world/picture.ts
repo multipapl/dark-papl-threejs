@@ -49,7 +49,7 @@ function makePaint(): MeshBasicMaterial {
 }
 
 /**
- * What figures hide from the sky (in a level without baked light: all corners), the haze with the light in it, and what a smooth
+ * What figures hide from the sky, the haze with the light in it, and what a smooth
  * floor mirrors. Every standard material reads the result: see `shelter`.
  */
 export class Picture {
@@ -103,26 +103,14 @@ export class Picture {
       uniform mat4 toWorld;
       uniform vec3 sunLight;
       uniform vec2 haze;
-      uniform float scale, radius, contact, bounceOn;
+      uniform float scale, radius, contact;
       uniform sampler2D figures, before;
       uniform mat4 toClip, toClipBefore;
       layout(location = 0) out vec4 aired;
       layout(location = 1) out vec4 mirrored;
-      uniform highp sampler3D bounceMap;
-      uniform vec3 bounceFrom, bounceSize, bounceCells;
-      uniform bool baked;
       ${PROBES}
 
-      vec3 lightAt(vec3 at) {
-        vec3 color;
-        if (baked) color = probeSide(at, 6.0) / 3.14159;
-        else {
-          vec3 uvw = clamp((at - bounceFrom) / bounceSize, 0.5 / bounceCells, 1.0 - 0.5 / bounceCells);
-          float depth = bounceCells.z + 2.0;
-          color = textureLod(bounceMap, vec3(uvw.xy, (uvw.z * bounceCells.z + 1.0) / (7.0 * depth)), 0.0).rgb * 0.282 * bounceOn;
-        }
-        return color + sunLight * sunReaches(at);
-      }
+      vec3 lightAt(vec3 at) { return probeSide(at, 6.0) / 3.14159 + sunLight * sunReaches(at); }
 
       vec3 onScreen(mat4 to, vec3 at) {
         vec4 c = to * vec4(at, 1.0);
@@ -176,12 +164,12 @@ export class Picture {
           vec3 r = surface(vUv + vec2(texel.x, 0.0)) - p, l = p - surface(vUv - vec2(texel.x, 0.0));
           vec3 u = surface(vUv + vec2(0.0, texel.y)) - p, d = p - surface(vUv - vec2(0.0, texel.y));
           vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
-          if (baked) mirrored = mirror(p, n, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
-          float figure = baked ? textureLod(figures, vUv, 0.0).r : 1.0;
+          mirrored = mirror(p, n, noise, float(tile.y * 5 + tile.x) / 25.0 * 6.28318);
+          float figure = textureLod(figures, vUv, 0.0).r;
           float reach = min(radius * scale / -p.z, 0.25), hidden = 0.0;
           // A smaller and smaller copy of the figures says at once whether there is any within reach.
           float wide = log2(max(reach * float(textureSize(figures, 0).y), 1.0));
-          bool alone = baked && textureLod(figures, vUv, wide).r + textureLod(figures, vUv, wide - 2.0).r == 0.0;
+          bool alone = textureLod(figures, vUv, wide).r + textureLod(figures, vUv, wide - 2.0).r == 0.0;
           for (int i = 0; i < 16 && !alone; i++) {
             float t = (float(i) + noise) / 16.0, turn = (float(i) * 2.39996 + noise * 6.28318);
             vec2 at = vUv + vec2(cos(turn), sin(turn)) * t * reach * vec2(texel.x / texel.y, 1.0);

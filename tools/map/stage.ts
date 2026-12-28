@@ -14,8 +14,9 @@ import { loadLevel } from '../../src/world/blender-level.ts';
 import { Environment } from '../../src/world/environment.ts';
 import { addBox } from '../../src/world/level.ts';
 
-const [WIDTH, HEIGHT, EVERY] = [400, 320, 4]; // a frame for every 4 steps: 15 a second
-const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+export const [WIDTH, HEIGHT] = [400, 320];
+const EVERY = 4; // a frame for every 4 steps: 15 a second
+export const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.setSize(WIDTH, HEIGHT);
@@ -23,11 +24,27 @@ document.body.append(renderer.domElement);
 // Nothing here works out the shadows and the light of the game (`Environment.render`), and materials that wait for them would stay empty.
 const plain = () => {};
 MeshStandardMaterial.prototype.onBeforeCompile = plain;
-const models = await loadModels();
-const picture = () => renderer.domElement.toDataURL('image/jpeg', 0.92);
+export const models = await loadModels();
+export const picture = () => renderer.domElement.toDataURL('image/jpeg', 0.92);
 
 const IDLE: Intent = { move: new Vector3() };
 const AHEAD = new Vector3(0, 0, 1);
+
+/** An empty floor with a grid of metres, and the sun, which has to follow what is filmed. */
+export function createSet() {
+  const scene = new Scene();
+  scene.background = new Color(0x23272b);
+  const floor = new Mesh(new PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: 0x3a3f44, roughness: 1 }));
+  floor.receiveShadow = true;
+  const grid = new GridHelper(80, 80, 0x59616a, 0x4c535a);
+  grid.position.y = 0.005;
+  const sun = new DirectionalLight(0xfff1dd, 3.2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
+  scene.add(floor, grid, sun, sun.target, new HemisphereLight(0xcfe0ee, 0x3d3530, 2.2));
+  return { scene, sun, floor, grid };
+}
 
 export function numbers() {
   const fighter = (weapon: WeaponId, attack: AttackName) => Object.assign(Object.create(Fighter.prototype), { weapon, attack, twoHanded: false, chained: false, readStats: () => FIGHTERS.player }) as Fighter;
@@ -51,17 +68,7 @@ type Spec = { move: Move; weapon?: WeaponId; body?: BodyId; kind?: FighterKind }
 
 export async function film({ move, weapon = 'sword', body = 'mannequin', kind = 'player' }: Spec): Promise<string[]> {
   const physics = await createPhysics();
-  const scene = new Scene();
-  scene.background = new Color(0x23272b);
-  const floor = new Mesh(new PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: 0x3a3f44, roughness: 1 }));
-  floor.receiveShadow = true;
-  const grid = new GridHelper(80, 80, 0x59616a, 0x4c535a);
-  grid.position.y = 0.005;
-  const sun = new DirectionalLight(0xfff1dd, 3.2);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
-  scene.add(floor, grid, sun, sun.target, new HemisphereLight(0xcfe0ee, 0x3d3530, 2.2));
+  const { scene, sun, floor } = createSet();
   addBox(new Scene(), physics, [80, 1, 80], [0, -0.5, 0], floor.material as MeshStandardMaterial);
 
   const hero = new Fighter(physics, kind, [0, 0.02, 0]);

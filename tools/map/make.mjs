@@ -1,19 +1,12 @@
 // The visual map of the game for the owner's Obsidian vault: node tools/map/make.mjs [part of a picture's name, to film only those | numbers]
 // Numbers come from the code, pictures and films from the real models and moves. Writes docs/Map.canvas and docs/images/map/.
 // Cards already on the map keep the place and size the owner gave them, and cards the owner added stay.
-import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hash, openBrowser, PORT, ROOT, sleep, writeCanvas } from './browser.mjs';
 
-const ROOT = join(import.meta.dirname, '../..');
-const [IMAGES, SOUNDS, MAP] = [join(ROOT, 'docs/images/map'), join(ROOT, 'docs/sounds'), join(ROOT, 'docs/Map.canvas')];
-const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const [PORT, DEBUG_PORT] = [5270, 9470];
-const only = process.argv[2];
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-mkdirSync(IMAGES, { recursive: true });
+const [IMAGES, SOUNDS] = [join(ROOT, 'docs/images/map'), join(ROOT, 'docs/sounds')];
 
 // What the code cannot say. A new weapon works without a row here.
 const WEAPON_TEXT = {
@@ -44,47 +37,7 @@ const KEY_SOUNDS = {
 // Keys to press in the running game before each picture, and how long to wait after them.
 const SCREENS = { 'Beacon menu': ['KeyE', 3500], HUD: [undefined, 500], 'Equipment menu': ['KeyI', 700] };
 
-// ---- the browser
-const profile = mkdtempSync(join(tmpdir(), 'map-chrome-'));
-const vite = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
-const stop = async (code) => {
-  vite.kill();
-  chrome.kill();
-  await sleep(500);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {} // Chrome may still hold a file
-  process.exit(code);
-};
-setTimeout(() => { console.error('timeout'); stop(1); }, 240000);
-
-let page;
-for (let i = 0; i < 80 && !page; i++) {
-  await sleep(250);
-  page = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`).then((r) => r.json()).then((list) => list.find((tab) => tab.type === 'page')).catch(() => undefined);
-}
-const socket = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((done) => (socket.onopen = done));
-const waiting = new Map();
-socket.onmessage = ({ data }) => { const message = JSON.parse(data); waiting.get(message.id)?.(message.result); };
-let calls = 0;
-const send = (method, params = {}) => new Promise((done) => { waiting.set(++calls, done); socket.send(JSON.stringify({ id: calls, method, params })); });
-const run = async (expression) => {
-  const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-  return result.value;
-};
-
-const image = (name) => join(IMAGES, `${name}.webp`);
-const wanted = (name) => !existsSync(image(name)) || only === undefined || name.includes(only);
-async function shoot(name, spec) {
-  if (!wanted(name)) return;
-  const frames = await run(`stage.film(${JSON.stringify(spec)})`);
-  const folder = mkdtempSync(join(tmpdir(), 'map-'));
-  frames.forEach((url, i) => writeFileSync(join(folder, `${String(i).padStart(4, '0')}.jpg`), Buffer.from(url.split(',')[1], 'base64')));
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', '15', '-i', join(folder, '%04d.jpg'), '-c:v', 'libwebp', '-loop', '0', '-q:v', '60', image(name)]);
-  rmSync(folder, { recursive: true });
-  console.log(name, frames.length, 'frames');
-}
+const { send, run, stop, openStage, image, wanted, shoot, filmed } = await openBrowser({ images: IMAGES, only: process.argv[2] });
 
 function still(name, url) {
   const file = join(IMAGES, 'still.jpg');
@@ -119,15 +72,13 @@ async function screens() {
 
 let data;
 try {
-  for (let i = 0; i < 60 && !(await fetch(`http://localhost:${PORT}/`).catch(() => undefined)); i++) await sleep(250);
-  await send('Page.navigate', { url: `http://localhost:${PORT}/src/config.ts` }); // any page of the server that is not the game
-  await sleep(500);
-  await run(`import('/tools/map/stage.ts').then((stage) => { window.stage = stage; })`);
+  await openStage('/tools/map/stage.ts');
   data = await run('stage.numbers()');
   for (const { id, name } of data.weapons) for (const [move, title] of Object.entries(SWINGS)) await shoot(`${name}, ${title}`, { move, weapon: id });
   for (const [move, title] of Object.entries(MOVES)) await shoot(title, { move, weapon: move === 'death' ? 'maul' : 'sword' });
   for (const [weapon, { title, body }] of Object.entries(ENEMIES)) await shoot(title, { move: 'strong', weapon, body, kind: 'sentry' });
   for (const [body, [title, kind]] of Object.entries(CHARACTERS)) await shoot(title, { move: 'turn', body, kind });
+  await filmed();
   if (wanted('Bell Foundry')) still('Bell Foundry', await run('stage.overview()'));
   if (Object.keys(SCREENS).some(wanted)) await screens();
 } catch (error) {
@@ -144,7 +95,6 @@ const count = (test) => marks.filter(test).length;
 // ---- the map
 const nodes = [];
 const num = (value, digits = 0) => String(+value.toFixed(digits));
-const hash = (key) => createHash('sha1').update(key).digest('hex').slice(0, 12);
 const card = (key, node) => nodes.push({ id: `map-${hash(key)}`, ...node });
 const text = (key, x, y, width, height, lines, color) => card(key, { type: 'text', text: lines.join('\n'), x, y, width, height, ...(color && { color }) });
 const show = (name, x, y, width, height) => card(name, { type: 'file', file: `images/map/${name}.webp`, x, y, width, height });
@@ -266,12 +216,5 @@ section('Test level', '4', () => {
   return 600;
 });
 
-const old = existsSync(MAP) ? JSON.parse(readFileSync(MAP, 'utf8')) : { nodes: [], edges: [] };
-const kept = new Map(old.nodes.map((node) => [node.id, node]));
-const drawn = nodes.map((node) => {
-  const was = kept.get(node.id);
-  return was ? { ...node, x: was.x, y: was.y, width: was.width, height: was.height } : node;
-});
-writeFileSync(MAP, JSON.stringify({ nodes: [...drawn, ...old.nodes.filter(({ id }) => !id.startsWith('map-'))], edges: old.edges }, null, '\t'));
-console.log(drawn.length, 'cards');
+writeCanvas(join(ROOT, 'docs/Map.canvas'), 'map-', nodes);
 await stop(0);

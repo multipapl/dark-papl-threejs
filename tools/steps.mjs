@@ -21,17 +21,24 @@ if (name) {
   writeFileSync(new URL(`${to}/note.md`, docs), `${note}\n`);
 }
 
-const [WIDTH, HEIGHT, GAP, HEAD] = [960, 540, 30, 170];
+const [WIDTH, HEIGHT, GAP, HEAD, LABEL] = [960, 540, 40, 190, 300];
 const columns = steps();
-const views = [...new Set(columns.flatMap((dir) => readdirSync(new URL(`${root}/${dir}`, docs)).filter((file) => file.endsWith('.jpg'))))];
-const nodes = columns.flatMap((dir, x) => {
-  const at = { x: x * (WIDTH + GAP) + (x ? 60 : 0), width: WIDTH };
-  const text = `## ${dir.slice(3).replaceAll('-', ' ')}\n${readFileSync(new URL(`${root}/${dir}/note.md`, docs), 'utf8').trim()}`;
+const views = [...new Set(columns.flatMap((dir) => readdirSync(new URL(`${root}/${dir}`, docs)).filter((file) => file.endsWith('.jpg'))))].sort();
+const words = (name) => `${name[0].toUpperCase()}${name.slice(1)}`.replaceAll('-', ' ');
+const tall = views.length * (HEIGHT + GAP) - GAP;
+const labels = views.map((file, y) => ({ id: `view-${file}`, type: 'text', text: `# ${words(file.slice(0, -4))}`, x: 0, y: y * (HEIGHT + GAP), width: LABEL, height: 100 }));
+const nodes = columns.flatMap((dir, i) => {
+  // The reference stands apart, then the steps in their order. The last one is how it is now.
+  const at = { x: LABEL + GAP * 2 + i * (WIDTH + GAP * 3) + (i ? GAP * 2 : 0), width: WIDTH };
+  const color = !i ? '5' : i === columns.length - 1 ? '4' : '3';
+  const label = !i ? 'The reference' : i === columns.length - 1 ? 'Now' : `Step ${i - 1}`;
+  const text = `# ${words(dir.slice(3))}\n${readFileSync(new URL(`${root}/${dir}/note.md`, docs), 'utf8').trim()}`;
   const pictures = views.flatMap((file, y) =>
-    existsSync(new URL(`${root}/${dir}/${file}`, docs)) ? [{ id: `${dir}-${file}`, type: 'file', file: `${root}/${dir}/${file}`, ...at, y: y * (HEIGHT + 40), height: HEIGHT }] : [],
+    existsSync(new URL(`${root}/${dir}/${file}`, docs)) ? [{ id: `${dir}-${file}`, type: 'file', file: `${root}/${dir}/${file}`, ...at, y: y * (HEIGHT + GAP), height: HEIGHT }] : [],
   );
-  return [{ id: dir, type: 'text', text, ...at, y: -HEAD - GAP, height: HEAD, color: x ? '3' : '5' }, ...pictures];
-});
+  const group = { id: `group-${dir}`, type: 'group', label, x: at.x - GAP, y: -HEAD - GAP * 2, width: WIDTH + GAP * 2, height: HEAD + tall + GAP * 3, color };
+  return [group, { id: dir, type: 'text', text, ...at, y: -HEAD - GAP, height: HEAD, color }, ...pictures];
+}).concat(labels);
 const title = `${look[0].toUpperCase()}${look.slice(1)} against Cycles.canvas`;
 writeFileSync(new URL(title, docs), JSON.stringify({ nodes, edges: [] }, null, '\t'));
 console.log(`${title}: ${columns.length} steps, ${views.length} views`);
